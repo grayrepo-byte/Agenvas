@@ -26,6 +26,7 @@ const subgraphCopyOnly = process.argv.includes("--subgraph-copy-only");
 const shortcutsOnly = process.argv.includes("--shortcuts-only");
 const emptyCreationOnly = process.argv.includes("--empty-creation-only");
 const initialGroupOnly = process.argv.includes("--initial-group-only");
+const nodeSearchOnly = process.argv.includes("--node-search-only");
 const editorCloseOnly =
   process.argv.includes("--editor-close-only") || process.argv.includes("--editor-close-bottom-only");
 const editorFocusOnly = process.argv.includes("--editor-focus-only");
@@ -1315,6 +1316,212 @@ async function runInitialGroupRegression(baseUrl) {
   );
 }
 
+async function runNodeSearchRegression(baseUrl) {
+  const trigger = `.workspace-header-actions button[aria-label=${JSON.stringify(message("canvas.search.title"))}]`;
+  const input = '[role="dialog"] [cmdk-input]';
+  const visibleNode = card("synthetic-card-2");
+  const foldedGroup = group("synthetic-initial-group");
+  const draft = ".text-generation-editor textarea";
+
+  async function openSearch() {
+    await click(trigger);
+    await waitFor(selector => document.activeElement?.matches(selector), input);
+    await page(async selector => {
+      const dialog = document.querySelector(selector).closest('[role="dialog"]');
+      await Promise.allSettled(dialog.getAnimations().map(animation => animation.finished));
+    }, input);
+  }
+
+  async function expectCentered(selector) {
+    await waitFor(target => {
+      const node = document.querySelector(target)?.closest(".react-flow__node")?.getBoundingClientRect();
+      const canvas = document.querySelector(".react-flow").getBoundingClientRect();
+      return (
+        node &&
+        Math.abs(node.x + node.width / 2 - (canvas.x + canvas.width / 2)) < 2 &&
+        Math.abs(node.y + node.height / 2 - (canvas.y + canvas.height / 2)) < 2
+      );
+    }, selector);
+  }
+
+  async function expectGroupReadStatus(key) {
+    await waitFor(
+      label => document.querySelector('.canvas-node-search [role="status"]')?.textContent === label,
+      message(key),
+    );
+    assert.equal(await page(() => Boolean(document.querySelector("[cmdk-empty]"))), false);
+  }
+
+  await cdp("Page.navigate", { url: new URL(`${route}?locale=zh&initial-group=1`, baseUrl).href });
+  await waitFor(() => Boolean(document.querySelector(".canvas-group--collapsed")));
+  await waitForStableViewport();
+  await click(`${visibleNode} .content-card-body`);
+  await text(draft, "Keep this local prompt");
+  await waitForStableViewport();
+  const beforeCancel = await viewport();
+  assert.equal(
+    await page(selector => document.querySelector(selector).innerText.trim(), trigger),
+    message("canvas.search.title"),
+  );
+  await openSearch();
+  const inputTop = await page(selector => document.querySelector(selector).getBoundingClientRect().top, input);
+  await text(input, "no matching node 99999");
+  await waitFor(label => document.querySelector("[cmdk-empty]")?.textContent === label, message("canvas.search.empty"));
+  assert.equal(await page(selector => document.querySelector(selector).getBoundingClientRect().top, input), inputTop);
+  await key("Escape", "Escape", 0, 27);
+  await waitFor(selector => document.activeElement?.matches(selector), trigger);
+  assert.deepEqual(await viewport(), beforeCancel);
+
+  await openSearch();
+  assert.equal(await page(selector => document.querySelector(selector).value, input), "");
+  await text(input, message("common.text"));
+  await waitFor(() => document.querySelectorAll("[cmdk-item]").length === 3);
+  await text(input, "Synthetic collapsed group");
+  await waitFor(() => document.querySelectorAll("[cmdk-item]").length === 2);
+  await key("ArrowDown", "ArrowDown", 0, 40);
+  await waitFor(() => document.querySelector('[cmdk-item][aria-selected="true"]')?.textContent.includes("CARD 001"));
+  assert.ok(
+    await page(
+      label => document.querySelector('[cmdk-item][aria-selected="true"]')?.textContent.includes(label),
+      message("canvas.search.collapsedGroup").replace("{group}", "Synthetic collapsed group"),
+    ),
+  );
+  await page(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await screenshot("canvas-node-search");
+  await key("Enter", "Enter", 0, 13);
+  await waitFor(selector => document.activeElement?.matches(selector), trigger);
+  await expectCentered(foldedGroup);
+  assert.ok(
+    await page(
+      selector => document.querySelector(selector)?.classList.contains("canvas-group--collapsed"),
+      foldedGroup,
+    ),
+  );
+  assert.equal(await page(selector => document.querySelector(selector)?.value, draft), "Keep this local prompt");
+
+  await openSearch();
+  await text(input, "CARD 002");
+  await waitFor(() => document.querySelectorAll("[cmdk-item]").length === 1);
+  await click("[cmdk-item]");
+  await expectCentered(visibleNode);
+  assert.ok((await evidence()).requests.every(request => request.method === "GET"));
+
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  await cdp("Page.navigate", {
+    url: new URL(`${route}?locale=zh&initial-group=1&hold-group-read=1&group-read-failure=1`, baseUrl).href,
+  });
+  await waitFor(
+    label => document.querySelector('.canvas-feedback [role="alert"]')?.textContent.includes(label),
+    message("canvas.edit.loadGroups"),
+  );
+  await openSearch();
+  await text(input, "CARD 001");
+  await waitFor(() => document.querySelectorAll("[cmdk-item]").length === 1);
+  await expectGroupReadStatus("canvas.search.groupsUnavailable");
+  assert.equal(await page(() => document.querySelector("[cmdk-item]").getAttribute("aria-disabled")), "true");
+  const beforeBlockedLocate = await viewport();
+  await key("Enter", "Enter", 0, 13);
+  await waitForStableViewport();
+  assert.deepEqual(await viewport(), beforeBlockedLocate, "An unresolved group member must not move the viewport");
+  assert.ok(await page(selector => document.activeElement?.matches(selector), input));
+  await screenshot("canvas-node-search-group-retry");
+
+  const retry = await namedSelector(".canvas-node-search button", message("common.retryRead"));
+  await key("Tab", "Tab", 0, 9);
+  await waitFor(selector => document.activeElement?.matches(selector), retry);
+  await key(" ", "Space", 0, 32);
+  await expectGroupReadStatus("canvas.search.groupsLoading");
+  await waitFor(selector => document.activeElement?.matches(selector), input);
+  assert.deepEqual(await viewport(), beforeBlockedLocate);
+  await page(() => window.__agenvasCanvasEditingFixture.releaseEditorRead());
+  await waitFor(() => Boolean(document.querySelector('[cmdk-item][aria-disabled="false"]')));
+  assert.equal(await page(selector => document.querySelector(selector).value, input), "CARD 001");
+  await click("[cmdk-item]");
+  await expectCentered(foldedGroup);
+  await waitFor(selector => document.activeElement?.matches(selector), trigger);
+  assert.equal(
+    await page(selector => getComputedStyle(document.querySelector(selector)).visibility, card("synthetic-card-1")),
+    "hidden",
+  );
+  const retryRequests = (await evidence()).requests;
+  assert.equal(retryRequests.filter(request => request.path.endsWith("/canvas/editor")).length, 2);
+  assert.ok(retryRequests.every(request => request.method === "GET"));
+  console.log("Canvas node search: a failed group read blocks navigation until a successful retry.");
+
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await cdp("Page.navigate", {
+    url: new URL(`${route}?locale=zh&initial-group=1&hold-group-read=1`, baseUrl).href,
+  });
+  await openSearch();
+  await expectGroupReadStatus("canvas.search.groupsLoading");
+  await text(input, "CARD 002");
+  await waitFor(() => Boolean(document.querySelector('[cmdk-item][aria-disabled="false"]')));
+  await click("[cmdk-item]");
+  await expectCentered(visibleNode);
+  await waitForStableViewport();
+  const beforeGroupRead = await viewport();
+
+  await openSearch();
+  const groupName = "Synthetic collapsed group";
+  await text(input, groupName);
+  await waitFor(() => document.querySelectorAll("[cmdk-item]").length === 0);
+  await expectGroupReadStatus("canvas.search.groupsLoading");
+  await page(() => window.__agenvasCanvasEditingFixture.releaseEditorRead());
+  const collapsedLabel = message("canvas.search.collapsedGroup").replace("{group}", groupName);
+  await waitFor(label => {
+    const options = [...document.querySelectorAll('[cmdk-item][aria-disabled="false"]')];
+    return options.length === 2 && options.every(option => option.textContent.includes(label));
+  }, collapsedLabel);
+  await waitForStableViewport();
+  assert.deepEqual(await viewport(), beforeGroupRead, "A group read must preserve an explicit search location");
+  assert.equal(await page(selector => document.querySelector(selector).value, input), groupName);
+  assert.ok(await page(selector => document.activeElement?.matches(selector), input));
+  await key("Enter", "Enter", 0, 13);
+  await expectCentered(foldedGroup);
+  assert.ok((await evidence()).requests.every(request => request.method === "GET"));
+  console.log("Canvas node search: a delayed group read refreshes the open query.");
+
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 844, height: 390, deviceScaleFactor: 1, mobile: false });
+  await navigate(baseUrl);
+  await openSearch();
+  await waitFor(() => document.querySelectorAll("[cmdk-item]").length === 100);
+  await waitFor(() => {
+    const dialog = document.querySelector(".canvas-node-search");
+    const list = dialog.querySelector("[cmdk-list]");
+    const rect = dialog.getBoundingClientRect();
+    return rect.top >= 0 && rect.bottom <= innerHeight && list.scrollHeight > list.clientHeight;
+  });
+  const listCenter = await point("[cmdk-list]");
+  await cdp("Input.dispatchMouseEvent", { type: "mouseWheel", ...listCenter, deltaX: 0, deltaY: 600 });
+  await waitFor(() => document.querySelector("[cmdk-list]").scrollTop > 0);
+  assert.equal(await page(selector => document.activeElement?.matches(selector), input), true);
+  await key("Escape", "Escape", 0, 27);
+  await waitFor(selector => document.activeElement?.matches(selector), trigger);
+
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  await cdp("Page.navigate", { url: new URL(`${route}?locale=zh&empty-creation=1`, baseUrl).href });
+  await waitFor(() => Boolean(document.querySelector(".canvas-empty-state")));
+  await openSearch();
+  await waitFor(
+    label => document.querySelector("[cmdk-empty]")?.textContent === label,
+    message("canvas.search.emptyCanvas"),
+  );
+  assert.ok(
+    await page(selector => {
+      const trigger = document.querySelector(selector);
+      const rect = document.querySelector(".canvas-node-search").getBoundingClientRect();
+      return !trigger.innerText.trim() && rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
+    }, trigger),
+  );
+  await screenshot("canvas-node-search-narrow");
+  await clickNamed('[role="dialog"] button', "common.close");
+  await waitFor(selector => document.activeElement?.matches(selector), trigger);
+  assert.deepEqual(runtimeErrors, []);
+  console.log(
+    `Canvas node search passed: search/locate, stable input, short list scrolling, narrow empty state and focus return. Synthetic screenshots: ${screenshots}`,
+  );
+}
+
 async function runEditorFocusRegression(baseUrl) {
   for (const size of [
     { width: 1440, height: 900, zoom: 0.75 },
@@ -1736,6 +1943,7 @@ try {
   else if (subgraphCopyOnly) await runSubgraphCopyRegression(baseUrl);
   else if (editorCloseOnly) await runEditorCloseRegression(baseUrl);
   else if (initialGroupOnly) await runInitialGroupRegression(baseUrl);
+  else if (nodeSearchOnly) await runNodeSearchRegression(baseUrl);
   else if (emptyCreationOnly) await runEmptyCreationRegression(baseUrl);
   else if (shortcutsOnly) await runShortcutRegression(baseUrl);
   else if (selectAllOnly) await runSelectAllRegression(baseUrl);
