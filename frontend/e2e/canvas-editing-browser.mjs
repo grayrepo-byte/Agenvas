@@ -1326,6 +1326,10 @@ async function runNodeSearchRegression(baseUrl) {
   async function openSearch() {
     await click(trigger);
     await waitFor(selector => document.activeElement?.matches(selector), input);
+    await page(async selector => {
+      const dialog = document.querySelector(selector).closest('[role="dialog"]');
+      await Promise.allSettled(dialog.getAnimations().map(animation => animation.finished));
+    }, input);
   }
 
   async function expectCentered(selector) {
@@ -1347,9 +1351,15 @@ async function runNodeSearchRegression(baseUrl) {
   await text(draft, "Keep this local prompt");
   await waitForStableViewport();
   const beforeCancel = await viewport();
+  assert.equal(
+    await page(selector => document.querySelector(selector).innerText.trim(), trigger),
+    message("canvas.search.title"),
+  );
   await openSearch();
+  const inputTop = await page(selector => document.querySelector(selector).getBoundingClientRect().top, input);
   await text(input, "no matching node 99999");
   await waitFor(label => document.querySelector("[cmdk-empty]")?.textContent === label, message("canvas.search.empty"));
+  assert.equal(await page(selector => document.querySelector(selector).getBoundingClientRect().top, input), inputTop);
   await key("Escape", "Escape", 0, 27);
   await waitFor(selector => document.activeElement?.matches(selector), trigger);
   assert.deepEqual(await viewport(), beforeCancel);
@@ -1387,9 +1397,45 @@ async function runNodeSearchRegression(baseUrl) {
   await click("[cmdk-item]");
   await expectCentered(visibleNode);
   assert.ok((await evidence()).requests.every(request => request.method === "GET"));
+
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 844, height: 390, deviceScaleFactor: 1, mobile: false });
+  await navigate(baseUrl);
+  await openSearch();
+  await waitFor(() => document.querySelectorAll("[cmdk-item]").length === 100);
+  await waitFor(() => {
+    const dialog = document.querySelector(".canvas-node-search");
+    const list = dialog.querySelector("[cmdk-list]");
+    const rect = dialog.getBoundingClientRect();
+    return rect.top >= 0 && rect.bottom <= innerHeight && list.scrollHeight > list.clientHeight;
+  });
+  const listCenter = await point("[cmdk-list]");
+  await cdp("Input.dispatchMouseEvent", { type: "mouseWheel", ...listCenter, deltaX: 0, deltaY: 600 });
+  await waitFor(() => document.querySelector("[cmdk-list]").scrollTop > 0);
+  assert.equal(await page(selector => document.activeElement?.matches(selector), input), true);
+  await key("Escape", "Escape", 0, 27);
+  await waitFor(selector => document.activeElement?.matches(selector), trigger);
+
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  await cdp("Page.navigate", { url: new URL(`${route}?locale=zh&empty-creation=1`, baseUrl).href });
+  await waitFor(() => Boolean(document.querySelector(".canvas-empty-state")));
+  await openSearch();
+  await waitFor(
+    label => document.querySelector("[cmdk-empty]")?.textContent === label,
+    message("canvas.search.emptyCanvas"),
+  );
+  assert.ok(
+    await page(selector => {
+      const trigger = document.querySelector(selector);
+      const rect = document.querySelector(".canvas-node-search").getBoundingClientRect();
+      return !trigger.innerText.trim() && rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
+    }, trigger),
+  );
+  await screenshot("canvas-node-search-narrow");
+  await clickNamed('[role="dialog"] button', "common.close");
+  await waitFor(selector => document.activeElement?.matches(selector), trigger);
   assert.deepEqual(runtimeErrors, []);
   console.log(
-    `Canvas node search passed: type/title/group, keyboard and pointer, cancel, draft and group state. Synthetic screenshot: ${screenshots}`,
+    `Canvas node search passed: search/locate, stable input, short list scrolling, narrow empty state and focus return. Synthetic screenshots: ${screenshots}`,
   );
 }
 

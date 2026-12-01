@@ -48,6 +48,30 @@
   background: var(--ui-canvas-chrome);
   box-shadow: var(--ui-canvas-shadow);
 }
+.canvas-node-search {
+  --canvas-node-search-top: clamp(0.75rem, 12dvh, 7rem);
+  top: var(--canvas-node-search-top);
+  translate: -50% 0;
+  max-height: calc(100dvh - var(--canvas-node-search-top) - 0.75rem);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.canvas-node-search [data-slot="command"] {
+  background: transparent;
+}
+.canvas-node-search [data-slot="command-item"][data-selected="true"] {
+  background: var(--ui-accent-subtle);
+}
+.canvas-node-search [data-slot="command-input-wrapper"] {
+  flex-shrink: 0;
+  height: 2.75rem;
+  margin-inline: 0.5rem;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface-raised);
+}
+.canvas-node-search [data-slot="command-input-wrapper"]:focus-within {
+  border-color: var(--ui-focus-border);
+}
 .canvas-gesture-hints {
   position: absolute;
   z-index: 4;
