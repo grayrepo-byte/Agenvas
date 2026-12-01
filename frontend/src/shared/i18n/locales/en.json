@@ -351,6 +351,8 @@
   "canvas.search.description": "Find nodes on the current project canvas.",
   "canvas.search.empty": "No matching nodes.",
   "canvas.search.emptyCanvas": "There are no nodes on this canvas yet.",
+  "canvas.search.groupsLoading": "Loading group details. Some nodes cannot be located yet.",
+  "canvas.search.groupsUnavailable": "Group details could not be loaded. Some nodes cannot be located yet.",
   "canvas.search.query": "Search by title, type, or group",
   "canvas.search.title": "Find nodes",
   "canvas.selection.count": "{0} cards selected",

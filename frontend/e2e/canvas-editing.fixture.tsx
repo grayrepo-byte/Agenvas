@@ -341,7 +341,12 @@ let nextTextFailure: number | null = null;
 let nextPlacementFailure: number | null = null;
 const copy = <T,>(value: T): T => structuredClone(value);
 const state = (): CanvasEditorState => copy({ items, groups, connections, characterConnections: [] });
+let releaseEditorRead: () => void;
+const editorReadGate = new Promise<void>(resolve => {
+  releaseEditorRead = resolve;
+});
 const diagnostics = {
+  releaseEditorRead: () => releaseEditorRead(),
   select: (itemId: string) => {
     useCanvasStore.getState().setSelectedIds([itemId]);
   },
@@ -595,7 +600,8 @@ window.fetch = async (input, init) => {
       requests.filter(request => request.path.endsWith("/canvas/editor")).length === 1
     )
       return problem(503, "Synthetic group metadata is temporarily unavailable");
-    if (options.has("initial-group")) await new Promise(resolve => window.setTimeout(resolve, 500));
+    if (options.has("hold-group-read")) await editorReadGate;
+    else if (options.has("initial-group")) await new Promise(resolve => window.setTimeout(resolve, 500));
     value = state();
   } else if (path.endsWith("/canvas/items") && method === "GET") value = { items };
   else if (path.endsWith("/canvas/connections") && method === "GET") value = { items: connections };

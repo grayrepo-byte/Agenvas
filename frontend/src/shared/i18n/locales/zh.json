@@ -351,6 +351,8 @@
   "canvas.search.description": "查找当前项目画布上的节点。",
   "canvas.search.empty": "没有匹配的节点。",
   "canvas.search.emptyCanvas": "画布上还没有节点。",
+  "canvas.search.groupsLoading": "正在读取分组信息，部分节点暂时无法定位。",
+  "canvas.search.groupsUnavailable": "无法读取分组信息，部分节点暂时无法定位。",
   "canvas.search.query": "按标题、类型或分组搜索",
   "canvas.search.title": "查找节点",
   "canvas.selection.count": "{0} 张卡片已选中",

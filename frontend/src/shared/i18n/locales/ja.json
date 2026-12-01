@@ -351,6 +351,8 @@
   "canvas.search.description": "現在のプロジェクトのキャンバスでノードを探します。",
   "canvas.search.empty": "一致するノードはありません。",
   "canvas.search.emptyCanvas": "このキャンバスにはまだノードがありません。",
+  "canvas.search.groupsLoading": "グループ情報を読み込んでいます。一部のノードにはまだ移動できません。",
+  "canvas.search.groupsUnavailable": "グループ情報を読み込めませんでした。一部のノードにはまだ移動できません。",
   "canvas.search.query": "タイトル・種類・グループで検索",
   "canvas.search.title": "ノードを探す",
   "canvas.selection.count": "{0} 枚のカードが選択されました",

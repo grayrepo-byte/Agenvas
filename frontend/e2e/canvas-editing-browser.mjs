@@ -1344,6 +1344,14 @@ async function runNodeSearchRegression(baseUrl) {
     }, selector);
   }
 
+  async function expectGroupReadStatus(key) {
+    await waitFor(
+      label => document.querySelector('.canvas-node-search [role="status"]')?.textContent === label,
+      message(key),
+    );
+    assert.equal(await page(() => Boolean(document.querySelector("[cmdk-empty]"))), false);
+  }
+
   await cdp("Page.navigate", { url: new URL(`${route}?locale=zh&initial-group=1`, baseUrl).href });
   await waitFor(() => Boolean(document.querySelector(".canvas-group--collapsed")));
   await waitForStableViewport();
@@ -1397,6 +1405,81 @@ async function runNodeSearchRegression(baseUrl) {
   await click("[cmdk-item]");
   await expectCentered(visibleNode);
   assert.ok((await evidence()).requests.every(request => request.method === "GET"));
+
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  await cdp("Page.navigate", {
+    url: new URL(`${route}?locale=zh&initial-group=1&hold-group-read=1&group-read-failure=1`, baseUrl).href,
+  });
+  await waitFor(
+    label => document.querySelector('.canvas-feedback [role="alert"]')?.textContent.includes(label),
+    message("canvas.edit.loadGroups"),
+  );
+  await openSearch();
+  await text(input, "CARD 001");
+  await waitFor(() => document.querySelectorAll("[cmdk-item]").length === 1);
+  await expectGroupReadStatus("canvas.search.groupsUnavailable");
+  assert.equal(await page(() => document.querySelector("[cmdk-item]").getAttribute("aria-disabled")), "true");
+  const beforeBlockedLocate = await viewport();
+  await key("Enter", "Enter", 0, 13);
+  await waitForStableViewport();
+  assert.deepEqual(await viewport(), beforeBlockedLocate, "An unresolved group member must not move the viewport");
+  assert.ok(await page(selector => document.activeElement?.matches(selector), input));
+  await screenshot("canvas-node-search-group-retry");
+
+  const retry = await namedSelector(".canvas-node-search button", message("common.retryRead"));
+  await key("Tab", "Tab", 0, 9);
+  await waitFor(selector => document.activeElement?.matches(selector), retry);
+  await key(" ", "Space", 0, 32);
+  await expectGroupReadStatus("canvas.search.groupsLoading");
+  await waitFor(selector => document.activeElement?.matches(selector), input);
+  assert.deepEqual(await viewport(), beforeBlockedLocate);
+  await page(() => window.__agenvasCanvasEditingFixture.releaseEditorRead());
+  await waitFor(() => Boolean(document.querySelector('[cmdk-item][aria-disabled="false"]')));
+  assert.equal(await page(selector => document.querySelector(selector).value, input), "CARD 001");
+  await click("[cmdk-item]");
+  await expectCentered(foldedGroup);
+  await waitFor(selector => document.activeElement?.matches(selector), trigger);
+  assert.equal(
+    await page(selector => getComputedStyle(document.querySelector(selector)).visibility, card("synthetic-card-1")),
+    "hidden",
+  );
+  const retryRequests = (await evidence()).requests;
+  assert.equal(retryRequests.filter(request => request.path.endsWith("/canvas/editor")).length, 2);
+  assert.ok(retryRequests.every(request => request.method === "GET"));
+  console.log("Canvas node search: a failed group read blocks navigation until a successful retry.");
+
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await cdp("Page.navigate", {
+    url: new URL(`${route}?locale=zh&initial-group=1&hold-group-read=1`, baseUrl).href,
+  });
+  await openSearch();
+  await expectGroupReadStatus("canvas.search.groupsLoading");
+  await text(input, "CARD 002");
+  await waitFor(() => Boolean(document.querySelector('[cmdk-item][aria-disabled="false"]')));
+  await click("[cmdk-item]");
+  await expectCentered(visibleNode);
+  await waitForStableViewport();
+  const beforeGroupRead = await viewport();
+
+  await openSearch();
+  const groupName = "Synthetic collapsed group";
+  await text(input, groupName);
+  await waitFor(() => document.querySelectorAll("[cmdk-item]").length === 0);
+  await expectGroupReadStatus("canvas.search.groupsLoading");
+  await page(() => window.__agenvasCanvasEditingFixture.releaseEditorRead());
+  const collapsedLabel = message("canvas.search.collapsedGroup").replace("{group}", groupName);
+  await waitFor(label => {
+    const options = [...document.querySelectorAll('[cmdk-item][aria-disabled="false"]')];
+    return options.length === 2 && options.every(option => option.textContent.includes(label));
+  }, collapsedLabel);
+  await waitForStableViewport();
+  assert.deepEqual(await viewport(), beforeGroupRead, "A group read must preserve an explicit search location");
+  assert.equal(await page(selector => document.querySelector(selector).value, input), groupName);
+  assert.ok(await page(selector => document.activeElement?.matches(selector), input));
+  await key("Enter", "Enter", 0, 13);
+  await expectCentered(foldedGroup);
+  assert.ok((await evidence()).requests.every(request => request.method === "GET"));
+  console.log("Canvas node search: a delayed group read refreshes the open query.");
 
   await cdp("Emulation.setDeviceMetricsOverride", { width: 844, height: 390, deviceScaleFactor: 1, mobile: false });
   await navigate(baseUrl);

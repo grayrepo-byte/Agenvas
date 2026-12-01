@@ -351,6 +351,8 @@
   "canvas.search.description": "Поиск узлов на холсте текущего проекта.",
   "canvas.search.empty": "Подходящих узлов нет.",
   "canvas.search.emptyCanvas": "На этом холсте пока нет узлов.",
+  "canvas.search.groupsLoading": "Загружаются сведения о группах. Переход к некоторым узлам пока недоступен.",
+  "canvas.search.groupsUnavailable": "Не удалось загрузить сведения о группах. Переход к некоторым узлам пока недоступен.",
   "canvas.search.query": "Поиск по названию, типу или группе",
   "canvas.search.title": "Найти узлы",
   "canvas.selection.count": "Выбрано {0} карточек",

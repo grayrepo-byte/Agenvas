@@ -9,7 +9,7 @@ import {
   VideoCamera,
   X,
 } from "@/shared/ui/icons";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { CanvasItem } from "../../shared/api/client";
 import { t, useLocale } from "../../shared/i18n";
 import { Button } from "../../shared/ui/primitives/button";
@@ -23,24 +23,39 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "../../shared/ui/primitives/dialog";
-import type { CanvasGroupModel } from "./canvasGroups";
+import { canvasGroupNodeId, type CanvasGroupModel } from "./canvasGroups";
 
 export function CanvasNodeSearch({
   disabled,
   items,
   groups,
+  groupIdForItem,
+  groupsLoading,
+  onRetryGroups,
   onLocate,
 }: {
   disabled: boolean;
   items: CanvasItem[];
   groups: CanvasGroupModel[];
-  onLocate: (itemId: string) => void;
+  groupIdForItem: (item: CanvasItem) => CanvasItem["groupId"];
+  groupsLoading: boolean;
+  onRetryGroups: () => void;
+  onLocate: (targetId: string) => void;
 }) {
   useLocale();
   const [open, setOpen] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
   const title = t("canvas.search.title");
   const queryLabel = t("canvas.search.query");
   const groupsById = open ? new Map(groups.map(group => [group.id, group])) : undefined;
+  const entries = open
+    ? items.map(item => {
+        const groupId = groupIdForItem(item);
+        const group = groupId ? groupsById?.get(groupId) : undefined;
+        return { item, group, unresolvedGroup: Boolean(groupId && !group) };
+      })
+    : [];
+  const hasUnresolvedGroups = entries.some(entry => entry.unresolvedGroup);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -63,35 +78,40 @@ export function CanvasNodeSearch({
         </DialogHeader>
         {open ? (
           <Command label={queryLabel} className="h-auto min-h-0 rounded-none px-3">
-            <CommandInput placeholder={queryLabel} className="min-w-0" />
+            <CommandInput ref={input} placeholder={queryLabel} className="min-w-0" />
             <CommandList label={title} className="mt-2 min-h-0 max-h-[22rem] pb-2">
-              <CommandEmpty
-                role="status"
-                className="flex flex-col items-center gap-2 py-8 text-sm text-muted-foreground"
-              >
-                <MagnifyingGlassMinus aria-hidden="true" className="size-6" />
-                {t(items.length ? "canvas.search.empty" : "canvas.search.emptyCanvas")}
-              </CommandEmpty>
-              {items.map(item => {
+              {!hasUnresolvedGroups ? (
+                <CommandEmpty
+                  role="status"
+                  className="flex flex-col items-center gap-2 py-8 text-sm text-muted-foreground"
+                >
+                  <MagnifyingGlassMinus aria-hidden="true" className="size-6" />
+                  {t(items.length ? "canvas.search.empty" : "canvas.search.emptyCanvas")}
+                </CommandEmpty>
+              ) : null}
+              {entries.map(({ item, group, unresolvedGroup }) => {
                 const presentation = item.characterNode
                   ? { label: "canvas.search.character" as const, icon: User }
                   : item.artifact && NODE_TYPES[item.artifact.kind];
                 if (!presentation) return null;
                 const { label, icon: TypeIcon } = presentation;
                 const type = t(label);
-                const group = item.groupId ? groupsById?.get(item.groupId) : undefined;
+                const keywords = group ? [item.title, type, group.name] : [item.title, type];
                 const groupLabel = group?.collapsed
                   ? t("canvas.search.collapsedGroup", { group: group.name })
                   : group?.name;
+                // cmdk 只在注册选项时索引关键词，分组返回后重新注册该选项。
                 return (
                   <CommandItem
-                    key={item.id}
+                    key={JSON.stringify([item.id, unresolvedGroup, ...keywords])}
                     value={item.id}
-                    keywords={group ? [item.title, type, group.name] : [item.title, type]}
+                    keywords={keywords}
+                    disabled={unresolvedGroup}
                     className="group cursor-pointer px-2 py-2"
                     onSelect={() => {
+                      if (unresolvedGroup) return;
+                      onLocate(group?.collapsed ? canvasGroupNodeId(group.id) : item.id);
                       setOpen(false);
-                      onLocate(item.id);
                     }}
                   >
                     <span
@@ -116,16 +136,38 @@ export function CanvasNodeSearch({
             </CommandList>
           </Command>
         ) : null}
-        <div className="flex flex-wrap gap-x-4 gap-y-1 border-t px-5 py-2.5 text-xs text-muted-foreground [@media(pointer:coarse)]:hidden [&_kbd]:rounded-sm [&_kbd]:border [&_kbd]:bg-[var(--ui-surface-raised)] [&_kbd]:px-1 [&_kbd]:text-foreground">
-          <span>
-            <kbd>↑</kbd> <kbd>↓</kbd> {t("canvas.search.browse")}
-          </span>
-          <span>
-            <kbd>Enter</kbd> {t("canvas.feedback.locate")}
-          </span>
-          <span>
-            <kbd>Esc</kbd> {t("common.close")}
-          </span>
+        <div>
+          {hasUnresolvedGroups ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-5 pb-3 text-sm text-muted-foreground">
+              <p role="status">
+                {t(groupsLoading ? "canvas.search.groupsLoading" : "canvas.search.groupsUnavailable")}
+              </p>
+              {groupsLoading ? null : (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  type="button"
+                  onClick={() => {
+                    input.current?.focus();
+                    onRetryGroups();
+                  }}
+                >
+                  {t("common.retryRead")}
+                </Button>
+              )}
+            </div>
+          ) : null}
+          <div className="flex flex-wrap gap-x-4 gap-y-1 border-t px-5 py-2.5 text-xs text-muted-foreground [@media(pointer:coarse)]:hidden [&_kbd]:rounded-sm [&_kbd]:border [&_kbd]:bg-[var(--ui-surface-raised)] [&_kbd]:px-1 [&_kbd]:text-foreground">
+            <span>
+              <kbd>↑</kbd> <kbd>↓</kbd> {t("canvas.search.browse")}
+            </span>
+            <span>
+              <kbd>Enter</kbd> {t("canvas.feedback.locate")}
+            </span>
+            <span>
+              <kbd>Esc</kbd> {t("common.close")}
+            </span>
+          </div>
         </div>
         <DialogClose asChild>
           <Button variant="ghost" size="icon-sm" className="absolute top-2.5 right-3" aria-label={t("common.close")}>
