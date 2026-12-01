@@ -4315,3 +4315,10 @@ ComfyUI 工作流导入合并 main 复验：保留 main 的 RunningHub 多节点
 - [x] 移除仅由直接声明安装的 `react-hook-form` 和 `zod`，同步锁文件和依赖基线。冻结锁文件离线安装、依赖树、TypeScript、ESLint、主题与四语言检查、定向 Prettier、生产构建、actionlint 和 `git diff --check` 均通过。
 - [x] 17 个前端测试文件共 320 项通过，四个上传相关模块共 22 项隔离 PostgreSQL 17.11 集成测试通过。Chrome 使用合成 API 在非安全 HTTP 验证节点拖动、子图复制和撤销/重做。四个 Compose 入口和三项配置回归通过。规格 §14、§16 和 ADR 0059 已同步，沿用现有 API 和数据库结构。
 - [ ] 全量测试、生产部署和真实 Provider 验证未运行。
+
+## 画布节点查找
+
+- [x] 顶部查找支持标题、类型和分组名称。普通结果定位到节点，折叠成员定位到组框；保留当前选区、草稿和折叠状态。规格 §6.2 和 ADR 0005 已同步。
+- [x] 工作区和视口控件定向测试 58 项通过。TypeScript、四语言、改动文件 ESLint 与 Prettier 通过。
+- [x] `node e2e/canvas-editing-browser.mjs --node-search-only` 在 1440×900 的 Chrome 生产构建中通过，使用合成 HTTP 验证搜索、定位、取消回焦、草稿保留与零写入。
+- [ ] 全量测试、其他浏览器与真实项目验收未运行。

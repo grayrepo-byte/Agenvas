@@ -107,6 +107,7 @@ import { CanvasSettingsMenu } from "./CanvasSettingsMenu";
 import { CanvasSelectionCheckbox } from "./CanvasSelectionCheckbox";
 import { CanvasToolMenu } from "./CanvasToolMenu";
 import { CanvasViewportControls } from "./CanvasViewportControls";
+import { CanvasNodeSearch } from "./CanvasNodeSearch";
 import { useCanvasViewportMotion } from "./useCanvasViewportMotion";
 import { ContentCanvasCard } from "./ContentCanvasCard";
 import { MediaCanvasCard } from "./MediaCanvasCard";
@@ -1705,6 +1706,12 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
     if (!director && !ensureDirector.isPending) ensureDirector.mutate();
   }, [projectId, tryLocation.search, snapshot.isSuccess, director, ensureDirector]);
 
+  function locateSearchNode(itemId: string) {
+    const targetId = organization.projection.collapsedNodeByMemberId.get(itemId) ?? itemId;
+    cancelCameraMotion();
+    viewportMotion.fit({ nodes: [{ id: targetId }], padding: 0.2, maxZoom: 1 });
+  }
+
   function locateFeedbackNodes(ids: string[]) {
     const existing = ids.filter(id => canvas.data?.items.some(item => item.id === id));
     if (!existing.length) return;
@@ -1818,6 +1825,12 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
             <Button variant="ghost" size="sm" onClick={() => setCharactersOpen(true)} type="button">
               {t("character.title")}
             </Button>
+            <CanvasNodeSearch
+              disabled={!canvas.isSuccess || !flowReady}
+              items={canvas.data?.items ?? []}
+              groups={organization.groups}
+              onLocate={locateSearchNode}
+            />
             <Button
               variant="ghost"
               size="sm"

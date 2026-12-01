@@ -26,6 +26,7 @@ const subgraphCopyOnly = process.argv.includes("--subgraph-copy-only");
 const shortcutsOnly = process.argv.includes("--shortcuts-only");
 const emptyCreationOnly = process.argv.includes("--empty-creation-only");
 const initialGroupOnly = process.argv.includes("--initial-group-only");
+const nodeSearchOnly = process.argv.includes("--node-search-only");
 const editorCloseOnly =
   process.argv.includes("--editor-close-only") || process.argv.includes("--editor-close-bottom-only");
 const editorFocusOnly = process.argv.includes("--editor-focus-only");
@@ -1315,6 +1316,83 @@ async function runInitialGroupRegression(baseUrl) {
   );
 }
 
+async function runNodeSearchRegression(baseUrl) {
+  const trigger = `.workspace-header-actions button[aria-label=${JSON.stringify(message("canvas.search.title"))}]`;
+  const input = '[role="dialog"] [cmdk-input]';
+  const visibleNode = card("synthetic-card-2");
+  const foldedGroup = group("synthetic-initial-group");
+  const draft = ".text-generation-editor textarea";
+
+  async function openSearch() {
+    await click(trigger);
+    await waitFor(selector => document.activeElement?.matches(selector), input);
+  }
+
+  async function expectCentered(selector) {
+    await waitFor(target => {
+      const node = document.querySelector(target)?.closest(".react-flow__node")?.getBoundingClientRect();
+      const canvas = document.querySelector(".react-flow").getBoundingClientRect();
+      return (
+        node &&
+        Math.abs(node.x + node.width / 2 - (canvas.x + canvas.width / 2)) < 2 &&
+        Math.abs(node.y + node.height / 2 - (canvas.y + canvas.height / 2)) < 2
+      );
+    }, selector);
+  }
+
+  await cdp("Page.navigate", { url: new URL(`${route}?locale=zh&initial-group=1`, baseUrl).href });
+  await waitFor(() => Boolean(document.querySelector(".canvas-group--collapsed")));
+  await waitForStableViewport();
+  await click(`${visibleNode} .content-card-body`);
+  await text(draft, "Keep this local prompt");
+  await waitForStableViewport();
+  const beforeCancel = await viewport();
+  await openSearch();
+  await text(input, "no matching node 99999");
+  await waitFor(label => document.querySelector("[cmdk-empty]")?.textContent === label, message("canvas.search.empty"));
+  await key("Escape", "Escape", 0, 27);
+  await waitFor(selector => document.activeElement?.matches(selector), trigger);
+  assert.deepEqual(await viewport(), beforeCancel);
+
+  await openSearch();
+  assert.equal(await page(selector => document.querySelector(selector).value, input), "");
+  await text(input, message("common.text"));
+  await waitFor(() => document.querySelectorAll("[cmdk-item]").length === 3);
+  await text(input, "Synthetic collapsed group");
+  await waitFor(() => document.querySelectorAll("[cmdk-item]").length === 2);
+  await key("ArrowDown", "ArrowDown", 0, 40);
+  await waitFor(() => document.querySelector('[cmdk-item][aria-selected="true"]')?.textContent.includes("CARD 001"));
+  assert.ok(
+    await page(
+      label => document.querySelector('[cmdk-item][aria-selected="true"]')?.textContent.includes(label),
+      message("canvas.search.collapsedGroup").replace("{group}", "Synthetic collapsed group"),
+    ),
+  );
+  await page(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await screenshot("canvas-node-search");
+  await key("Enter", "Enter", 0, 13);
+  await waitFor(selector => document.activeElement?.matches(selector), trigger);
+  await expectCentered(foldedGroup);
+  assert.ok(
+    await page(
+      selector => document.querySelector(selector)?.classList.contains("canvas-group--collapsed"),
+      foldedGroup,
+    ),
+  );
+  assert.equal(await page(selector => document.querySelector(selector)?.value, draft), "Keep this local prompt");
+
+  await openSearch();
+  await text(input, "CARD 002");
+  await waitFor(() => document.querySelectorAll("[cmdk-item]").length === 1);
+  await click("[cmdk-item]");
+  await expectCentered(visibleNode);
+  assert.ok((await evidence()).requests.every(request => request.method === "GET"));
+  assert.deepEqual(runtimeErrors, []);
+  console.log(
+    `Canvas node search passed: type/title/group, keyboard and pointer, cancel, draft and group state. Synthetic screenshot: ${screenshots}`,
+  );
+}
+
 async function runEditorFocusRegression(baseUrl) {
   for (const size of [
     { width: 1440, height: 900, zoom: 0.75 },
@@ -1736,6 +1814,7 @@ try {
   else if (subgraphCopyOnly) await runSubgraphCopyRegression(baseUrl);
   else if (editorCloseOnly) await runEditorCloseRegression(baseUrl);
   else if (initialGroupOnly) await runInitialGroupRegression(baseUrl);
+  else if (nodeSearchOnly) await runNodeSearchRegression(baseUrl);
   else if (emptyCreationOnly) await runEmptyCreationRegression(baseUrl);
   else if (shortcutsOnly) await runShortcutRegression(baseUrl);
   else if (selectAllOnly) await runSelectAllRegression(baseUrl);
