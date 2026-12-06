@@ -1,5 +1,5 @@
-/* Blue-hour studio: cool ink surfaces leave media in focus, while the approved
-   logo blue identifies actions. All pages, canvas chrome and portals share this palette. */
+/* Cool ink surfaces give creative media a neutral frame. All pages, canvas chrome
+   and portals share the approved action blue. */
 :root {
   /* Modal surfaces sit above canvas NodeToolbars; portal order handles nested dialogs. */
   --ui-z-dialog: 2400;
@@ -14,18 +14,18 @@
   --ui-photo-composer: #191c22;
   --ui-photo-action: #64b4f4;
   --ui-photo-rule: #ffffff16;
-  --ui-bg: #11151c;
-  --ui-surface: #1a202b;
-  --ui-surface-raised: #222b38;
-  --ui-field: #141a24;
-  --ui-hover: #2a3545;
-  --ui-selected: #303e51;
-  --ui-border: #303b4b;
-  --ui-border-strong: #526176;
-  --ui-text: #edf2fa;
-  --ui-text-secondary: #c8d2e1;
-  --ui-text-muted: #a2afc2;
-  --ui-text-subtle: #8998ad;
+  --ui-bg: #111318;
+  --ui-surface: #191d25;
+  --ui-surface-raised: #222833;
+  --ui-field: #141820;
+  --ui-hover: #2a323f;
+  --ui-selected: #313d4f;
+  --ui-border: #2e3745;
+  --ui-border-strong: #546279;
+  --ui-text: #eff2f8;
+  --ui-text-secondary: #cbd4e2;
+  --ui-text-muted: #a5b1c3;
+  --ui-text-subtle: #8e9db0;
   /* A 4px resting thumb inside a 10px native drag lane; hover expands only the paint. */
   --ui-scrollbar-size: 10px;
   --ui-scrollbar-inset: 3px;
@@ -106,10 +106,10 @@
   --ui-action-border: color-mix(in srgb, var(--ui-border) 65%, transparent);
   --ui-duration: 150ms;
   /* Canvas surfaces and motion share one vocabulary; position/size never animate during drag. */
-  --ui-canvas-bg: #141a23;
-  --ui-canvas-dot: #354154;
-  --ui-canvas-card: #1d2633;
-  --ui-canvas-chrome: #202a38;
+  --ui-canvas-bg: #141820;
+  --ui-canvas-dot: #323d4e;
+  --ui-canvas-card: #1d2430;
+  --ui-canvas-chrome: #202733;
   --ui-canvas-glass: color-mix(in srgb, var(--ui-canvas-chrome) 68%, transparent);
   --ui-canvas-glass-border: color-mix(in srgb, var(--ui-text-secondary) 14%, transparent);
   --ui-canvas-glass-shadow: 0 6px 24px #0000001f, inset 0 1px 0 #ffffff08;

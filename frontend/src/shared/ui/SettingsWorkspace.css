@@ -16,11 +16,11 @@ body:has(.app-shell--studio) {
 }
 .app-shell--studio .app-sidebar {
   padding: 24px 12px 14px;
-  background: color-mix(in srgb, var(--ui-surface) 52%, var(--ui-bg));
+  background: color-mix(in srgb, var(--ui-surface) 62%, var(--ui-bg));
   border-color: var(--settings-rule);
 }
 .app-shell--studio .app-sidebar-brand {
-  margin: 0 4px 28px;
+  margin: 0 4px 24px;
 }
 .app-shell--studio .app-brand-horizontal {
   max-width: 148px;
@@ -37,8 +37,8 @@ body:has(.app-shell--studio) {
 .app-shell--studio .app-sidebar-section {
   margin: 0 12px 6px;
   font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.06em;
+  font-weight: 600;
+  letter-spacing: 0.025em;
 }
 .app-shell--studio .app-nav-item {
   min-height: 36px;
@@ -61,12 +61,10 @@ body:has(.app-shell--studio) {
 .app-shell--studio .app-nav-item.is-active {
   color: var(--ui-accent-text);
   background: var(--ui-accent-subtle);
-  box-shadow: none;
+  box-shadow: inset 0 0 0 1px var(--ui-accent-ring);
 }
 .app-shell--studio .app-nav-item.is-active::before {
-  left: -12px;
-  height: 18px;
-  width: 3px;
+  display: none;
 }
 .settings-nav-chevron {
   margin-left: auto;
@@ -101,9 +99,6 @@ body:has(.app-shell--studio) {
 .app-shell--studio.app-shell--collapsed .app-nav-item {
   padding-inline: 0;
 }
-.app-shell--studio.app-shell--collapsed .app-nav-item.is-active::before {
-  left: -12px;
-}
 .app-shell--studio.app-shell--collapsed .settings-nav-group + .settings-nav-group {
   padding-top: 14px;
   border-top: 1px solid var(--settings-rule);
@@ -117,8 +112,8 @@ body:has(.app-shell--studio) {
 }
 .app-shell--studio .app-page-header {
   padding: 28px 0 24px;
-  margin-bottom: 8px;
-  border-bottom: 0;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--settings-rule);
   align-items: center;
 }
 .settings-page-heading {
@@ -133,9 +128,9 @@ body:has(.app-shell--studio) {
   width: 42px;
   height: 42px;
   margin-top: 1px;
-  border: 1px solid transparent;
+  border: 1px solid var(--settings-rule);
   border-radius: 12px;
-  background: transparent;
+  background: var(--ui-surface);
   color: var(--ui-accent-text);
   box-shadow: none;
 }
@@ -157,6 +152,71 @@ body:has(.app-shell--studio) {
 }
 .app-shell--studio .app-page-header > .ui-form-actions {
   flex-shrink: 0;
+}
+.app-shell--studio .app-page-header--illustrated {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  min-height: clamp(224px, 24vw, 300px);
+  gap: 22px;
+  padding: clamp(22px, 3.4vw, 48px);
+  margin-block: 24px 30px;
+  overflow: hidden;
+  border: 1px solid var(--ui-border);
+  border-radius: 18px;
+  background: var(--ui-surface);
+}
+.app-page-header-artwork,
+.app-page-header--illustrated::before {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.app-page-header-artwork {
+  object-fit: cover;
+  object-position: center 49%;
+}
+.app-page-header--illustrated::before {
+  z-index: -1;
+  content: "";
+  background: linear-gradient(
+    90deg,
+    var(--ui-bg) 4%,
+    color-mix(in srgb, var(--ui-bg) 70%, transparent) 37%,
+    transparent 76%
+  );
+}
+.app-shell--studio .app-page-header--illustrated h1 {
+  font-size: clamp(30px, 4vw, 50px);
+  font-weight: 620;
+}
+.app-shell--studio .app-page-header--illustrated .app-page-description {
+  max-width: 44ch;
+  color: var(--ui-text-secondary);
+}
+@media (max-width: 760px) {
+  .app-shell--studio .app-page-header.app-page-header--illustrated {
+    min-height: 188px;
+    gap: 16px;
+    padding: 22px;
+    margin-block: 18px 20px;
+  }
+  .app-page-header-artwork {
+    object-position: 68% center;
+  }
+  .app-page-header--illustrated::before {
+    background: linear-gradient(
+      90deg,
+      var(--ui-bg) 5%,
+      color-mix(in srgb, var(--ui-bg) 84%, transparent) 37%,
+      color-mix(in srgb, var(--ui-bg) 25%, transparent)
+    );
+  }
 }
 .app-shell--studio .app-page-content {
   display: flex;
@@ -202,7 +262,7 @@ body:has(.app-shell--studio) {
   line-height: 1.6;
 }
 .app-shell--studio .ui-panel {
-  border-color: transparent;
+  border-color: var(--settings-rule);
   border-radius: 12px;
   background: var(--settings-surface);
   box-shadow: none;
@@ -494,9 +554,6 @@ body:has(.app-shell--studio) .ui-dialog-footer {
   .app-shell--studio .app-sidebar {
     padding-inline: 12px;
   }
-  .app-shell--studio .app-nav-item.is-active::before {
-    left: -12px;
-  }
   .app-shell--studio .app-page-main {
     padding-inline: 24px;
   }
@@ -699,7 +756,7 @@ body:has(.app-shell--studio) .ui-dialog-footer {
 /* Administration shares the media catalog's density; creator workspaces keep their own spacing. */
 .app-shell--settings .app-page-header {
   padding: 18px 0;
-  margin-bottom: 0;
+  margin-bottom: 14px;
   gap: 14px;
 }
 .app-shell--settings .app-page-header h1 {

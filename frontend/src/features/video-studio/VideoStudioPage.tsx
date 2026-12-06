@@ -1,4 +1,6 @@
 import { ArrowClockwise, ClockCounterClockwise, FilmStrip, ArrowRight, Cube, X } from "@/shared/ui/icons";
+import { TaskStatusArtwork, taskArtworkPhase } from "@/shared/ui/TaskStatusArtwork";
+import { UiArtwork } from "@/shared/ui/UiArtwork";
 import {
   queryOptions,
   useInfiniteQuery,
@@ -1031,7 +1033,7 @@ function VideoStudioWorkspace({ ownerId }: { ownerId: string }) {
                     </Select>
                   </Field>
                   {!fixedMode ? (
-                    <Field data-invalid={invalidMode || undefined}>
+                    <Field className="video-studio-mode" data-invalid={invalidMode || undefined}>
                       <FieldLabel htmlFor={`${fieldId}-mode`}>{t("videoStudio.mode")}</FieldLabel>
                       <Select
                         id={`${fieldId}-mode`}
@@ -1158,7 +1160,7 @@ function VideoStudioWorkspace({ ownerId }: { ownerId: string }) {
                 />
               ) : null}
             </FieldGroup>
-            <div className="video-studio-composer-actions" data-receipt={pendingReceipt || undefined}>
+            <div className="video-studio-composer-actions">
               <div className="video-studio-submit-context">
                 {busyLabel ? (
                   <div className="video-studio-operation" role="status" aria-label={busyLabel}>
@@ -1351,15 +1353,21 @@ function HistoryEntry({
         onClick={onChoose}
       >
         <span className="video-studio-history-cover" aria-hidden>
-          {cover && unavailableCover !== cover.assetId ? (
+          {!cover ? (
+            taskArtworkPhase(row.task.status) ? (
+              <TaskStatusArtwork status={row.task.status} />
+            ) : (
+              <UiArtwork kind="video" />
+            )
+          ) : unavailableCover === cover.assetId ? (
+            <FilmStrip />
+          ) : (
             <img
               src={assetThumbnailUrl(row.projectId, cover.assetId)}
               alt=""
               loading="lazy"
               onError={() => setUnavailableCover(cover.assetId)}
             />
-          ) : (
-            <FilmStrip />
           )}
         </span>
         <span className="video-studio-history-copy">

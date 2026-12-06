@@ -175,6 +175,10 @@
   max-width: 100%;
 }
 
+.video-input-symbol .ui-artwork {
+  object-fit: contain;
+}
+
 @container field-group (max-width: 24rem) {
   .video-input-slots:not(:has(.video-input-frame)) {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.25rem), 1fr));

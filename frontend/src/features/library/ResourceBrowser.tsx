@@ -1,4 +1,5 @@
 import { ImageSquare, Images, MusicNotes, Video } from "@/shared/ui/icons";
+import { UiArtwork } from "@/shared/ui/UiArtwork";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Link } from "react-router";
@@ -38,6 +39,7 @@ export function ResourceBrowser() {
     list.data?.pages
       .flatMap(page => page.items)
       .filter(resource => MEDIA_ASSET_KINDS.some(kind => kind === resource.kind)) ?? [];
+  const hasFilters = Boolean(query || kind);
   return (
     <section className="library-browser" aria-label={t("resources.title")}>
       <p className="library-resource-description">{t("resources.description")}</p>
@@ -144,10 +146,10 @@ export function ResourceBrowser() {
       {list.isSuccess && !items.length ? (
         <Empty>
           <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <Images />
+            <EmptyMedia variant={hasFilters ? "icon" : "default"} aria-hidden>
+              {hasFilters ? <Images /> : <UiArtwork kind="assets" />}
             </EmptyMedia>
-            <EmptyTitle>{query || kind ? t("resources.emptySearch") : t("resources.empty")}</EmptyTitle>
+            <EmptyTitle>{hasFilters ? t("resources.emptySearch") : t("resources.empty")}</EmptyTitle>
             <EmptyDescription>{t("resources.emptyHint")}</EmptyDescription>
           </EmptyHeader>
         </Empty>

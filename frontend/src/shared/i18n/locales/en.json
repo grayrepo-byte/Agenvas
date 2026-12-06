@@ -2052,6 +2052,7 @@
   "templates.search": "Search templates",
   "templates.refresh": "Refresh templates",
   "templates.empty": "No matching templates",
+  "templates.catalogEmpty": "No templates yet",
   "templates.emptyHint": "Create a reusable prompt template with optional reference images.",
   "templates.system": "System",
   "templates.personal": "Mine",

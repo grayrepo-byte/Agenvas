@@ -373,7 +373,9 @@ describe("WorkflowMediaInputs", () => {
       />,
     );
     expect(screen.getAllByRole("button")).toHaveLength(1);
-    expect(screen.getByRole("button", { name: "添加参考素材" })).toBeEnabled();
+    const add = screen.getByRole("button", { name: "添加参考素材" });
+    expect(add).toBeEnabled();
+    expect(add.querySelector(".ui-artwork")).toHaveAttribute("alt", "");
     expect(screen.queryByRole("button", { name: /^选择参考图/ })).not.toBeInTheDocument();
   });
 
@@ -395,7 +397,15 @@ describe("WorkflowMediaInputs", () => {
     );
     expect(screen.getAllByRole("button", { name: /^选择/ })).toHaveLength(2);
     expect(screen.getAllByRole("button", { name: "添加参考素材" })).toHaveLength(1);
-    expect(screen.getAllByRole("presentation")).toHaveLength(2);
+    const first = screen.getByRole("button", { name: "选择首帧" });
+    const preview = first.querySelector("img")!;
+    expect(preview).toHaveAttribute("src", "/synthetic-thumbnail.png");
+    fireEvent.error(preview);
+    expect(first.querySelector(".ui-artwork")).toHaveAttribute("alt", "");
+    expect(screen.getByRole("button", { name: "选择尾帧" }).querySelector("img")).toHaveAttribute(
+      "src",
+      "/synthetic-thumbnail.png",
+    );
     expect(screen.getByText("首帧 *")).toHaveClass("sr-only");
     await clickControl(screen.getByRole("button", { name: "选择首帧" }));
     const menu = screen.getByRole("menu", { name: "图片来源" });

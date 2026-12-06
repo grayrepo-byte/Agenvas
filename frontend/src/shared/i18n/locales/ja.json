@@ -2052,6 +2052,7 @@
   "templates.search": "テンプレートを検索",
   "templates.refresh": "テンプレートを更新",
   "templates.empty": "該当するテンプレートがありません",
+  "templates.catalogEmpty": "テンプレートはまだありません",
   "templates.emptyHint": "プロンプトと任意の参考画像でテンプレートを作成できます。",
   "templates.system": "システム",
   "templates.personal": "自分",

@@ -35,11 +35,12 @@ import {
 } from "../../shared/api/client";
 import { getFormatLocale, t, translate, useLocale } from "../../shared/i18n";
 import { LoadingState as CanvasLoadingState } from "../../shared/ui/LoadingState";
+import { UiArtwork } from "../../shared/ui/UiArtwork";
 import { Button } from "../../shared/ui/primitives/button";
 import { Input } from "../../shared/ui/primitives/input";
 import { Textarea } from "../../shared/ui/primitives/textarea";
 import { Badge } from "../../shared/ui/primitives/badge";
-import { Empty, EmptyHeader, EmptyTitle } from "../../shared/ui/primitives/empty";
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "../../shared/ui/primitives/empty";
 import { Field, FieldGroup, FieldLabel } from "../../shared/ui/primitives/field";
 import { Alert, AlertDescription } from "../../shared/ui/primitives/alert";
 import {
@@ -822,6 +823,9 @@ function AgentChatPanelContent({ data, headerActions }: { data: AgentChatPanelDa
                       <Empty className="agent-chat-empty">
                         <EmptyHeader>
                           <EmptyTitle>{t("agent.chat.emptyTitle")}</EmptyTitle>
+                          <EmptyMedia className="agent-chat-empty-art">
+                            <UiArtwork kind="director" />
+                          </EmptyMedia>
                         </EmptyHeader>
                         <div className="agent-chat-suggestions">
                           {(
@@ -867,7 +871,9 @@ function AgentChatPanelContent({ data, headerActions }: { data: AgentChatPanelDa
             )}
           </MessageScrollerContent>
         </MessageScrollerViewport>
-        <MessageScrollerButton aria-label={t("agent.chat.latestMessages")} />
+        {view === "chat" && displayedRuns.length > 0 ? (
+          <MessageScrollerButton aria-label={t("agent.chat.latestMessages")} />
+        ) : null}
       </MessageScroller>
       <div className="agent-chat-feedback nodrag nowheel nopan">
         {data.runRequest && !preparing ? (

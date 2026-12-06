@@ -29,6 +29,8 @@ import Video from "yet-another-react-lightbox/plugins/video";
 import Zoom from "yet-another-react-lightbox/plugins/zoom";
 import { t, useLocale } from "../../shared/i18n";
 import { LoadingState } from "../../shared/ui/LoadingState";
+import { UiArtwork } from "../../shared/ui/UiArtwork";
+import { Button } from "../../shared/ui/primitives/button";
 import { VideoReviewControls } from "./VideoReviewControls";
 import "yet-another-react-lightbox/styles.css";
 import "./MediaPreviewDialog.css";
@@ -85,15 +87,27 @@ function containPreviewKeyboard(event: KeyboardEvent<HTMLDivElement>) {
   }
 }
 
+function PreviewLoading({ hasPoster = false }: { hasPoster?: boolean }) {
+  return (
+    <div className="media-preview-state">
+      {hasPoster ? null : <UiArtwork kind="preview-loading" />}
+      <LoadingState compact label={t("media.preview.loading")} />
+    </div>
+  );
+}
+
 function PreviewLoadError({ onRetry }: { onRetry: () => void }) {
   return (
-    <div className="media-preview-error" role="alert">
-      <WarningCircle size={PREVIEW_ICON_SIZE} aria-hidden="true" />
-      <p>{t("media.preview.loadFailed")}</p>
-      <button type="button" className="yarl__button media-preview-retry" onClick={onRetry}>
-        <ArrowClockwise size={PREVIEW_ICON_SIZE} aria-hidden="true" />
+    <div className="media-preview-state media-preview-error" role="alert">
+      <UiArtwork kind="preview-error" />
+      <p>
+        <WarningCircle aria-hidden="true" />
+        {t("media.preview.loadFailed")}
+      </p>
+      <Button type="button" variant="outline" className="media-preview-retry" onClick={onRetry}>
+        <ArrowClockwise data-icon="inline-start" aria-hidden="true" />
         {t("media.preview.retry")}
-      </button>
+      </Button>
     </div>
   );
 }
@@ -101,10 +115,12 @@ function PreviewLoadError({ onRetry }: { onRetry: () => void }) {
 /** Video's native error does not reach YARL's image error placeholder. */
 function PreviewSlideContainer({
   kind,
+  hasPoster,
   children,
   onRetry,
 }: {
   kind: MediaPreviewDialogProps["kind"];
+  hasPoster: boolean;
   children: ReactNode;
   onRetry: () => void;
 }) {
@@ -129,6 +145,7 @@ function PreviewSlideContainer({
       onErrorCapture={
         kind === "video"
           ? event => {
+              if (!(event.target instanceof HTMLVideoElement || event.target instanceof HTMLSourceElement)) return;
               const video = event.currentTarget.querySelector("video");
               if (video && !video.paused) video.pause();
               setStatus("FAILED");
@@ -150,8 +167,8 @@ function PreviewSlideContainer({
       ) : null}
       {kind === "video" && status === "FAILED" ? <PreviewLoadError onRetry={onRetry} /> : null}
       {kind === "video" && status === "LOADING" ? (
-        <div className="media-preview-loading">
-          <LoadingState compact label={t("media.preview.loading")} />
+        <div className="media-preview-loading" data-with-poster={hasPoster || undefined}>
+          <PreviewLoading hasPoster={hasPoster} />
         </div>
       ) : null}
     </div>
@@ -316,12 +333,13 @@ export function MediaPreviewDialog({
         iconZoomOut: () => <MagnifyingGlassMinus size={PREVIEW_ICON_SIZE} aria-hidden="true" />,
         iconEnterFullscreen: () => <ArrowsOutSimple size={PREVIEW_ICON_SIZE} aria-hidden="true" />,
         iconExitFullscreen: () => <ArrowsInSimple size={PREVIEW_ICON_SIZE} aria-hidden="true" />,
-        iconLoading: () => <LoadingState compact label={t("media.preview.loading")} />,
+        iconLoading: () => <PreviewLoading />,
         iconError: () => <PreviewLoadError onRetry={retry} />,
         slideContainer: ({ slide, children }) => (
           <PreviewSlideContainer
             key={`${gallery ? getSlideKey(slide) : sourceUrl}:${attempt}`}
             kind={kind}
+            hasPoster={Boolean(posterSrc)}
             onRetry={retry}
           >
             {children}

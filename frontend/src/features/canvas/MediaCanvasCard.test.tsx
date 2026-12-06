@@ -2256,7 +2256,7 @@ describe("MediaCanvasCard", () => {
 
   describe.each(["IMAGE", "VIDEO", "AUDIO"] as const)("approved Agent %s cards", kind => {
     it.each(["READY", "RUNNING", "SUBMITTING", "WAITING_PROVIDER"] as const)(
-      "shows the shared loading effect for %s",
+      "shows the status artwork and loading effect for %s",
       async status => {
         server.use(
           http.get("/api/v1/projects/project-1/artifacts/image-1/run", ({ request }) => {
@@ -2268,6 +2268,10 @@ describe("MediaCanvasCard", () => {
         const loading = await screen.findByRole("status");
         expect(loading).toHaveClass("canvas-loading-state");
         expect(loading).toHaveTextContent(status === "READY" ? "排队中" : "正在生成");
+        expect(document.querySelector(".task-status-artwork")).toHaveAttribute(
+          "data-task-phase",
+          status === "READY" ? "queued" : "generating",
+        );
         expect(screen.queryByRole("button", { name: /上传图片|上传音频|上传视频|生成视频/ })).not.toBeInTheDocument();
       },
     );
@@ -2285,6 +2289,7 @@ describe("MediaCanvasCard", () => {
     expect(await screen.findByText("结果未知")).toBeInTheDocument();
     expect(screen.queryByText("可在编辑区重新生成")).not.toBeInTheDocument();
     expect(screen.queryByText("正在生成")).not.toBeInTheDocument();
+    expect(document.querySelector(".task-status-artwork")).not.toBeInTheDocument();
   });
 
   it("starts and stops the loading effect when a mounted Agent card's task query refreshes", async () => {
@@ -2306,6 +2311,7 @@ describe("MediaCanvasCard", () => {
     expect(await screen.findByText("生成失败")).toBeInTheDocument();
     expect(screen.queryByText("正在生成")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "上传视频" })).toBeInTheDocument();
+    expect(document.querySelector(".task-status-artwork")).toHaveAttribute("data-task-phase", "failed");
   });
 
   it("shows UNKNOWN as an explicit retry state instead of a running animation", async () => {
@@ -2389,6 +2395,7 @@ describe("MediaCanvasCard", () => {
     showCard();
     expect(await screen.findByText("已取消")).toBeInTheDocument();
     expect(screen.queryByText("正在生成")).not.toBeInTheDocument();
+    expect(document.querySelector(".task-status-artwork")).toHaveAttribute("data-task-phase", "canceled");
   });
 
   it("keeps image references off the video card in both draft and result mode", async () => {

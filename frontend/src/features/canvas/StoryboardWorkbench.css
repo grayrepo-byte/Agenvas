@@ -77,6 +77,19 @@
   flex: 1;
   min-height: 0;
 }
+.storyboard-main.storyboard-main--empty {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.storyboard-start {
+  padding: clamp(16px, 4dvh, 40px) 12px;
+}
+.storyboard-start [data-slot="empty-icon"] {
+  margin-bottom: 4px;
+}
+.storyboard-start img {
+  width: min(100%, 12rem);
+  max-width: none;
+}
 .storyboard-shot-list {
   display: flex;
   flex-direction: column;

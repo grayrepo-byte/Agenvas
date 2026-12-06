@@ -1,4 +1,5 @@
-import { BoundingBox, ImagesSquare, PaintBrush, Plus, UploadSimple } from "@/shared/ui/icons";
+import { BoundingBox, ImagesSquare, PaintBrush, Plus } from "@/shared/ui/icons";
+import { UiArtwork } from "@/shared/ui/UiArtwork";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { t, useLocale } from "../../shared/i18n";
 import { Button } from "../../shared/ui/primitives/button";
@@ -169,7 +170,7 @@ export function MediaReferenceSourceMenu({
                   choose("upload");
                 }}
               >
-                <UploadSimple />
+                <UiArtwork kind="upload" />
                 <span>{t("media.editor.upload")}</span>
               </DropdownMenuItem>
               <DropdownMenuItem

@@ -25,7 +25,9 @@ import {
 import { getFormatLocale, t, useLocale } from "../../shared/i18n";
 import { cn } from "../../shared/lib/utils";
 import { LoadingState } from "../../shared/ui/LoadingState";
+import { MediaThumbnail } from "../../shared/ui/MediaThumbnail";
 import { EmptyState, Notice } from "../../shared/ui/PagePrimitives";
+import { UiArtwork } from "../../shared/ui/UiArtwork";
 import { Button } from "../../shared/ui/primitives/button";
 import { Input } from "../../shared/ui/primitives/input";
 import { Select } from "../../shared/ui/Select";
@@ -46,6 +48,7 @@ const KIND_ICONS: Record<Artifact["kind"], Icon> = {
   VIDEO: Video,
   AUDIO: MusicNotes,
 };
+const REFERENCE_ARTWORK = { IMAGE: "image", VIDEO: "video", AUDIO: "audio" } as const;
 
 /** One server-filtered browser is shared by the page, canvas drawer and reference picker. */
 export function LibraryBrowser({
@@ -95,9 +98,12 @@ export function LibraryBrowser({
   });
   const counts = list.data?.pages[0]?.categoryCounts ?? {};
   const page = presentation === "page";
+  const referencePicker = pickAction === "REFERENCE";
+  const hasFilters = Boolean(query || (kind && (!referencePicker || kind !== kinds?.[0])) || category || favorite);
+  const showEmptyArtwork = list.isSuccess && !trash && !hasFilters;
   const emptyTitle = trash
     ? t("library.browser.trashEmpty")
-    : query || favorite
+    : hasFilters
       ? t("library.browser.emptySearch")
       : t("library.browser.emptyKind", { "0": category ? CATEGORY_LABELS[category] : "" });
   const retryRead = () => {
@@ -265,7 +271,13 @@ export function LibraryBrowser({
                   onClick={() => onPick(entry)}
                 >
                   <div className="library-card-preview">
-                    {entry.kind === "AUDIO" ? (
+                    {referencePicker && entry.kind !== "TEXT" ? (
+                      <MediaThumbnail
+                        kind={REFERENCE_ARTWORK[entry.kind]}
+                        src={entry.kind !== "AUDIO" && entry.hasThumbnail ? libraryThumbnailUrl(entry.id) : undefined}
+                        loading="lazy"
+                      />
+                    ) : entry.kind === "AUDIO" ? (
                       <MusicNotes size={40} />
                     ) : entry.hasThumbnail ? (
                       <img loading="lazy" src={libraryThumbnailUrl(entry.id)} alt="" />
@@ -340,10 +352,15 @@ export function LibraryBrowser({
       </div>
       {list.data?.pages[0]?.total === 0 ? (
         page ? (
-          <EmptyState icon={<Images />} title={emptyTitle} description={t("library.browser.saveHint")} />
+          <EmptyState
+            artwork={showEmptyArtwork ? "assets" : undefined}
+            icon={<Images />}
+            title={emptyTitle}
+            description={t("library.browser.saveHint")}
+          />
         ) : (
           <div className="library-empty">
-            <FileText size={32} />
+            {referencePicker && showEmptyArtwork ? <UiArtwork kind="references" /> : <FileText size={32} />}
             <p>{emptyTitle}</p>
             <p>{t("library.browser.saveHint")}</p>
           </div>

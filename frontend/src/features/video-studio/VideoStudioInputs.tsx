@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type ReactNode } from "react";
+import { UiArtwork } from "@/shared/ui/UiArtwork";
 import { assetContentUrl, assetThumbnailUrl } from "../../shared/api/client";
 import type { VideoStudioCapability, VideoStudioReferenceAsset } from "../../shared/api/videoStudio";
 import type { CreatorInputField } from "../../shared/creatorInputs";
@@ -34,6 +35,7 @@ import "./VideoStudioInputs.css";
 const KINDS = ["IMAGE", "VIDEO", "AUDIO"] as const;
 const KIND_LABELS = { IMAGE: "common.image", VIDEO: "common.video", AUDIO: "common.audio" } as const;
 const KIND_ICONS = { IMAGE: ImageSquare, VIDEO: FilmStrip, AUDIO: MusicNotes };
+const KIND_ARTWORK = { IMAGE: "image", VIDEO: "video", AUDIO: "audio" } as const;
 type MediaKind = VideoStudioReferenceAsset["kind"];
 const STUDIO_ACCEPT = { ...MEDIA_FILE_ACCEPT, IMAGE: "image/png,image/jpeg,image/webp" };
 // Named workflows accept MP3 and WAV from the studio's decoded audio archive.
@@ -170,7 +172,7 @@ function UploadControl({
         }}
       >
         <span className="video-input-symbol" aria-hidden={!thumbnail || undefined}>
-          {thumbnail ?? <Icon />}
+          {thumbnail ?? (filled ? <Icon /> : <UiArtwork kind={KIND_ARTWORK[kind]} />)}
         </span>
         <span className="video-input-caption">
           <strong>

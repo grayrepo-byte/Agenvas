@@ -1,0 +1,15 @@
+.task-status-artwork {
+  display: inline-flex;
+  flex: none;
+  width: var(--task-status-artwork-width, 8rem);
+  max-width: 100%;
+  aspect-ratio: 4 / 3;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.task-status-artwork > .ui-artwork {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}

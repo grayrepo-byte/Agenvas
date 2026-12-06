@@ -66,6 +66,7 @@ function MediaTemplateCatalog({
   });
   const [tab, setTab] = useState("all");
   const [search, setSearch] = useState("");
+  const searchTerm = search.trim().toLocaleLowerCase();
   const [selected, setSelected] = useState<MediaTemplate | null>(null);
   const [editing, setEditing] = useState<MediaTemplate | "NEW" | null>(null);
   const [deleting, setDeleting] = useState<MediaTemplate | null>(null);
@@ -101,7 +102,7 @@ function MediaTemplateCatalog({
     template =>
       template.targetKind === kind &&
       (system || tab !== "mine" || template.scope === "PERSONAL") &&
-      `${template.name}\n${template.prompt}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
+      `${template.name}\n${template.prompt}`.toLocaleLowerCase().includes(searchTerm),
   );
   function select(template: MediaTemplate) {
     setSelected(template);
@@ -259,8 +260,13 @@ function MediaTemplateCatalog({
               </Button>
             </Notice>
           ) : null}
-          {!query.isPending && !items.length ? (
-            <EmptyState icon={<ImageSquare />} title={t("templates.empty")} description={t("templates.emptyHint")} />
+          {query.isSuccess && !items.length ? (
+            <EmptyState
+              artwork={searchTerm ? undefined : "templates"}
+              icon={<ImageSquare />}
+              title={t(searchTerm ? "templates.empty" : "templates.catalogEmpty")}
+              description={searchTerm ? undefined : t("templates.emptyHint")}
+            />
           ) : null}
           <div className="media-template-grid">
             {items.map(template => (

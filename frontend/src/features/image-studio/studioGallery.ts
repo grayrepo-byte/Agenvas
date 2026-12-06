@@ -20,27 +20,37 @@ const STATUS_LABELS = {
   CANCELED: "imageStudio.status.canceled",
 } as const satisfies Record<ImageStudioTask["status"], MessageKey>;
 
-export function taskStatus(task: ImageStudioTask) {
-  if (task.errorCode === ARCHIVE_RETRY_CODE) return "imageStudio.status.archiving";
-  if (task.errorCode === ARCHIVE_MISSING_CODE) return "imageStudio.status.archiveMissing";
-  return STATUS_LABELS[task.status];
+export type StudioStatus =
+  | (typeof STATUS_LABELS)[ImageStudioTask["status"]]
+  | "imageStudio.status.archiving"
+  | "imageStudio.status.archiveMissing"
+  | "imageStudio.status.partial"
+  | "imageStudio.emptyTitle"
+  | "imageStudio.sendingRequest"
+  | "imageStudio.acceptanceUncertain";
+
+export type StudioFeedback = { status: StudioStatus; artworkStatus?: ImageStudioTask["status"] };
+
+export function taskFeedback(task: ImageStudioTask): StudioFeedback {
+  // These states describe recovery after generation, even if the underlying task is still active.
+  if (task.errorCode === ARCHIVE_RETRY_CODE) return { status: "imageStudio.status.archiving" };
+  if (task.errorCode === ARCHIVE_MISSING_CODE) return { status: "imageStudio.status.archiveMissing" };
+  return { status: STATUS_LABELS[task.status], artworkStatus: task.status };
 }
 
-export function batchStatus(batch: ImageStudioBatch) {
+export function batchFeedback(batch: ImageStudioBatch): StudioFeedback {
   const unresolved = batch.tasks.find(task => task.status === "UNKNOWN" || task.status === "BLOCKED");
-  if (unresolved) return taskStatus(unresolved);
+  if (unresolved) return taskFeedback(unresolved);
   const active = batch.tasks.filter(imageStudioTaskActive);
   const working = active.find(task => task.status !== "READY") ?? active[0];
-  if (working) return taskStatus(working);
+  if (working) return taskFeedback(working);
   const incomplete = batch.tasks.find(task => task.status === "FAILED" || task.status === "CANCELED");
-  if (incomplete && batch.tasks.some(task => task.results.length)) return "imageStudio.status.partial";
+  if (incomplete && batch.tasks.some(task => task.results.length)) return { status: "imageStudio.status.partial" };
   const task = incomplete ?? batch.tasks[0];
-  return task ? taskStatus(task) : "imageStudio.emptyTitle";
+  return task ? taskFeedback(task) : { status: "imageStudio.emptyTitle" };
 }
 
-export type StudioStatus =
-  ReturnType<typeof batchStatus> | "imageStudio.sendingRequest" | "imageStudio.acceptanceUncertain";
-export type StudioSlot = { key: string; status: StudioStatus; result?: ImageStudioResult };
+export type StudioSlot = StudioFeedback & { key: string; result?: ImageStudioResult };
 export type StudioPreview = { result: ImageStudioResult; projectId: string; index: number };
 
 /** The server orders tasks by request ordinal. Each owns a slot even if a later task finishes first.
@@ -48,12 +58,12 @@ export type StudioPreview = { result: ImageStudioResult; projectId: string; inde
 export function studioGallery(batch: ImageStudioBatch, preferredVersion?: string) {
   const slots: StudioSlot[] = batch.tasks.map(task => ({
     key: task.id,
-    status: taskStatus(task),
+    ...taskFeedback(task),
     result: task.results[0],
   }));
   for (const task of batch.tasks) {
     for (const result of task.results.slice(1)) {
-      slots.push({ key: result.artifactVersionId, status: taskStatus(task), result });
+      slots.push({ key: result.artifactVersionId, ...taskFeedback(task), result });
     }
   }
   const ready = slots.filter(slot => slot.result);

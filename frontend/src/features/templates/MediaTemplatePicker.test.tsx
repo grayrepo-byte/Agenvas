@@ -109,6 +109,28 @@ function csrf() {
 afterEach(() => vi.restoreAllMocks());
 
 describe("media templates", () => {
+  it("illustrates an empty catalog only after a successful read and before filtering", async () => {
+    let fails = true;
+    server.use(
+      http.get("/api/v1/media-templates", () =>
+        fails ? new HttpResponse(null, { status: 403 }) : HttpResponse.json({ items: [] }),
+      ),
+    );
+    mount(<MediaTemplatePicker {...context} />);
+    const user = userEvent.setup();
+    await screen.findByRole("alert");
+    expect(screen.queryByText("还没有模板")).not.toBeInTheDocument();
+
+    fails = false;
+    await user.click(screen.getByRole("button", { name: "刷新模板" }));
+    const empty = (await screen.findByText("还没有模板")).closest('[data-slot="empty"]');
+    expect(empty?.querySelector("img")).toHaveAttribute("alt", "");
+
+    await user.type(screen.getByRole("searchbox"), "unmatched");
+    const filtered = (await screen.findByText("暂无匹配的模板")).closest('[data-slot="empty"]');
+    expect(filtered?.querySelector("img")).toBeNull();
+  });
+
   it("filters wrong types, searches templates, separates mine and applies only after explicit use", async () => {
     const imported: MediaTemplateImport = {
       templateId: template.id,

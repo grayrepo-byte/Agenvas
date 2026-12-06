@@ -10,9 +10,10 @@ import {
   Eraser,
   PaintBrush,
   Plus,
-  UploadSimple,
   X,
 } from "@/shared/ui/icons";
+import { MediaThumbnail } from "@/shared/ui/MediaThumbnail";
+import { UiArtwork } from "@/shared/ui/UiArtwork";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   useMemo,
@@ -32,16 +33,19 @@ import {
   type MediaCapability,
 } from "../../shared/api/client";
 import { t, useLocale } from "../../shared/i18n";
+import { cn } from "../../shared/lib/utils";
 import { MEDIA_FILE_ACCEPT } from "../../shared/mediaFiles";
 import { estimatedMediaCost } from "../../shared/mediaPricing";
 import { Button } from "../../shared/ui/primitives/button";
 import { DialogContent, Dialog as DialogRoot, DialogTitle } from "../../shared/ui/primitives/dialog";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from "../../shared/ui/primitives/empty";
 import { Dialog } from "../../shared/ui/Dialog";
 import { Input } from "../../shared/ui/primitives/input";
 import { Textarea } from "../../shared/ui/primitives/textarea";
 import { Select } from "../../shared/ui/Select";
 import { readContentText } from "./artifactContent";
 import { mediaModelDetails } from "./mediaModelPresentation";
+import "./SmartEditDialog.css";
 
 const MASK_LONG_EDGE = 1024;
 const MASK_HISTORY_LIMIT = 20;
@@ -647,7 +651,7 @@ export function SmartEditDialog({
               disabled={busy || uploading}
               onClick={() => uploadRef.current?.click()}
             >
-              <UploadSimple size={17} />
+              <UiArtwork kind="upload" />
               {t("image.smartEdit.upload")}
             </Button>
             <Input
@@ -670,7 +674,7 @@ export function SmartEditDialog({
                 <small>{t("image.smartEdit.referenceOrderHint")}</small>
                 <div>
                   {referenceSources.isLoading ? (
-                    <span>{t("image.smartEdit.loading")}</span>
+                    <span role="status">{t("image.smartEdit.loading")}</span>
                   ) : availableReferences.length ? (
                     availableReferences.map(reference => {
                       const selected = references.some(item => item.versionId === reference.versionId);
@@ -679,7 +683,9 @@ export function SmartEditDialog({
                           variant="ghost"
                           key={reference.versionId}
                           type="button"
-                          className={selected ? "is-selected" : ""}
+                          size="content"
+                          className={cn("smart-edit-reference-choice", selected && "is-selected")}
+                          aria-pressed={selected}
                           disabled={busy || uploading || (!selected && references.length >= referenceCapacity)}
                           onClick={() =>
                             setReferences(current =>
@@ -689,14 +695,25 @@ export function SmartEditDialog({
                             )
                           }
                         >
-                          <img src={reference.thumbnailUrl} alt="" />
+                          <div className="smart-edit-reference-preview">
+                            <MediaThumbnail kind="image" src={reference.thumbnailUrl} />
+                          </div>
                           <span>{reference.label}</span>
                         </Button>
                       );
                     })
-                  ) : (
-                    <span>{t("image.smartEdit.referencesEmpty")}</span>
-                  )}
+                  ) : referenceSources.isError ? (
+                    <span role="alert">{referenceSources.error.message}</span>
+                  ) : referenceSources.isSuccess ? (
+                    <Empty className="smart-edit-reference-empty">
+                      <EmptyHeader>
+                        <EmptyMedia aria-hidden>
+                          <UiArtwork kind="references" />
+                        </EmptyMedia>
+                        <EmptyDescription>{t("image.smartEdit.referencesEmpty")}</EmptyDescription>
+                      </EmptyHeader>
+                    </Empty>
+                  ) : null}
                 </div>
               </div>
             ) : null}
@@ -705,7 +722,9 @@ export function SmartEditDialog({
             <div className="smart-edit-references" aria-label={t("image.smartEdit.selectedReferences")}>
               {references.map((reference, index) => (
                 <div key={reference.versionId}>
-                  <img src={reference.thumbnailUrl} alt="" />
+                  <div className="smart-edit-reference-preview">
+                    <MediaThumbnail kind="image" src={reference.thumbnailUrl} />
+                  </div>
                   <span>{index + 2}</span>
                   <Button
                     variant="ghost"

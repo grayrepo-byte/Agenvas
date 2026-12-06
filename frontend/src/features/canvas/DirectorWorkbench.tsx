@@ -20,6 +20,7 @@ import {
   UploadSimple,
   X,
 } from "@/shared/ui/icons";
+import { UiArtwork } from "@/shared/ui/UiArtwork";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -603,12 +604,7 @@ export function DirectorWorkbench(props: Props) {
             aria-label={mode === "scene" ? t("director.sceneHeading") : t("director.referenceHeading")}
           >
             <div className="director-panel-heading">
-              <div>
-                <span className="director-eyebrow">
-                  {mode === "scene" ? t("director.sceneMode") : t("director.angleMode")}
-                </span>
-                <h3>{mode === "scene" ? t("director.sceneHeading") : t("director.referenceHeading")}</h3>
-              </div>
+              <h3>{mode === "scene" ? t("director.sceneHeading") : t("director.referenceHeading")}</h3>
               {mode === "scene" ? (
                 <Badge variant="outline">
                   {scene.objects.length}/{MAX_OBJECTS}
@@ -622,7 +618,7 @@ export function DirectorWorkbench(props: Props) {
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
-                      variant="ghost"
+                      variant="outline"
                       size="sm"
                       className="director-add-object"
                       aria-label={t("director.addObject")}
@@ -674,7 +670,9 @@ export function DirectorWorkbench(props: Props) {
                       </Button>
                     );
                   })}
-                  {!scene.objects.length ? <p className="director-empty-text">{t("director.emptyScene")}</p> : null}
+                  {!scene.objects.length && inspectorTab !== "object" ? (
+                    <p className="director-empty-text">{t("director.emptyScene")}</p>
+                  ) : null}
                 </div>
                 <div className="director-scene-status">
                   <span className={dirty ? "director-status-dot is-modified" : "director-status-dot"} aria-hidden />
@@ -1107,8 +1105,8 @@ export function DirectorWorkbench(props: Props) {
                   </>
                 ) : (
                   <div className="director-inspector-empty">
-                    <Cube aria-hidden />
-                    <p>{t("director.inspectorHint")}</p>
+                    <UiArtwork kind="director" />
+                    <p>{t(scene.objects.length ? "director.inspectorHint" : "director.emptyScene")}</p>
                   </div>
                 )}
               </TabsContent>

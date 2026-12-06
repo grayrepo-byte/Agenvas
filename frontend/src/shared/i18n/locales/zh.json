@@ -2052,6 +2052,7 @@
   "templates.search": "搜索模板",
   "templates.refresh": "刷新模板",
   "templates.empty": "暂无匹配的模板",
+  "templates.catalogEmpty": "还没有模板",
   "templates.emptyHint": "创建自己的提示词模板，可选择附带参考图片。",
   "templates.system": "系统",
   "templates.personal": "我的",

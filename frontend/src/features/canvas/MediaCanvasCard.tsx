@@ -21,6 +21,8 @@ import {
   UploadSimple,
   VideoCamera,
 } from "@/shared/ui/icons";
+import { TaskStatusArtwork } from "@/shared/ui/TaskStatusArtwork";
+import { UiArtwork } from "@/shared/ui/UiArtwork";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -294,6 +296,9 @@ export function MediaCanvasCard({
   const latest = latestMediaTask(tasks.data);
   const showSavedResults = hasResults || latest?.status === "SUCCEEDED" || item.selectedVersionId !== null;
   const busy = showDraft && latest && isMediaTaskRunning(latest);
+  // An empty illustration describes an idle node only after its draft and history are known.
+  const showBlankArtwork =
+    !showSavedResults && !latest && !uploadFile && draft.isSuccess && history.isSuccess && tasks.isSuccess;
   const status =
     showDraft && latest
       ? latest.status === "SUCCEEDED" && item.selectedVersionId
@@ -988,17 +993,12 @@ export function MediaCanvasCard({
         </>
       ) : (
         <div className="media-card-empty">
+          {showDraft && latest && !uploadFile ? <TaskStatusArtwork status={latest.status} /> : null}
           {busy ? (
             <CanvasLoadingState label={status ?? t("media.card.generating")} />
           ) : (
             <>
-              {isImage ? (
-                <ImageIcon className="media-empty-icon" size={44} />
-              ) : isAudio ? (
-                <MusicNotes className="media-empty-icon" size={44} />
-              ) : (
-                <VideoCamera className="media-empty-icon" size={44} />
-              )}
+              {showBlankArtwork ? <UiArtwork kind={isImage ? "image" : isAudio ? "audio" : "video"} /> : null}
               {status ? (
                 <div className="media-card-state" role="status">
                   {status}
@@ -1029,7 +1029,7 @@ export function MediaCanvasCard({
                 </Button>
               ) : showSavedResults ? null : (
                 <Button
-                  variant="ghost"
+                  variant="outline"
                   className="media-upload-button nodrag"
                   type="button"
                   onPointerDown={event => event.stopPropagation()}
@@ -1140,8 +1140,8 @@ function MediaPreview({
           src={assetContentUrl(artifact.projectId, assetId)}
         />
       ) : (
-        <div className="media-card-empty">
-          <ImageIcon size={36} />
+        <div className="media-card-empty media-card-preview-unavailable">
+          <UiArtwork kind="image" />
           <span>{t("media.card.previewUnavailable")}</span>
           <Button variant="ghost" className="media-upload-button nodrag" type="button" onClick={() => setFailed(false)}>
             {t("media.card.retryPreview")}

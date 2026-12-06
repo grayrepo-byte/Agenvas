@@ -131,6 +131,12 @@ it("replaces the previous photo on submit and fills numbered slots as individual
   try {
     await user.click(screen.getByRole("button", { name: "生成图片" }));
     expect(await stage.findByRole("heading", { name: "正在提交生图请求" })).toBeVisible();
+    expect(
+      stage
+        .getByRole("heading", { name: "正在提交生图请求" })
+        .closest(".image-studio-generation-frame")
+        ?.querySelector(".image-studio-iris img"),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "受理中…" })).toBeDisabled();
     expect(stage.queryByRole("link")).not.toBeInTheDocument();
     expect(stage.queryByText(/批次 #/)).not.toBeInTheDocument();
@@ -219,6 +225,13 @@ it.each(["original", "thumbnail", "neither"] as const)(
         fireEvent.error(thumb);
         expect(stage.getByRole("heading", { name: "预览暂不可用" })).toBeVisible();
         expect(stage.queryByRole("img", { name: "生成图片 1" })).not.toBeInTheDocument();
+        const variant = stage.getByRole("button", { name: "选择变体 1" });
+        expect(variant.querySelector(".ui-artwork")).toHaveAttribute("alt", "");
+        await user.click(stage.getByRole("button", { name: t("imageStudio.reloadPreview") }));
+        expect(variant.querySelector("img")).toHaveAttribute(
+          "src",
+          expect.stringContaining("/result-asset/thumbnail?previewRetry="),
+        );
       }
     }
     expect(stage.getByRole("status", { name: "" })).toHaveTextContent("已出图 1 / 2");
@@ -555,6 +568,36 @@ it.each([
   expect(screen.queryByRole("button", { name: "放大图片" })).not.toBeInTheDocument();
 });
 
+it("shows distinct static artwork for each persisted task in the same batch", async () => {
+  const states = [
+    ["READY", "排队中"],
+    ["RUNNING", "处理中"],
+    ["FAILED", "生成失败"],
+    ["CANCELED", "已取消"],
+  ] as const;
+  const batch = {
+    ...history,
+    tasks: states.map(([status]) => ({ id: status, status, version: 1, errorCode: null, results: [] })),
+  };
+  server.use(http.get("/api/v1/image-studio/batches", () => HttpResponse.json({ items: [batch], nextCursor: null })));
+  show();
+  const region = await screen.findByRole("region", { name: "生成结果" });
+  const frame = (await within(region).findByRole("heading", { name: "处理中" })).closest(
+    ".image-studio-generation-frame",
+  );
+  const sources = states.map(([, label], index) => {
+    const art = within(region)
+      .getByRole("img", { name: `图片 ${index + 1} · ${label}` })
+      .querySelector("img");
+    expect(art).toHaveAttribute("alt", "");
+    return art?.getAttribute("src");
+  });
+  expect(new Set(sources).size).toBe(4);
+  expect(frame?.querySelector("img")).toHaveAttribute("src", sources[1]);
+  const historyButton = screen.getByRole("button", { name: /清晨的海边小屋/ });
+  expect(historyButton.querySelector("img")).toHaveAttribute("src", sources[1]);
+});
+
 it("keeps the prompt when capabilities cannot load and offers a read retry", async () => {
   show();
   const prompt = await screen.findByRole("textbox", { name: "提示词" });
@@ -710,6 +753,9 @@ it.each([
   );
   show();
   expect(await screen.findByText(title)).toBeInTheDocument();
+  expect(
+    screen.getByRole("region", { name: "生成结果" }).querySelector(".image-studio-iris img"),
+  ).not.toBeInTheDocument();
   expect(screen.getByText(errorCode)).not.toBeVisible();
   await userEvent.setup().click(screen.getByText(t("imageStudio.errorDetails")));
   expect(screen.getByText(errorCode)).toBeVisible();

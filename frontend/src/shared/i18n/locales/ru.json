@@ -2052,6 +2052,7 @@
   "templates.search": "Поиск шаблонов",
   "templates.refresh": "Обновить шаблоны",
   "templates.empty": "Нет подходящих шаблонов",
+  "templates.catalogEmpty": "Шаблонов пока нет",
   "templates.emptyHint": "Создайте шаблон промпта с необязательными изображениями.",
   "templates.system": "Системный",
   "templates.personal": "Мой",

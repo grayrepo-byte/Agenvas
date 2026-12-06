@@ -81,13 +81,17 @@ describe("VideoStudioResults", () => {
     const user = userEvent.setup();
     const { container, rerender } = render(<VideoStudioResults />);
     expect(screen.getByText(t("videoStudio.emptyPreviewHint"))).toBeVisible();
+    expect(container.querySelector(".video-studio-result-empty img")).toHaveAttribute("alt", "");
+    expect(container.querySelector(".task-status-artwork")).not.toBeInTheDocument();
     rerender(<VideoStudioResults generation={generation("READY")} />);
+    expect(container.querySelector(".video-studio-result-empty")).not.toBeInTheDocument();
     expect(screen.getByRole("status", { name: t("tasks.status.queued") })).toBeVisible();
     rerender(<VideoStudioResults generation={generation("SUBMITTING")} />);
     expect(screen.getByRole("status", { name: t("logs.calls.submitting") })).toBeVisible();
     rerender(<VideoStudioResults generation={generation("WAITING_PROVIDER")} />);
     expect(screen.getByRole("status", { name: t("logs.calls.waitingForExternal") })).toBeVisible();
     rerender(<VideoStudioResults generation={generation("UNKNOWN", [], "PROVIDER_CALL_TIMEOUT")} />);
+    expect(container.querySelector(".task-status-artwork")).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(t("tasks.status.unknown"));
     expect(screen.getByRole("alert")).toHaveTextContent(t("imageStudio.unknownHint"));
     expect(screen.getByText("PROVIDER_CALL_TIMEOUT")).not.toBeVisible();
@@ -97,6 +101,22 @@ describe("VideoStudioResults", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
     expect(container.querySelector("video")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["READY", "queued"],
+    ["RUNNING", "generating"],
+    ["FAILED", "failed"],
+    ["CANCELED", "canceled"],
+  ] as const)("shows the %s task artwork until a real video is available", (status, phase) => {
+    const { container, rerender } = render(<VideoStudioResults generation={generation(status)} />);
+    expect(container.querySelector(".task-status-artwork")).toHaveAttribute("data-task-phase", phase);
+    expect(container.querySelector(".task-status-artwork")).toHaveAttribute("aria-hidden", "true");
+    expect(container.querySelector("video")).not.toBeInTheDocument();
+
+    rerender(<VideoStudioResults generation={generation(status, [archived("clip")])} />);
+    expect(container.querySelector(".task-status-artwork")).not.toBeInTheDocument();
+    expect(player(container)).toHaveAttribute("src", source("clip"));
   });
 
   it("keeps the archive and original download independent from media loading, errors, and GET retry", async () => {

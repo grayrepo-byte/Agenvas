@@ -2,7 +2,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) 294px;
   align-items: start;
-  gap: 26px;
+  gap: 24px;
 }
 .projects-library {
   min-width: 0;
@@ -17,13 +17,18 @@
 }
 .projects-list-heading h2 {
   margin: 0;
-  color: var(--ui-text-secondary);
-  font-size: 15px;
-  font-weight: 550;
+  color: var(--ui-text);
+  font-size: 19px;
+  font-weight: 600;
   letter-spacing: -0.02em;
 }
 .projects-list-heading .ui-badge {
-  margin-left: 2px;
+  background: transparent;
+  color: var(--ui-text-muted);
+  font-size: 11px;
+}
+.projects-list-heading .ui-badge > span {
+  display: none;
 }
 .projects-list-heading .ui-muted {
   margin-left: auto;
@@ -95,7 +100,7 @@
   padding: 20px;
   overflow: hidden;
   border-bottom: 1px solid var(--line);
-  background: radial-gradient(ellipse at 50% 100%, var(--ui-accent-subtle), transparent 78%), var(--ui-field);
+  background: radial-gradient(ellipse at 50% 110%, var(--ui-accent-subtle), transparent 76%), var(--ui-field);
 }
 .project-card-cover::before {
   position: absolute;
@@ -281,7 +286,7 @@
   gap: 8px;
   margin: 4px 0 24px;
   padding: 16px;
-  border: 1px dashed var(--line);
+  border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--ui-field);
 }

@@ -13,6 +13,7 @@ import {
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
+import projectArtwork from "../../assets/brand/project-studio.webp";
 import {
   ApiError,
   HTTP_STATUS,
@@ -109,8 +110,10 @@ export function ProjectsPage() {
   return (
     <PageShell
       title={t("common.project")}
+      description={t("projects.emptyHint")}
+      headerArtwork={projectArtwork}
       actions={
-        <Button variant="ghost" onClick={() => nameInput.current?.focus()} type="button">
+        <Button onClick={() => nameInput.current?.focus()} type="button">
           <Plus data-icon="inline-start" aria-hidden="true" />
           {t("projects.newProject")}
         </Button>
@@ -178,7 +181,6 @@ export function ProjectsPage() {
             <EmptyState
               icon={<Folder size={28} aria-hidden="true" />}
               title={t("projects.emptyTitle")}
-              description={t("projects.emptyHint")}
               action={
                 <Button variant="outline" onClick={() => nameInput.current?.focus()} type="button">
                   <Plus size={15} aria-hidden="true" />

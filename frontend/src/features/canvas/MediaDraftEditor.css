@@ -105,6 +105,27 @@
   background: transparent;
   color: var(--ui-text-secondary);
 }
+.media-draft-reference-add.media-draft-reference-add--illustrated {
+  position: relative;
+  padding: 3px;
+}
+.media-draft-reference-add--illustrated > .ui-artwork {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.media-draft-reference-add--illustrated > .media-draft-reference-add-mark {
+  position: absolute;
+  inset-inline-end: 3px;
+  inset-block-end: 3px;
+  width: 16px;
+  height: 16px;
+  padding: 1px;
+  border: 1px solid var(--ui-canvas-border);
+  border-radius: 4px;
+  background: var(--ui-surface-raised);
+  color: var(--ui-text);
+}
 .media-draft-editor button {
   cursor: pointer;
 }
@@ -136,6 +157,12 @@
 }
 .media-draft-reference-sources > button > span {
   flex: 1;
+}
+.media-draft-reference-sources [data-slot="dropdown-menu-item"] > .ui-artwork {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
 }
 .media-draft-reference-chip {
   position: relative;
@@ -173,14 +200,6 @@
 .media-draft-reference-chip:focus-visible {
   border-color: var(--ui-focus-border);
   box-shadow: none;
-}
-.media-draft-reference-chip > img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.media-draft-reference-fallback {
-  color: var(--ui-text-muted);
 }
 .media-draft-reference-index {
   position: absolute;
@@ -345,14 +364,13 @@
   width: 285px;
 }
 
-.media-draft-mention-menu img,
-.media-draft-mention-menu button > svg {
+.media-draft-mention-thumbnail {
   width: 34px;
   height: 34px;
   flex-shrink: 0;
+  overflow: hidden;
   border-radius: 7px;
-  object-fit: cover;
-  color: var(--ui-text-muted);
+  background: var(--ui-field);
 }
 
 .media-draft-toolbar {
@@ -697,12 +715,12 @@
 .media-draft-reference-option[aria-checked="true"] {
   background: var(--ui-hover);
 }
-.media-draft-reference-option > img {
+.media-draft-reference-option > .media-draft-reference-option-thumbnail {
+  flex: 0 0 42px;
   width: 42px;
   height: 42px;
-  flex-shrink: 0;
+  overflow: hidden;
   border-radius: 7px;
-  object-fit: cover;
   background: var(--ui-field);
 }
 .media-draft-reference-option > span {
@@ -726,6 +744,18 @@
 .media-draft-reference-option > svg {
   flex-shrink: 0;
   color: var(--ui-accent-text);
+}
+.media-draft-reference-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 8px 4px;
+}
+.media-draft-reference-empty > .ui-artwork {
+  width: 56px;
+  flex: none;
 }
 .media-draft-reference-error {
   margin: 9px;

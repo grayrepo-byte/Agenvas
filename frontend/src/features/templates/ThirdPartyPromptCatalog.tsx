@@ -48,6 +48,8 @@ export function ThirdPartyPromptCatalog({
   const [sourceId, setSourceId] = useState("");
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
+  const searchTerm = search.trim();
+  const firstUnfilteredPage = !searchTerm && !sourceId && offset === 0;
   const [selected, setSelected] = useState<ThirdPartyPromptEntry | null>(null);
   const [imageSlots, setImageSlots] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -55,8 +57,8 @@ export function ThirdPartyPromptCatalog({
   const keys = useRef(new Map<string, string>());
   const sources = useQuery({ queryKey: ["third-party-sources"], queryFn: listThirdPartyPromptSources });
   const query = useQuery({
-    queryKey: ["third-party-prompts", kind, sourceId, search.trim(), offset],
-    queryFn: () => listThirdPartyPrompts(kind, sourceId, search.trim(), offset),
+    queryKey: ["third-party-prompts", kind, sourceId, searchTerm, offset],
+    queryFn: () => listThirdPartyPrompts(kind, sourceId, searchTerm, offset),
   });
   const data = selected?.image ?? selected?.video;
   const videoModeNames = {
@@ -154,8 +156,12 @@ export function ThirdPartyPromptCatalog({
       {query.error || sources.error ? (
         <Notice tone="danger">{query.error?.message ?? sources.error?.message}</Notice>
       ) : null}
-      {query.data && query.data.items.length === 0 ? (
-        <EmptyState title={t("templates.empty")} description={t("thirdParty.emptyHint")} />
+      {query.isSuccess && sources.isSuccess && query.data.items.length === 0 ? (
+        <EmptyState
+          artwork={firstUnfilteredPage ? "templates" : undefined}
+          title={t(firstUnfilteredPage ? "templates.catalogEmpty" : "templates.empty")}
+          description={firstUnfilteredPage ? t("thirdParty.emptyHint") : undefined}
+        />
       ) : null}
       <div className="media-template-grid">
         {query.data?.items.map(entry => {

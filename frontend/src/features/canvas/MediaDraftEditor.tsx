@@ -11,13 +11,15 @@ import {
   Coins,
   Cube,
   MagicWand,
-  ImageSquare,
   MusicNotes,
   PaintBrush,
+  Plus,
   SlidersHorizontal,
   VideoCamera,
   X,
 } from "@/shared/ui/icons";
+import { MediaThumbnail } from "@/shared/ui/MediaThumbnail";
+import { UiArtwork } from "@/shared/ui/UiArtwork";
 import { useMutation, useMutationState, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCanvasStore, type MediaRunIntent } from "./canvasStore";
 import type { CSSProperties, FormEvent } from "react";
@@ -126,7 +128,7 @@ import {
   planMediaCapabilityChange,
   type MediaDraftFields as DraftFields,
 } from "./mediaDraftCapability";
-import { PromptMentionEditor, type PromptReference } from "./PromptMentionEditor";
+import { PromptMentionEditor, referenceThumbnailKind, type PromptReference } from "./PromptMentionEditor";
 import { promptForMediaInputs, removePromptReferences } from "./mediaPrompt";
 import { getMediaStyleLabels, mediaStylesQueryOptions } from "../../shared/mediaStyles";
 import { MediaStylePicker } from "./MediaStylePicker";
@@ -261,7 +263,7 @@ function MediaReferenceThumbnail({
   thumbnailUrl,
   accessibleLabel,
   connected,
-  audio = false,
+  role,
   busy,
   reorderable,
   onMove,
@@ -274,7 +276,7 @@ function MediaReferenceThumbnail({
   color: string;
   thumbnailUrl?: string;
   accessibleLabel: string;
-  audio?: boolean;
+  role: PromptReference["role"];
   connected: boolean;
   busy: boolean;
   reorderable: boolean;
@@ -313,13 +315,7 @@ function MediaReferenceThumbnail({
         }
       }}
     >
-      {thumbnailUrl ? (
-        <img src={thumbnailUrl} alt="" draggable={false} />
-      ) : audio ? (
-        <MusicNotes className="media-draft-reference-fallback" size={25} aria-hidden="true" />
-      ) : (
-        <ImageSquare className="media-draft-reference-fallback" size={25} aria-hidden="true" />
-      )}
+      <MediaThumbnail kind={referenceThumbnailKind(role)} src={thumbnailUrl} />
       <span className="media-draft-reference-index" aria-hidden="true">
         {index + 1}
       </span>
@@ -337,6 +333,24 @@ function MediaReferenceThumbnail({
         <X size={13} />
       </Button>
     </div>
+  );
+}
+
+function ReferenceChoiceThumbnail({
+  projectId,
+  choice,
+}: {
+  projectId: string;
+  choice: { kind: Artifact["kind"]; assetId: string };
+}) {
+  // Audio references have no archived image cover.
+  const kind = choice.kind === "AUDIO" ? "audio" : choice.kind === "VIDEO" ? "video" : "image";
+  const src =
+    kind === "audio" ? undefined : (kind === "video" ? assetThumbnailUrl : assetContentUrl)(projectId, choice.assetId);
+  return (
+    <span className="media-draft-reference-option-thumbnail">
+      <MediaThumbnail kind={kind} src={src} loading="lazy" />
+    </span>
   );
 }
 
@@ -1034,6 +1048,7 @@ export function MediaDraftEditor({
   const videoCount = fields.mediaInputs.filter(input => input.role === "VIDEO_REFERENCE").length;
   const imageCount = fields.mediaInputs.length - audioCount - videoCount;
   const mediaCapacity = imageCapacity + audioCapacity + videoCapacity;
+  const showEmptyReferenceArt = mediaCapacity > 0 && !selectedReferences.length && !uploading;
   const referenceLimitReached =
     fields.mediaInputs.length >= MAX_MEDIA_INPUTS ||
     (imageCount >= imageCapacity && audioCount >= audioCapacity && videoCount >= videoCapacity);
@@ -2064,6 +2079,11 @@ export function MediaDraftEditor({
                   onChange={handleUploadSelection}
                 />
                 <MediaReferenceSourceMenu
+                  className={
+                    showEmptyReferenceArt
+                      ? "media-draft-reference-add media-draft-reference-add--illustrated"
+                      : undefined
+                  }
                   catalogDisabled={isAudio}
                   open={referenceSourcesOpen && !popover}
                   onOpenChange={setReferenceSourcesOpen}
@@ -2104,7 +2124,14 @@ export function MediaDraftEditor({
                     else if (source === "resources") openAssetReferences();
                     else setPopover(source === "canvas" ? "canvasReferences" : "libraryReferences");
                   }}
-                />
+                >
+                  {showEmptyReferenceArt ? (
+                    <>
+                      <UiArtwork kind="references" />
+                      <Plus className="media-draft-reference-add-mark" aria-hidden="true" />
+                    </>
+                  ) : undefined}
+                </MediaReferenceSourceMenu>
               </div>
 
               <div
@@ -2116,7 +2143,7 @@ export function MediaDraftEditor({
                   <MediaReferenceThumbnail
                     key={input.versionId}
                     index={index}
-                    audio={input.role === "AUDIO_REFERENCE"}
+                    role={input.role}
                     color={input.color}
                     accessibleLabel={choice?.label ?? t("media.editor.numberedImageInput", { "0": index + 1 })}
                     {...(choice && choice.kind !== "AUDIO"
@@ -2340,19 +2367,7 @@ export function MediaDraftEditor({
                       }
                       onClick={() => (workflow ? chooseWorkflowReference(choice.id) : toggleAssetReference(choice.id))}
                     >
-                      {/* Video references use archived covers; images preserve their existing preview. */}
-                      {choice.kind === "AUDIO" ? (
-                        <MusicNotes size={24} />
-                      ) : (
-                        <img
-                          src={(choice.kind === "VIDEO" ? assetThumbnailUrl : assetContentUrl)(
-                            artifact.projectId,
-                            choice.assetId,
-                          )}
-                          alt=""
-                          loading="lazy"
-                        />
-                      )}
+                      <ReferenceChoiceThumbnail projectId={artifact.projectId} choice={choice} />
                       <span>
                         <strong>{choice.title}</strong>
                         <small>
@@ -2367,7 +2382,10 @@ export function MediaDraftEditor({
               </div>
               {historyPending ? <CanvasLoadingState compact label={t("media.editor.imageVersionsLoading")} /> : null}
               {!historyPending && !resources.error && !historyError && !pickerChoices.length ? (
-                <p>{t("media.editor.imagesEmpty")}</p>
+                <div className="media-draft-reference-empty">
+                  <UiArtwork kind="references" />
+                  <p>{t("media.editor.imagesEmpty")}</p>
+                </div>
               ) : null}
               {!historyPending &&
               !resources.error &&
@@ -2477,18 +2495,7 @@ export function MediaDraftEditor({
                       workflow ? chooseWorkflowReference(choice.versionId) : appendReferences([choice.versionId])
                     }
                   >
-                    {choice.kind === "AUDIO" ? (
-                      <MusicNotes size={24} />
-                    ) : (
-                      <img
-                        src={(choice.kind === "VIDEO" ? assetThumbnailUrl : assetContentUrl)(
-                          artifact.projectId,
-                          choice.assetId,
-                        )}
-                        alt=""
-                        loading="lazy"
-                      />
-                    )}
+                    <ReferenceChoiceThumbnail projectId={artifact.projectId} choice={choice} />
                     <span>
                       <strong>{choice.title}</strong>
                       <small>{t("media.editor.canvasSelectedVersion", { "0": choice.versionNo })}</small>
@@ -2504,7 +2511,12 @@ export function MediaDraftEditor({
                 ))}
               </div>
               {canvas.isPending ? <CanvasLoadingState compact label={t("media.editor.canvasImagesLoading")} /> : null}
-              {canvas.isSuccess && !pickerCanvasChoices.length ? <p>{t("media.editor.canvasImagesEmpty")}</p> : null}
+              {canvas.isSuccess && !pickerCanvasChoices.length ? (
+                <div className="media-draft-reference-empty">
+                  <UiArtwork kind="references" />
+                  <p>{t("media.editor.canvasImagesEmpty")}</p>
+                </div>
+              ) : null}
               {canvas.error ? (
                 <div role="alert">
                   {t("media.editor.canvasImagesFailed")}

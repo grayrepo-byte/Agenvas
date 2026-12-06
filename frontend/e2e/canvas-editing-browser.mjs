@@ -575,7 +575,7 @@ async function runDragRegression(baseUrl) {
     { kind: "VIDEO", id: "synthetic-card-3", region: ".media-card-empty" },
     { kind: "TEXT", id: "synthetic-card-0", region: ".content-card-body" },
     { kind: "EMPTY_TEXT", id: "synthetic-card-1", region: ".content-card-empty" },
-    { kind: "EMPTY_TEXT_ICON", id: "synthetic-card-1", region: ".content-card-empty > svg" },
+    { kind: "EMPTY_TEXT_ARTWORK", id: "synthetic-card-1", region: ".content-card-empty > .ui-artwork", surface: true },
     { kind: "TEXT_LINE", id: "synthetic-card-0", region: ".content-card-text", textLine: true },
     { kind: "TEXT_TITLE", id: "synthetic-card-0", region: ".artifact-card-title-icon" },
     { kind: "TEXT_BORDER", id: "synthetic-card-0", region: ".artifact-canvas-card", border: true },
@@ -625,7 +625,7 @@ async function runDragRegression(baseUrl) {
           `${card(probe.id)} ${probe.region}`,
         );
         await dragFromPoint(start, 100, tool === "hand" ? 65 : 0);
-      } else await drag(`${card(probe.id)} ${probe.region}`, 100, 65, tool === "hand");
+      } else await drag(`${card(probe.id)} ${probe.region}`, 100, 65, tool === "hand" || probe.surface);
       await page(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       const after = await viewport();
       const afterItem = (await evidence()).items.find(item => item.id === probe.id);
@@ -692,7 +692,7 @@ async function runDragRegression(baseUrl) {
   }
   if (dragCase === "node")
     for (const probe of observations.filter(
-      probe => probe.tool === "select" && ["TEXT", "EMPTY_TEXT", "EMPTY_TEXT_ICON"].includes(probe.kind),
+      probe => probe.tool === "select" && ["TEXT", "EMPTY_TEXT", "EMPTY_TEXT_ARTWORK"].includes(probe.kind),
     )) {
       assert.ok(
         Math.abs(probe.item.x) > 1 && Math.abs(probe.item.y) > 1,

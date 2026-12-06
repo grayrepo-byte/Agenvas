@@ -11,6 +11,7 @@ import {
   VideoCamera,
   CheckCircle,
 } from "@/shared/ui/icons";
+import { UiArtwork } from "@/shared/ui/UiArtwork";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -238,7 +239,7 @@ export function CharacterCanvasCard({
           />
         ) : (
           <div className="character-reference-fallback" role="img" aria-label={t("characterNode.noPortrait")}>
-            <UserCircle aria-hidden="true" />
+            <UiArtwork kind="character" />
             <span>
               {t(snapshot.useVoice && !snapshot.useAppearance ? "characterNode.voiceOnly" : "characterNode.textOnly")}
             </span>

@@ -1,4 +1,4 @@
-import { ImageSquare, MusicNotes } from "@/shared/ui/icons";
+import { MediaThumbnail } from "@/shared/ui/MediaThumbnail";
 import { useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { SaveMediaDraftRequest } from "../../shared/api/client";
 import { t, useLocale } from "../../shared/i18n";
@@ -11,11 +11,13 @@ export type PromptReference = SaveMediaDraftRequest["mediaInputs"][number] & {
   label: string;
   thumbnailUrl?: string;
 };
+export function referenceThumbnailKind(role: PromptReference["role"]) {
+  return role === "AUDIO_REFERENCE" ? "audio" : role === "VIDEO_REFERENCE" ? "video" : "image";
+}
 const MENTION_MENU_MIN_TOP = 30;
 const MENTION_MENU_OFFSET = 8;
 const MENTION_MENU_MARGIN = 16;
 const MENTION_MENU_HEIGHT_LIMIT = 300;
-const MENTION_ICON_SIZE = 28;
 const MIN_PROMPT_ROWS = 3;
 const PROMPT_DELIMITERS = new RegExp(`(${MENTION_MARKER}|\n)`, "u");
 
@@ -56,8 +58,10 @@ function mentionToken(reference: PromptReference) {
   token.style.setProperty("--reference-color", reference.color);
   if (reference.thumbnailUrl) {
     const image = document.createElement("img");
-    image.src = reference.thumbnailUrl;
     image.alt = "";
+    image.draggable = false;
+    image.addEventListener("error", () => image.remove(), { once: true });
+    image.src = reference.thumbnailUrl;
     token.append(image);
   }
   const label = document.createElement("span");
@@ -282,13 +286,9 @@ export function PromptMentionEditor({
                   onMouseDown={event => event.preventDefault()}
                   onSelect={() => insert(reference)}
                 >
-                  {reference.thumbnailUrl ? (
-                    <img src={reference.thumbnailUrl} alt="" />
-                  ) : reference.role === "AUDIO_REFERENCE" ? (
-                    <MusicNotes size={MENTION_ICON_SIZE} />
-                  ) : (
-                    <ImageSquare size={MENTION_ICON_SIZE} />
-                  )}
+                  <span className="media-draft-mention-thumbnail">
+                    <MediaThumbnail kind={referenceThumbnailKind(reference.role)} src={reference.thumbnailUrl} />
+                  </span>
                   <span>{reference.label}</span>
                 </CommandItem>
               ))}

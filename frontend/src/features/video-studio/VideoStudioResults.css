@@ -17,6 +17,7 @@
 }
 
 .video-studio-result-header,
+.video-studio-result-heading,
 .video-studio-result-actions,
 .video-studio-result-footer {
   display: flex;
@@ -36,6 +37,16 @@
 
 .video-studio-result-header h2 {
   margin-inline-end: var(--ui-space-1);
+}
+
+.video-studio-result-header > .task-status-artwork {
+  --task-status-artwork-width: clamp(4.5rem, 16cqi, 8rem);
+  flex: none;
+}
+
+.video-studio-results[data-has-video="true"] .video-studio-result-header {
+  padding-block-end: var(--ui-space-2);
+  border-block-end: 1px solid var(--ui-photo-rule);
 }
 
 .video-studio-result-specs,
@@ -89,6 +100,7 @@
   gap: var(--ui-space-4);
   padding: var(--ui-space-4) var(--ui-space-5);
   border: 1px solid var(--ui-photo-rule);
+  border-radius: var(--ui-radius-lg);
   background: color-mix(in srgb, var(--ui-photo-composer) 40%, transparent);
   text-align: start;
 }
@@ -106,38 +118,9 @@
   font-size: var(--ui-text-sm);
 }
 
-.video-studio-viewfinder {
-  position: relative;
-  width: 56px;
-  height: 36px;
+.video-studio-idle-artwork {
+  width: clamp(5rem, 17cqi, 9rem);
   margin: 0;
-  color: var(--ui-text-muted);
-}
-
-/* Two crop marks give the idle preview a frame without reserving the full player. */
-.video-studio-viewfinder::before,
-.video-studio-viewfinder::after {
-  position: absolute;
-  width: 10px;
-  height: 10px;
-  border-color: var(--ui-border-strong);
-  border-style: solid;
-  content: "";
-}
-
-.video-studio-viewfinder::before {
-  inset: 0 auto auto 0;
-  border-width: 1px 0 0 1px;
-}
-
-.video-studio-viewfinder::after {
-  inset: auto 0 0 auto;
-  border-width: 0 1px 1px 0;
-}
-
-.video-studio-viewfinder svg {
-  width: 26px;
-  height: 26px;
 }
 
 .video-studio-player {
@@ -229,6 +212,7 @@
 
 @container video-result (max-width: 26rem) {
   .video-studio-result-empty[data-slot="empty"] {
+    gap: var(--ui-space-3);
     padding: var(--ui-space-3) var(--ui-space-4);
   }
 

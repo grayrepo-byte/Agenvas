@@ -231,9 +231,11 @@ it("keeps a named slot and its keyboard target when an image is added, replaced 
   const uploadName = t("media.runningHub.uploadNamed", { 0: field.label });
   const replaceName = t("media.upload.replaceTitle", { 0: field.label });
   const button = screen.getByRole("button", { name: uploadName });
+  expect(button.querySelector(".ui-artwork")).toHaveAttribute("alt", "");
   const input = screen.getByLabelText(uploadName, { selector: "input" });
   await user.upload(input, new File(["synthetic"], "first.png", { type: "image/png" }));
   expect(screen.getByRole("button", { name: replaceName })).toBe(button);
+  expect(button.querySelector(".ui-artwork")).not.toBeInTheDocument();
   expect(button).toHaveAccessibleDescription("640 × 480");
 
   const preview = screen.getByRole("img", { name: field.label });
@@ -252,6 +254,7 @@ it("keeps a named slot and its keyboard target when an image is added, replaced 
   remove.focus();
   await user.keyboard("{Enter}");
   expect(screen.getByRole("button", { name: uploadName })).toBe(button);
+  expect(button.querySelector(".ui-artwork")).toHaveAttribute("alt", "");
   expect(button).toHaveFocus();
   expect(screen.queryByRole("list", { name: t("common.mixedReference") })).not.toBeInTheDocument();
 });

@@ -8,6 +8,7 @@ import { SkillsPage } from "../src/features/skills/SkillsPage";
 import { MediaSettingsPage } from "../src/features/settings/MediaSettingsPage";
 import { MediaFunctionSettingsPage } from "../src/features/settings/MediaFunctionSettingsPage";
 import { SystemSettingsPage } from "../src/features/settings/SystemSettingsPage";
+import type { LocalAsrSettings } from "../src/features/settings/localAsrApi";
 import { AudioPromptTools } from "../src/features/canvas/AudioPromptTools";
 import { RunningHubForm } from "../src/features/canvas/RunningHubForm";
 import { AgentRunConversation } from "../src/features/canvas/AgentRunConversation";
@@ -124,6 +125,23 @@ const reads: Record<string, unknown> = {
   "/api/v1/skills": { items: packagedSkills, nextCursor: null, total: packagedSkills.length },
   "/api/v1/settings/llm": { configured: false, version: 0 },
   "/api/v1/settings/diagnostics": { llmMode: "MOCK", mediaMode: "MOCK", recentErrors: [] },
+  "/api/v1/settings/local-asr": {
+    mode: "MANUAL",
+    enabled: false,
+    version: 0,
+    state: "MISSING",
+    operationId: null,
+    downloadedBytes: 0,
+    totalBytes: 0,
+    errorCode: null,
+    readiness: "DISABLED",
+    modelId: "synthetic-model",
+    engineVersion: "0.0.0",
+    source: "synthetic-source",
+    sha256: "0".repeat(64),
+    license: "MIT",
+    memory: { admitted: false, usedBytes: null, limitBytes: null },
+  } satisfies LocalAsrSettings,
   "/api/v1/projects/synthetic-project/runs/synthetic-run/tasks": [],
   "/api/v1/projects/synthetic-project/runs/synthetic-run/actions": [],
   "/api/v1/projects/synthetic-project/runs/synthetic-run/media-approvals": [],

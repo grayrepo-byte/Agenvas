@@ -1,11 +1,6 @@
-import {
-  ArrowsOutSimple,
-  ArrowClockwise,
-  CheckCircle,
-  DownloadSimple,
-  FilmStrip,
-  WarningCircle,
-} from "@/shared/ui/icons";
+import { ArrowsOutSimple, ArrowClockwise, CheckCircle, DownloadSimple, WarningCircle } from "@/shared/ui/icons";
+import { TaskStatusArtwork } from "@/shared/ui/TaskStatusArtwork";
+import { UiArtwork } from "@/shared/ui/UiArtwork";
 import { useCallback, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { assetContentUrl, assetThumbnailUrl } from "../../shared/api/client";
 import type { components } from "../../shared/api/schema";
@@ -209,8 +204,8 @@ export function VideoStudioResults({
     return (
       <section className="video-studio-results" aria-labelledby={headingId}>
         <Empty className="video-studio-result-empty">
-          <EmptyMedia className="video-studio-viewfinder" aria-hidden="true">
-            <FilmStrip />
+          <EmptyMedia className="video-studio-idle-artwork" aria-hidden="true">
+            <UiArtwork kind="video" />
           </EmptyMedia>
           <EmptyHeader>
             <h2 id={headingId}>{t("videoStudio.resultTitle")}</h2>
@@ -237,19 +232,23 @@ export function VideoStudioResults({
   return (
     <section className="video-studio-results" data-has-video={!!active} aria-labelledby={headingId}>
       <div className="video-studio-result-header">
-        <h2 id={headingId}>{t("videoStudio.resultTitle")}</h2>
-        {!pending && !(active && status === "SUCCEEDED") ? (
-          <span role="status">
-            <Badge variant={status === "FAILED" || status === "BLOCKED" ? "destructive" : "outline"}>{taskLabel}</Badge>
-          </span>
-        ) : null}
+        {!active ? <TaskStatusArtwork status={status} /> : null}
+        <div className="video-studio-result-heading">
+          <h2 id={headingId}>{t("videoStudio.resultTitle")}</h2>
+          {!(active && status === "SUCCEEDED") ? (
+            <span role="status" aria-label={pending ? taskLabel : undefined}>
+              <Badge variant={status === "FAILED" || status === "BLOCKED" ? "destructive" : "outline"}>
+                {taskLabel}
+              </Badge>
+            </span>
+          ) : null}
+        </div>
         {active ? (
           <span role="status" className="video-studio-result-saved">
             <CheckCircle aria-hidden="true" />
             {t("videoStudio.resultSaved")}
           </span>
         ) : null}
-        {pending ? <LoadingState compact label={taskLabel} /> : null}
         {mediaDetails.length ? <span className="video-studio-result-specs">{mediaDetails.join(" · ")}</span> : null}
         {active && results.length > 1 ? (
           <Select

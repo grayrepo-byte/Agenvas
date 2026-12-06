@@ -94,6 +94,21 @@ it("restores focus after closing a clean editor with Escape", async () => {
   expect(trigger).toHaveFocus();
 });
 
+it("shows artwork for an empty reference library and keeps the upload control available", async () => {
+  vi.spyOn(api, "listArtifacts").mockResolvedValue({ items: [] });
+  vi.spyOn(api, "listCanvasItems").mockResolvedValue({ items: [] });
+  mount();
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "打开编辑" }));
+  await user.click(screen.getByRole("button", { name: "引用" }));
+  const picker = screen.getByRole("dialog", { name: "选择智能编辑参考图" });
+  await within(picker).findByText("项目资源中暂无可引用图片");
+  expect(picker.querySelector(".ui-artwork")).toHaveAttribute("alt", "");
+  const upload = screen.getByRole("button", { name: "上传" });
+  expect(upload).toBeEnabled();
+  expect(upload.querySelector(".ui-artwork")).toHaveAttribute("alt", "");
+});
+
 it("offers native markup only for a supported configured capability", async () => {
   const client = createQueryClient();
   const { rerender } = render(

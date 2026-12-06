@@ -143,11 +143,13 @@ export function PageShell({
   title,
   description,
   actions,
+  headerArtwork,
   children,
 }: {
   title: string;
   description?: ReactNode;
   actions?: ReactNode;
+  headerArtwork?: string;
   children: ReactNode;
 }) {
   const locale = useLocale();
@@ -321,8 +323,11 @@ export function PageShell({
         </div>
       </aside>
       <main className="app-page-main" id="page-content" tabIndex={-1}>
-        <header className="app-page-header">
-          {isStudio ? (
+        <header className={cn("app-page-header", headerArtwork && "app-page-header--illustrated")}>
+          {headerArtwork ? (
+            <img className="app-page-header-artwork" src={headerArtwork} alt="" decoding="async" />
+          ) : null}
+          {isStudio && !headerArtwork ? (
             <div className="settings-page-heading">
               <div className="settings-page-icon">
                 <PageIcon size={27} weight="duotone" aria-hidden />

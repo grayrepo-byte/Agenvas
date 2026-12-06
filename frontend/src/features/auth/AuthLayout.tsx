@@ -1,3 +1,4 @@
+import authArtwork from "../../assets/brand/auth-studio.webp";
 import { Field, FieldLabel } from "../../shared/ui/primitives/field";
 import { t, useLocale } from "../../shared/i18n";
 import type { ReactNode } from "react";
@@ -6,7 +7,7 @@ import { Notice } from "../../shared/ui/PagePrimitives";
 import { BrandLogo } from "../../shared/ui/BrandLogo";
 import "./AuthPages.css";
 import { LanguageSelect } from "../../shared/i18n/LanguageSelect";
-import { FilmStrip, ImageSquare, MusicNotes, ShieldCheck, Sparkle, TextT } from "../../shared/ui/icons";
+import { FilmStrip, ImageSquare, MusicNotes, ShieldCheck, TextT } from "../../shared/ui/icons";
 
 /** Public entry screens introduce the studio while keeping credentials in one compact panel. */
 export function AuthLayout({
@@ -29,36 +30,32 @@ export function AuthLayout({
       </header>
       <div className="auth-layout">
         <section className="auth-introduction" aria-labelledby="auth-introduction-title">
-          <span className="auth-eyebrow">
-            <span aria-hidden="true" />
-            AGENT CANVAS
-          </span>
-          <h2 id="auth-introduction-title">{t("auth.shared.studioTitle")}</h2>
-          <p>{t("projects.emptyHint")}</p>
-          <ul className="auth-capabilities">
-            <li>
-              <TextT size={21} weight="duotone" aria-hidden="true" />
-              <span>{t("common.text")}</span>
-            </li>
-            <li>
-              <ImageSquare size={21} weight="duotone" aria-hidden="true" />
-              <span>{t("common.image")}</span>
-            </li>
-            <li>
-              <FilmStrip size={21} weight="duotone" aria-hidden="true" />
-              <span>{t("common.video")}</span>
-            </li>
-            <li>
-              <MusicNotes size={21} weight="duotone" aria-hidden="true" />
-              <span>{t("common.audio")}</span>
-            </li>
-          </ul>
+          <img className="auth-artwork" src={authArtwork} alt="" decoding="async" />
+          <div className="auth-introduction-copy">
+            <h2 id="auth-introduction-title">{t("auth.shared.studioTitle")}</h2>
+            <p>{t("projects.emptyHint")}</p>
+            <ul className="auth-capabilities">
+              <li>
+                <TextT size={16} aria-hidden="true" />
+                <span>{t("common.text")}</span>
+              </li>
+              <li>
+                <ImageSquare size={16} aria-hidden="true" />
+                <span>{t("common.image")}</span>
+              </li>
+              <li>
+                <FilmStrip size={16} aria-hidden="true" />
+                <span>{t("common.video")}</span>
+              </li>
+              <li>
+                <MusicNotes size={16} aria-hidden="true" />
+                <span>{t("common.audio")}</span>
+              </li>
+            </ul>
+          </div>
         </section>
         <section className="auth-card" aria-labelledby="auth-title">
           <header className="auth-card-heading">
-            <span className="auth-card-symbol" aria-hidden="true">
-              <Sparkle size={24} weight="duotone" />
-            </span>
             <h1 id="auth-title">{title}</h1>
             {description ? <p>{description}</p> : null}
           </header>

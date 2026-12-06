@@ -42,6 +42,7 @@ let syntheticMedia;
 const compositions = [];
 const pending = new Map();
 const attempts = new Map();
+const heldFailureReads = new Map();
 const pause = () => new Promise(resolve => setTimeout(resolve, pollMs));
 
 function cdp(method, params = {}) {
@@ -309,6 +310,7 @@ async function respondToSyntheticFailure({ requestId, request }) {
   }
   const attempt = (attempts.get(pathname) ?? 0) + 1;
   attempts.set(pathname, attempt);
+  if (attempt === 1) await heldFailureReads.get(pathname);
   const isImage = pathname.endsWith(".png");
   const body =
     attempt === 1
@@ -389,6 +391,8 @@ try {
     else waiting.resolve(message.result);
   });
   await cdp("Page.enable");
+  // Chrome's native fullscreen requires the test tab to be active.
+  await cdp("Page.bringToFront");
   await cdp("Fetch.enable", {
     patterns: [
       { urlPattern: "*/e2e/retry-*", requestStage: "Request" },
@@ -638,8 +642,27 @@ try {
   }
   if (!editOnly)
     for (const kind of ["image", "video"]) {
-      await pointerClick(`#retry-${kind}-open`);
-      await waitFor(() => Boolean(document.querySelector(".media-preview-error[role='alert']")));
+      const path = `/e2e/retry-${kind}.${kind === "image" ? "png" : "webm"}`;
+      const { promise, resolve } = Promise.withResolvers();
+      heldFailureReads.set(path, promise);
+      let loadingArtwork;
+      try {
+        await pointerClick(`#retry-${kind}-open`);
+        await waitFor(
+          () =>
+            document.querySelector(".media-preview-state .ui-artwork")?.naturalWidth > 0 &&
+            getComputedStyle(document.querySelector(".media-preview-dialog")).opacity === "1",
+        );
+        loadingArtwork = await page(() => document.querySelector(".media-preview-state .ui-artwork").currentSrc);
+        await screenshot(`loading-${kind}`);
+      } finally {
+        resolve();
+        heldFailureReads.delete(path);
+      }
+      await waitFor(() => document.querySelector(".media-preview-error[role='alert'] .ui-artwork")?.naturalWidth > 0);
+      const errorArtwork = await page(() => document.querySelector(".media-preview-error .ui-artwork").currentSrc);
+      assert.notEqual(errorArtwork, loadingArtwork, `Loading and failure use distinct ${kind} preview artwork`);
+      await screenshot(`failed-${kind}`);
       await pointerClick(".media-preview-retry");
       await waitFor(
         (selector, type) => {
@@ -654,10 +677,7 @@ try {
         null,
         `Retry must recover the failed ${kind}`,
       );
-      assert.ok(
-        attempts.get(`/e2e/retry-${kind}.${kind === "image" ? "png" : "webm"}`) >= 2,
-        "Retry must issue a new media request",
-      );
+      assert.ok(attempts.get(path) >= 2, "Retry must issue a new media request");
       await pointerClick(close);
       await closed(`#retry-${kind}-open`);
     }
