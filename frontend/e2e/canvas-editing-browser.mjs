@@ -19,6 +19,7 @@ const production = !process.argv.includes("--dev");
 const insecureHttp = process.argv.includes("--insecure-http");
 const httpHost = "agenvas-http.test";
 const motionOnly = process.argv.includes("--motion-only");
+const taskMotionOnly = process.argv.includes("--task-motion-only");
 const groupEntryOnly = process.argv.includes("--group-entry-only");
 const connectionDropOnly = process.argv.includes("--connection-drop-only");
 const selectAllOnly = process.argv.includes("--select-all-only");
@@ -954,6 +955,87 @@ async function runMotionRegression(baseUrl) {
   await screenshot("motion-100-nodes-after");
   console.log(`Canvas motion check passed. Synthetic frame traces and screenshots: ${screenshots}`);
 }
+async function runTaskMotionRegression(baseUrl) {
+  const ids = ["synthetic-card-2", "synthetic-card-3", "synthetic-card-4"];
+  const cards = ids.map(id => `${card(id)} .media-card-empty`);
+  const queued = message("tasks.status.queued");
+  const generating = message("media.card.generating");
+  const waitForLabels = (...labels) =>
+    waitFor(
+      (selectors, expected) =>
+        selectors.every((selector, index) =>
+          document.querySelector(`${selector} [role="status"]`)?.textContent.trim().startsWith(expected[index]),
+        ),
+      cards,
+      labels,
+    );
+  const setMotionPreference = value =>
+    cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value }] });
+  const readMotion = () =>
+    page(
+      selectors =>
+        selectors.map(selector => {
+          const surface = document.querySelector(selector);
+          return {
+            bounds: surface.getBoundingClientRect().toJSON(),
+            animationTimes: surface.getAnimations({ subtree: true }).map(animation => animation.currentTime),
+          };
+        }),
+      cards,
+    );
+  const animationCounts = samples => samples.map(sample => sample.animationTimes.length);
+
+  await setMotionPreference("no-preference");
+  await cdp("Page.navigate", { url: new URL(`${route}?prompt-links&task-motion`, baseUrl).href });
+  await ready(5);
+  await waitForLabels(queued, generating, generating);
+  await waitForStableViewport();
+  await screenshot("media-task-states");
+  console.log(`Canvas task state screenshot: ${screenshots}`);
+
+  const initial = await readMotion();
+  assert.deepEqual(animationCounts(initial), [3, 1, 1], "Queue dots and generating rings run on media nodes");
+  await page(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const advancing = await readMotion();
+  for (const [index, sample] of advancing.entries()) {
+    assert.deepEqual(sample.bounds, initial[index].bounds, "Task animation keeps node geometry stable");
+    assert.ok(sample.animationTimes.every((time, frame) => time > initial[index].animationTimes[frame]));
+  }
+
+  await setMotionPreference("reduce");
+  assert.deepEqual(animationCounts(await readMotion()), [0, 0, 0]);
+  await waitForLabels(queued, generating, generating);
+  await screenshot("media-task-reduced-motion");
+  await setMotionPreference("no-preference");
+  assert.deepEqual(animationCounts(await readMotion()), [3, 1, 1]);
+
+  await page(([image, video, audio]) => {
+    window.__agenvasCanvasEditingFixture.setTaskStatus(image, "SUBMITTING");
+    window.__agenvasCanvasEditingFixture.setTaskStatus(video, "FAILED");
+    window.__agenvasCanvasEditingFixture.setTaskStatus(audio, "CANCELED");
+  }, ids);
+  await waitForLabels(generating, message("media.card.generationFailed"), message("common.canceled"));
+  assert.deepEqual(animationCounts(await readMotion()), [1, 0, 0]);
+  await click(cards[0]);
+  await waitFor(() => Boolean(document.querySelector(".workspace-editor-content .media-draft-editor")));
+  await page(image => window.__agenvasCanvasEditingFixture.setTaskStatus(image, "UNKNOWN"), ids[0]);
+  await waitForLabels(
+    message("tasks.status.unknown"),
+    message("media.card.generationFailed"),
+    message("common.canceled"),
+  );
+  assert.deepEqual(animationCounts(await readMotion()), [0, 0, 0]);
+  const fixture = await evidence();
+  assert.deepEqual(
+    fixture.requests.filter(request => request.method !== "GET"),
+    [],
+  );
+  assert.deepEqual(fixture.unexpected, []);
+  assert.deepEqual(runtimeErrors, []);
+  console.log(
+    "Canvas task motion passed: queue, generation, live motion preference, geometry, editor and terminal states (Mock).",
+  );
+}
 async function runConnectionDropRegression(baseUrl) {
   async function releaseAt(destination) {
     const source = card("synthetic-card-0");
@@ -1777,7 +1859,8 @@ try {
   const baseUrl = new URL(server.resolvedUrls.local[0]);
   if (insecureHttp) baseUrl.hostname = httpHost;
   await cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-  if (editorFocusOnly) await runEditorFocusRegression(baseUrl);
+  if (taskMotionOnly) await runTaskMotionRegression(baseUrl);
+  else if (editorFocusOnly) await runEditorFocusRegression(baseUrl);
   else if (subgraphCopyOnly) await runSubgraphCopyRegression(baseUrl);
   else if (editorCloseOnly) await runEditorCloseRegression(baseUrl);
   else if (initialGroupOnly) await runInitialGroupRegression(baseUrl);

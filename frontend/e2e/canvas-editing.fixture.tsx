@@ -25,6 +25,7 @@ import type {
   ProjectSnapshot,
   ReviseArtifactRequest,
   SaveMediaDraftRequest,
+  Task,
 } from "../src/shared/api/client";
 import { resolveLocale, setLocale } from "../src/shared/i18n";
 import "../src/styles.css";
@@ -254,6 +255,11 @@ const createdArtifacts = new Map<string, Artifact>();
 const mediaDrafts = new Map<string, MediaDraft>();
 const draftSaves: SaveMediaDraftRequest[] = [];
 const generationRequests: Array<{ artifactId: string; body: unknown }> = [];
+const taskStatuses = new Map<string, Task["status"]>([
+  ["synthetic-card-2", "READY"],
+  ["synthetic-card-3", "WAITING_PROVIDER"],
+  ["synthetic-card-4", "RUNNING"],
+]);
 if (options.has("prompt-links")) {
   const saved = sessionStorage.getItem("synthetic-prompt-links");
   if (saved) {
@@ -342,6 +348,9 @@ let nextPlacementFailure: number | null = null;
 const copy = <T,>(value: T): T => structuredClone(value);
 const state = (): CanvasEditorState => copy({ items, groups, connections, characterConnections: [] });
 const diagnostics = {
+  setTaskStatus: (itemId: string, status: Task["status"]) => {
+    taskStatuses.set(itemId, status);
+  },
   select: (itemId: string) => {
     useCanvasStore.getState().setSelectedIds([itemId]);
   },
@@ -657,6 +666,30 @@ window.fetch = async (input, init) => {
     const index = connections.findIndex(edge => edge.id === id);
     const [connection] = connections.splice(index, 1);
     value = { connection, draft: null };
+  } else if (options.has("task-motion") && path.endsWith("/run") && method === "GET") {
+    const itemId = url.searchParams.get("canvasItemId") ?? "";
+    const status = taskStatuses.get(itemId);
+    const kind = items.find(item => item.id === itemId)?.artifact.kind;
+    value =
+      status && (kind === "IMAGE" || kind === "VIDEO" || kind === "AUDIO")
+        ? ([
+            {
+              id: `${itemId}-task`,
+              projectId,
+              runId: null,
+              stepKey: "synthetic-task-motion",
+              kind: `${kind}_GENERATION`,
+              status,
+              cancelRequested: false,
+              input: {},
+              attemptNo: 1,
+              nextActionAt: now,
+              version: 0,
+              createdAt: now,
+              updatedAt: now,
+            },
+          ] satisfies Task[])
+        : [];
   } else if (options.has("prompt-links") && path.endsWith("/run") && method === "POST") {
     const body = JSON.parse(String(init?.body)) as { canvasItemId: string };
     generationRequests.push({ artifactId: path.split("/").at(-2)!, body });

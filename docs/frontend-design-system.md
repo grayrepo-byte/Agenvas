@@ -44,6 +44,8 @@ Design a production-ready refreshed app icon for Agenvas, a self-hosted AI creat
 | 失败 | `FAILED` | 警告圆 |
 | 取消 | `CANCELED` | 停止方块 |
 
+画布在节点中央用画幅角标框住活动状态。排队时依次点亮时钟下方的三点，生成时旋转品牌蓝圆环。动效规则位于 `features/canvas/CanvasWorkspace.css`，遵循系统减少动态效果偏好。
+
 客户端提交和回执待确认、未知、阻断、归档恢复以及媒体读取失败继续显示各自的文案和操作。
 
 ## 文案与信息密度

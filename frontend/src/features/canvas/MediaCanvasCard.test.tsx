@@ -2277,12 +2277,16 @@ describe("MediaCanvasCard", () => {
         const { container } = showCard({ ...artifact, kind });
         const label = status === "READY" ? "排队中" : "正在生成";
         const feedback = await screen.findByRole("status", { name: label });
-        expect(feedback).toHaveClass("media-card-state");
+        expect(feedback).toHaveClass("media-card-task-activity");
         expect(feedback).toHaveTextContent(label);
-        expect(container.querySelectorAll(".media-card-empty > svg")).toHaveLength(1);
-        const icon = container.querySelector(".media-card-empty > svg.task-status-icon");
-        expect(icon).toHaveAttribute("data-task-phase", status === "READY" ? "queued" : "generating");
-        expect(icon).toHaveAttribute("aria-hidden", "true");
+        const mark = feedback.querySelector(".media-card-task-mark");
+        expect(mark).toHaveAttribute("aria-hidden", "true");
+        expect(mark?.querySelectorAll("svg")).toHaveLength(1);
+        expect(mark?.querySelector("svg.task-status-icon")).toHaveAttribute(
+          "data-task-phase",
+          status === "READY" ? "queued" : "generating",
+        );
+        expect(mark?.querySelectorAll(".media-card-task-dots > span")).toHaveLength(status === "READY" ? 3 : 0);
         expect(container.querySelector(".media-card-empty :is(.canvas-loading-state, img)")).not.toBeInTheDocument();
         expect(screen.queryByRole("button", { name: /上传图片|上传音频|上传视频|生成视频/ })).not.toBeInTheDocument();
       },
@@ -2323,6 +2327,7 @@ describe("MediaCanvasCard", () => {
     await client.invalidateQueries({ queryKey: ["direct-media-tasks", "project-1"] });
     expect(await screen.findByText("生成失败")).toBeInTheDocument();
     expect(screen.queryByRole("status", { name: "正在生成" })).not.toBeInTheDocument();
+    expect(container.querySelector(".media-card-task-mark")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "上传视频" })).toBeInTheDocument();
     const icon = container.querySelector("svg.task-status-icon");
     expect(icon).toHaveAttribute("data-task-phase", "failed");

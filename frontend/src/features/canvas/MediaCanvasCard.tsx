@@ -992,13 +992,26 @@ export function MediaCanvasCard({
         </>
       ) : (
         <div className="media-card-empty">
-          {showDraft && latest && !uploadFile ? <TaskStatusIcon status={latest.status} /> : null}
           {busy ? (
-            <div className="media-card-state" role="status" aria-label={status}>
+            <div className="media-card-state media-card-task-activity" role="status" aria-label={status}>
+              {!uploadFile ? (
+                <span className="media-card-task-mark" aria-hidden="true">
+                  <span className="ui-frame-corners" />
+                  <TaskStatusIcon status={latest.status} />
+                  {latest.status === "READY" ? (
+                    <span className="media-card-task-dots">
+                      <span />
+                      <span />
+                      <span />
+                    </span>
+                  ) : null}
+                </span>
+              ) : null}
               {status}
             </div>
           ) : (
             <>
+              {showDraft && latest && !uploadFile ? <TaskStatusIcon status={latest.status} /> : null}
               {showIdlePlaceholder ? <PlaceholderIcon kind={isImage ? "image" : isAudio ? "audio" : "video"} /> : null}
               {status ? (
                 <div className="media-card-state" role="status">

@@ -129,12 +129,46 @@
 .media-card-empty > .ui-placeholder-icon {
   --ui-placeholder-size: 28px;
 }
-.media-card-empty:has(> .task-status-icon) {
+.media-card-empty:has(> :is(.task-status-icon, .media-card-task-activity)) {
   gap: 8px;
   padding: 12px;
 }
 .media-card-empty > .task-status-icon {
   --ui-placeholder-size: 20px;
+}
+.media-card-task-activity {
+  align-self: stretch;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+.media-card-task-mark {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ui-space-1);
+  inline-size: min(64px, 100%);
+  block-size: 40px;
+  pointer-events: none;
+}
+.media-card-task-mark > .ui-frame-corners {
+  color: var(--ui-border-strong);
+}
+.media-card-task-mark > [data-task-phase="generating"] {
+  color: var(--ui-accent-text);
+}
+.media-card-task-dots {
+  display: flex;
+  gap: var(--ui-space-1);
+  color: var(--ui-text-muted);
+}
+.media-card-task-dots > span {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.45;
 }
 .media-card-empty.media-card-preview-unavailable {
   gap: 8px;
@@ -227,6 +261,18 @@
   .save-badge-saving svg {
     animation: canvas-status-spin 1s linear infinite;
   }
+  .media-card-task-dots > span {
+    animation: canvas-task-queue-dot 1.8s var(--ui-ease-out) infinite;
+  }
+  .media-card-task-dots > span:nth-child(2) {
+    animation-delay: 160ms;
+  }
+  .media-card-task-dots > span:nth-child(3) {
+    animation-delay: 320ms;
+  }
+  .media-card-task-mark > [data-task-phase="generating"] {
+    animation: canvas-status-spin 1.4s linear infinite;
+  }
   .workspace-tool-rail button,
   .canvas-viewport-dock button,
   .workspace-selection-actions button,
@@ -281,6 +327,16 @@
 @keyframes canvas-status-spin {
   to {
     rotate: 360deg;
+  }
+}
+@keyframes canvas-task-queue-dot {
+  0%,
+  45%,
+  100% {
+    opacity: 0.45;
+  }
+  18% {
+    opacity: 1;
   }
 }
 
