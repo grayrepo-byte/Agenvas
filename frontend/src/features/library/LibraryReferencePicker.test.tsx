@@ -4,7 +4,6 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { expect, it, vi } from "vitest";
 import { createQueryClient } from "../../app/queryClient";
-import imageArtwork from "../../assets/ui/image.webp";
 import type { ReferenceLibraryRequest } from "../../shared/api/client";
 import { server } from "../../test/server";
 import { LibraryReferencePicker } from "./LibraryReferencePicker";
@@ -69,7 +68,8 @@ it.each([undefined, "fixed_slot"])(
     );
     const user = userEvent.setup();
     const reference = await screen.findByRole("button", { name: "用作参考：旅馆" });
-    expect(reference.querySelector("img")).toHaveAttribute("src", imageArtwork);
+    expect(reference.querySelector("svg.ui-placeholder-icon")).toHaveAttribute("aria-hidden", "true");
+    expect(reference.querySelector("img")).not.toBeInTheDocument();
     await user.click(reference);
     await waitFor(() => expect(applied).toHaveBeenCalledOnce());
     expect(requests).toEqual([

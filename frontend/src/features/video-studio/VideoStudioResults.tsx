@@ -1,6 +1,6 @@
 import { ArrowsOutSimple, ArrowClockwise, CheckCircle, DownloadSimple, WarningCircle } from "@/shared/ui/icons";
-import { TaskStatusArtwork } from "@/shared/ui/TaskStatusArtwork";
-import { UiArtwork } from "@/shared/ui/UiArtwork";
+import { TaskStatusIcon } from "@/shared/ui/TaskStatusIcon";
+import { PlaceholderIcon } from "@/shared/ui/PlaceholderIcon";
 import { useCallback, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { assetContentUrl, assetThumbnailUrl } from "../../shared/api/client";
 import type { components } from "../../shared/api/schema";
@@ -8,7 +8,6 @@ import { formatNumber, t, useLocale, type MessageKey } from "../../shared/i18n";
 import { LoadingState } from "../../shared/ui/LoadingState";
 import { Select } from "../../shared/ui/Select";
 import { Alert, AlertDescription } from "../../shared/ui/primitives/alert";
-import { Badge } from "../../shared/ui/primitives/badge";
 import { Button } from "../../shared/ui/primitives/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from "../../shared/ui/primitives/empty";
 import { MediaPreviewDialog } from "../canvas/MediaPreviewDialog";
@@ -204,8 +203,8 @@ export function VideoStudioResults({
     return (
       <section className="video-studio-results" aria-labelledby={headingId}>
         <Empty className="video-studio-result-empty">
-          <EmptyMedia className="video-studio-idle-artwork" aria-hidden="true">
-            <UiArtwork kind="video" />
+          <EmptyMedia aria-hidden="true">
+            <PlaceholderIcon kind="video" />
           </EmptyMedia>
           <EmptyHeader>
             <h2 id={headingId}>{t("videoStudio.resultTitle")}</h2>
@@ -232,14 +231,17 @@ export function VideoStudioResults({
   return (
     <section className="video-studio-results" data-has-video={!!active} aria-labelledby={headingId}>
       <div className="video-studio-result-header">
-        {!active ? <TaskStatusArtwork status={status} /> : null}
+        {!active ? <TaskStatusIcon status={status} /> : null}
         <div className="video-studio-result-heading">
           <h2 id={headingId}>{t("videoStudio.resultTitle")}</h2>
           {!(active && status === "SUCCEEDED") ? (
-            <span role="status" aria-label={pending ? taskLabel : undefined}>
-              <Badge variant={status === "FAILED" || status === "BLOCKED" ? "destructive" : "outline"}>
-                {taskLabel}
-              </Badge>
+            <span
+              className="video-studio-result-status"
+              role="status"
+              data-status={status}
+              aria-label={pending ? taskLabel : undefined}
+            >
+              {taskLabel}
             </span>
           ) : null}
         </div>

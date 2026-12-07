@@ -10,10 +10,11 @@ import {
   Eraser,
   PaintBrush,
   Plus,
+  UploadSimple,
   X,
 } from "@/shared/ui/icons";
 import { MediaThumbnail } from "@/shared/ui/MediaThumbnail";
-import { UiArtwork } from "@/shared/ui/UiArtwork";
+import { PlaceholderIcon } from "@/shared/ui/PlaceholderIcon";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   useMemo,
@@ -651,7 +652,7 @@ export function SmartEditDialog({
               disabled={busy || uploading}
               onClick={() => uploadRef.current?.click()}
             >
-              <UiArtwork kind="upload" />
+              <UploadSimple data-icon="inline-start" aria-hidden="true" />
               {t("image.smartEdit.upload")}
             </Button>
             <Input
@@ -708,7 +709,7 @@ export function SmartEditDialog({
                     <Empty className="smart-edit-reference-empty">
                       <EmptyHeader>
                         <EmptyMedia aria-hidden>
-                          <UiArtwork kind="references" />
+                          <PlaceholderIcon kind="references" />
                         </EmptyMedia>
                         <EmptyDescription>{t("image.smartEdit.referencesEmpty")}</EmptyDescription>
                       </EmptyHeader>

@@ -35,7 +35,7 @@ import {
 } from "../../shared/api/client";
 import { getFormatLocale, t, translate, useLocale } from "../../shared/i18n";
 import { LoadingState as CanvasLoadingState } from "../../shared/ui/LoadingState";
-import { UiArtwork } from "../../shared/ui/UiArtwork";
+import { PlaceholderIcon } from "../../shared/ui/PlaceholderIcon";
 import { Button } from "../../shared/ui/primitives/button";
 import { Input } from "../../shared/ui/primitives/input";
 import { Textarea } from "../../shared/ui/primitives/textarea";
@@ -824,7 +824,7 @@ function AgentChatPanelContent({ data, headerActions }: { data: AgentChatPanelDa
                         <EmptyHeader>
                           <EmptyTitle>{t("agent.chat.emptyTitle")}</EmptyTitle>
                           <EmptyMedia className="agent-chat-empty-art">
-                            <UiArtwork kind="director" />
+                            <PlaceholderIcon kind="director" />
                           </EmptyMedia>
                         </EmptyHeader>
                         <div className="agent-chat-suggestions">

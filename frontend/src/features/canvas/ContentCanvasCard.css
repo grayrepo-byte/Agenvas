@@ -103,11 +103,8 @@
   font-size: var(--ui-text-sm);
   text-align: center;
 }
-.content-card-empty > .ui-artwork {
-  width: min(70%, 11rem);
-  max-height: 62%;
-  min-height: 0;
-  object-fit: contain;
+.content-card-empty > .ui-placeholder-icon {
+  --ui-placeholder-size: 28px;
 }
 .content-card-empty button {
   gap: 6px;

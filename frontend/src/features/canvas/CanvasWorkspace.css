@@ -95,19 +95,15 @@
   line-height: 1.6;
 }
 .canvas-empty-state [data-slot="empty-icon"] {
-  width: 48px;
-  height: 48px;
-  margin-bottom: 4px;
-  border: 1px solid var(--ui-canvas-border);
-  background: var(--ui-canvas-chrome);
-  color: var(--ui-accent-text);
+  margin: 0;
+  color: var(--ui-text-muted);
 }
 .canvas-empty-state [data-slot="empty-title"] {
   color: var(--ui-text);
-  font-size: clamp(24px, 2.5vw, 32px);
-  font-weight: 550;
-  letter-spacing: -0.025em;
-  line-height: 1.2;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-wrap: balance;
 }
 .canvas-empty-state [data-slot="empty-content"] {
   max-width: none;
@@ -119,9 +115,9 @@
   gap: 8px;
 }
 .canvas-empty-types button {
-  flex-direction: column;
   min-width: 0;
-  min-height: 64px;
+  min-height: 36px;
+  white-space: normal;
   overflow-wrap: anywhere;
 }
 .canvas-empty-types svg {
@@ -130,22 +126,15 @@
 .workspace-tool-rail .workspace-add-button {
   color: var(--ui-accent-text);
 }
-.media-card-empty > .ui-artwork {
-  width: min(72%, 14rem);
-  max-height: 58%;
-  min-height: 0;
-  object-fit: contain;
+.media-card-empty > .ui-placeholder-icon {
+  --ui-placeholder-size: 28px;
 }
-.media-card-empty:has(> .task-status-artwork) {
-  --task-status-artwork-width: min(70%, 12rem);
+.media-card-empty:has(> .task-status-icon) {
   gap: 8px;
   padding: 12px;
 }
-.media-card-empty > .task-status-artwork {
-  flex-shrink: 1;
-  max-height: 62%;
-  min-height: 0;
-  object-fit: contain;
+.media-card-empty > .task-status-icon {
+  --ui-placeholder-size: 20px;
 }
 .media-card-empty.media-card-preview-unavailable {
   gap: 8px;
@@ -154,9 +143,8 @@
   font-size: var(--ui-text-sm);
   text-align: center;
 }
-.media-card-preview-unavailable > .ui-artwork {
-  width: min(64%, 6rem);
-  max-height: 38%;
+.media-card-preview-unavailable > .ui-placeholder-icon {
+  --ui-placeholder-size: 20px;
 }
 .media-card-empty .media-upload-button {
   max-width: 100%;

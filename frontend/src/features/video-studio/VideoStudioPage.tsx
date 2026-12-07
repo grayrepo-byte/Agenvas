@@ -1,6 +1,6 @@
-import { ArrowClockwise, ClockCounterClockwise, FilmStrip, ArrowRight, Cube, X } from "@/shared/ui/icons";
-import { TaskStatusArtwork, taskArtworkPhase } from "@/shared/ui/TaskStatusArtwork";
-import { UiArtwork } from "@/shared/ui/UiArtwork";
+import { ArrowClockwise, ArrowRight, ClockCounterClockwise, Cube, X } from "@/shared/ui/icons";
+import { TaskStatusIcon, taskStatusPhase } from "@/shared/ui/TaskStatusIcon";
+import { PlaceholderIcon } from "@/shared/ui/PlaceholderIcon";
 import {
   queryOptions,
   useInfiniteQuery,
@@ -1354,13 +1354,13 @@ function HistoryEntry({
       >
         <span className="video-studio-history-cover" aria-hidden>
           {!cover ? (
-            taskArtworkPhase(row.task.status) ? (
-              <TaskStatusArtwork status={row.task.status} />
+            taskStatusPhase(row.task.status) ? (
+              <TaskStatusIcon status={row.task.status} />
             ) : (
-              <UiArtwork kind="video" />
+              <PlaceholderIcon kind="video" />
             )
           ) : unavailableCover === cover.assetId ? (
-            <FilmStrip />
+            <PlaceholderIcon kind="video" />
           ) : (
             <img
               src={assetThumbnailUrl(row.projectId, cover.assetId)}

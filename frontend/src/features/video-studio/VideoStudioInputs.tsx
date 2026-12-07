@@ -1,21 +1,11 @@
 import { useId, useRef, useState, type ReactNode } from "react";
-import { UiArtwork } from "@/shared/ui/UiArtwork";
+import { PlaceholderIcon } from "@/shared/ui/PlaceholderIcon";
 import { assetContentUrl, assetThumbnailUrl } from "../../shared/api/client";
 import type { VideoStudioCapability, VideoStudioReferenceAsset } from "../../shared/api/videoStudio";
 import type { CreatorInputField } from "../../shared/creatorInputs";
 import { formatNumber, t } from "../../shared/i18n";
 import { MEDIA_FILE_ACCEPT } from "../../shared/mediaFiles";
-import {
-  ArrowsClockwise,
-  CaretDown,
-  FilmStrip,
-  ImageSquare,
-  MusicNotes,
-  Plus,
-  SlidersHorizontal,
-  WarningCircle,
-  X,
-} from "../../shared/ui/icons";
+import { ArrowsClockwise, CaretDown, Plus, SlidersHorizontal, WarningCircle, X } from "../../shared/ui/icons";
 import { Button } from "../../shared/ui/primitives/button";
 import { RunningHubForm } from "../canvas/RunningHubForm";
 import { workflowFieldHint, workflowFieldLabel } from "../canvas/workflowFieldPresentation";
@@ -34,8 +24,7 @@ import "./VideoStudioInputs.css";
 
 const KINDS = ["IMAGE", "VIDEO", "AUDIO"] as const;
 const KIND_LABELS = { IMAGE: "common.image", VIDEO: "common.video", AUDIO: "common.audio" } as const;
-const KIND_ICONS = { IMAGE: ImageSquare, VIDEO: FilmStrip, AUDIO: MusicNotes };
-const KIND_ARTWORK = { IMAGE: "image", VIDEO: "video", AUDIO: "audio" } as const;
+const PLACEHOLDER_KINDS = { IMAGE: "image", VIDEO: "video", AUDIO: "audio" } as const;
 type MediaKind = VideoStudioReferenceAsset["kind"];
 const STUDIO_ACCEPT = { ...MEDIA_FILE_ACCEPT, IMAGE: "image/png,image/jpeg,image/webp" };
 // Named workflows accept MP3 and WAV from the studio's decoded audio archive.
@@ -121,7 +110,6 @@ function UploadControl({
   const filled = versionId !== undefined;
   const [failed, setFailed] = useState<{ file: File; message: string; versionId?: string }>();
   const [busy, setBusy] = useState(false);
-  const Icon = KIND_ICONS[kind];
 
   async function upload(file: File) {
     setFailed(undefined);
@@ -172,7 +160,7 @@ function UploadControl({
         }}
       >
         <span className="video-input-symbol" aria-hidden={!thumbnail || undefined}>
-          {thumbnail ?? (filled ? <Icon /> : <UiArtwork kind={KIND_ARTWORK[kind]} />)}
+          {thumbnail ?? <PlaceholderIcon kind={PLACEHOLDER_KINDS[kind]} />}
         </span>
         <span className="video-input-caption">
           <strong>

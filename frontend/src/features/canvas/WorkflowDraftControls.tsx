@@ -1,6 +1,5 @@
-import { Plus, X } from "@/shared/ui/icons";
+import { X } from "@/shared/ui/icons";
 import { MediaThumbnail } from "@/shared/ui/MediaThumbnail";
-import { UiArtwork } from "@/shared/ui/UiArtwork";
 import { cn } from "cn";
 import { Fragment, useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { creatorInputMapping, type CreatorInputDefinition, type CreatorInputField } from "../../shared/creatorInputs";
@@ -311,10 +310,7 @@ function WorkflowMediaAdd({
           if (source === "upload") fileInput.current?.click();
           else props.onChooseSource(null, source, trigger);
         }}
-      >
-        <UiArtwork kind="references" />
-        <Plus className="workflow-media-add-indicator" aria-hidden />
-      </MediaReferenceSourceMenu>
+      />
       <span className="sr-only" id={labelId}>
         {t("media.editor.addVideoMediaInput")}
       </span>

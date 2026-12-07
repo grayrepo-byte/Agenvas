@@ -153,10 +153,6 @@ try {
     await page(() => {
       window.__studioReveal = { animations: [] };
       document.addEventListener("animationstart", event => {
-        if (event.animationName === "image-studio-number-reveal") {
-          window.__studioReveal.animations.push(`${event.animationName}:${event.target.textContent.trim()}`);
-          return;
-        }
         if (event.animationName !== "image-studio-frame-exit") return;
         window.__studioReveal.animations.push(event.animationName);
         const frame = event.target;
@@ -484,7 +480,7 @@ try {
       };
     });
     assert.ok(frame.width >= 150 && frame.height >= 70 && frame.titleFits && !frame.overflow, JSON.stringify(frame));
-    assert.deepEqual(await waitingMotion(), ["image-studio-scan"], "Only the viewfinder moves during submission");
+    assert.deepEqual(await waitingMotion(), [], "Submission keeps the viewfinder, slots and button still");
     await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
     await waitFor(
       () =>
@@ -618,7 +614,7 @@ try {
     );
     await page(() => window.__imageStudio.acknowledge());
     await waitFor(() => document.querySelector(".image-studio-generation-frame h2")?.textContent === "排队中");
-    assert.deepEqual(await waitingMotion(), ["image-studio-scan"], "Queued batches keep one waiting animation");
+    assert.deepEqual(await waitingMotion(), [], "The queued state uses a static viewfinder and slot icons");
     const showThumbnail = holdMedia(`${syntheticMedia}${shape}-103/thumbnail`);
     const showOriginal = holdMedia(`${syntheticMedia}${shape}-103/content`);
     await page(() => window.__imageStudio.finishNextOutput());
@@ -627,11 +623,7 @@ try {
       await page(() => document.querySelector(".image-studio-gallery-summary").textContent),
       /已出图 1 \/ 4/,
     );
-    assert.deepEqual(
-      await waitingMotion(),
-      [],
-      "The viewfinder stops scanning as soon as an archived image is loading",
-    );
+    assert.deepEqual(await waitingMotion(), [], "The viewfinder stays still while reading the archived image");
     assert.equal(await page(() => document.querySelector(".image-studio-image-button").matches("[inert]")), true);
     await capture(`studio-${shape}-waiting.png`);
     showThumbnail();
@@ -644,7 +636,7 @@ try {
       fit: "contain",
       uncovered: true,
     });
-    assert.deepEqual(preview.animations.sort(), ["image-studio-frame-exit", "image-studio-number-reveal:04"]);
+    assert.deepEqual(preview.animations, ["image-studio-frame-exit"]);
     await capture(`studio-${shape}-thumbnail.png`);
     showOriginal();
     await imageReady(1);
@@ -670,7 +662,7 @@ try {
     await chooseBatch("5ba708e3-0000-4000-8000-000000000001");
     await imageReady(2);
     assert.equal(await page(() => document.querySelector(".image-studio-photo-index").innerText), "04 / 04");
-    assert.equal(await page(() => window.__studioReveal.animations.length), 2);
+    assert.equal(await page(() => window.__studioReveal.animations.length), 1);
     assert.equal((await page(() => window.__imageStudio.evidence())).writes.length, 1);
     console.log(`Studio ${shape}: delayed media, layered reveal, original upgrade and history without replay passed`);
   }
@@ -682,7 +674,7 @@ try {
   const readsBefore = warm.map(path => mediaReads.get(path));
   await click(".image-studio-restore");
   await click(".image-studio-generate");
-  await waitFor(() => window.__studioReveal.animations.length === 2);
+  await waitFor(() => window.__studioReveal.animations.length === 1);
   await imageReady(1);
   assert.deepEqual(
     warm.map(path => mediaReads.get(path)),
@@ -719,7 +711,7 @@ try {
   assert.deepEqual(await page(() => window.__studioReveal.animations), []);
   for (const path of failedFirstPaths) unavailableMedia.delete(path);
   await click(".image-studio-reload-preview");
-  await waitFor(() => window.__studioReveal.animations.length === 2);
+  await waitFor(() => window.__studioReveal.animations.length === 1);
   await imageReady(1);
   assert.equal(await page(() => document.querySelector(".image-studio-photo-index").innerText), "04 / 04");
   assert.equal((await page(() => window.__imageStudio.evidence())).writes.length, 1);

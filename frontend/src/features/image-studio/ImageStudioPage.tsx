@@ -56,8 +56,8 @@ import { createCommandKey } from "../../shared/lib/clientId";
 import { BrandLogo } from "../../shared/ui/BrandLogo";
 import { LoadingState } from "../../shared/ui/LoadingState";
 import { EmptyState, Notice } from "../../shared/ui/PagePrimitives";
-import { TaskStatusArtwork, taskArtworkPhase } from "../../shared/ui/TaskStatusArtwork";
-import { UiArtwork } from "../../shared/ui/UiArtwork";
+import { TaskStatusIcon, taskStatusPhase } from "../../shared/ui/TaskStatusIcon";
+import { PlaceholderIcon } from "../../shared/ui/PlaceholderIcon";
 import { PageShell } from "../../shared/ui/PageShell";
 import { Select } from "../../shared/ui/Select";
 import { Button } from "../../shared/ui/primitives/button";
@@ -473,7 +473,7 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
         // Detail polling can lead the history list. Use the same version as the hero.
         const row = batch?.id === snapshot.id ? batch : snapshot;
         const result = (row === batch ? gallery : studioGallery(row, draft.selectedVersions[row.id]))?.active?.result;
-        const { status, artworkStatus } = batchFeedback(row);
+        const { status, taskStatus } = batchFeedback(row);
         const date = formatDate(row.createdAt, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
         return (
           <div className="image-studio-history-row" key={row.id}>
@@ -496,8 +496,8 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
                     src={assetThumbnailUrl(row.projectId, result.assetId)}
                     loading="lazy"
                   />
-                ) : taskArtworkPhase(artworkStatus) ? (
-                  <TaskStatusArtwork status={artworkStatus} />
+                ) : taskStatusPhase(taskStatus) ? (
+                  <TaskStatusIcon status={taskStatus} />
                 ) : imageStudioBatchActive(row) ? (
                   <CircleNotch className="image-studio-spinner" size={24} aria-hidden="true" />
                 ) : (
@@ -606,9 +606,9 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
           {!resultsView && !selected.error && !selected.isFetching && history.isSuccess ? (
             <div className="image-studio-empty">
               <div className="image-studio-empty-frame">
-                <span className="image-studio-frame-corners" aria-hidden="true" />
+                <span className="ui-frame-corners" aria-hidden="true" />
                 <EmptyState
-                  artwork="image"
+                  placeholder="image"
                   title={t("imageStudio.emptyTitle")}
                   description={t("imageStudio.emptyHint")}
                 />
@@ -1075,7 +1075,7 @@ function StudioThumbnail({ src, alt = "", loading }: { src?: string; alt?: strin
       aria-label={alt ? `${alt} · ${unavailableLabel}` : undefined}
       title={src ? unavailableLabel : undefined}
     >
-      <UiArtwork kind="image" />
+      <PlaceholderIcon kind="image" />
       {src ? <WarningCircle className="image-studio-thumbnail-warning" aria-hidden="true" /> : null}
     </span>
   );

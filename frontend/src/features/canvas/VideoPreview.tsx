@@ -1,6 +1,6 @@
 import { Range } from "../../shared/ui/Range";
 import { ArrowClockwise, ArrowsOutSimple, SpeakerHigh, SpeakerSlash, VideoCamera } from "@/shared/ui/icons";
-import { UiArtwork } from "@/shared/ui/UiArtwork";
+import { PlaceholderIcon } from "@/shared/ui/PlaceholderIcon";
 import { useEffect, useRef, useState, type SyntheticEvent } from "react";
 import { t, useLocale } from "../../shared/i18n";
 import { LoadingState } from "../../shared/ui/LoadingState";
@@ -142,7 +142,7 @@ export function VideoPreview({
         />
       ) : (
         <div className="media-card-empty media-card-preview-unavailable">
-          <UiArtwork kind="video" />
+          <PlaceholderIcon kind="video" />
           <span>{t("media.card.posterUnavailable")}</span>
           <div
             className="nodrag nowheel nopan"

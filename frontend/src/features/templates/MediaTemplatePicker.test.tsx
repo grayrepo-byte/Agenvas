@@ -124,11 +124,11 @@ describe("media templates", () => {
     fails = false;
     await user.click(screen.getByRole("button", { name: "刷新模板" }));
     const empty = (await screen.findByText("还没有模板")).closest('[data-slot="empty"]');
-    expect(empty?.querySelector("img")).toHaveAttribute("alt", "");
+    expect(empty?.querySelector("svg.ui-placeholder-icon")).toHaveAttribute("aria-hidden", "true");
 
     await user.type(screen.getByRole("searchbox"), "unmatched");
     const filtered = (await screen.findByText("暂无匹配的模板")).closest('[data-slot="empty"]');
-    expect(filtered?.querySelector("img")).toBeNull();
+    expect(filtered?.querySelector("svg.ui-placeholder-icon")).toBeNull();
   });
 
   it("filters wrong types, searches templates, separates mine and applies only after explicit use", async () => {

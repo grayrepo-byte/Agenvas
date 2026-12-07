@@ -1,6 +1,6 @@
 import { createClientId } from "../../shared/lib/clientId";
 import { FileText, ImageSquare, Images, MusicNotes, VideoCamera } from "@/shared/ui/icons";
-import { UiArtwork } from "@/shared/ui/UiArtwork";
+import { PlaceholderIcon } from "@/shared/ui/PlaceholderIcon";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
 import {
@@ -220,7 +220,7 @@ export function ProjectResourceBrowser({
         <Empty>
           <EmptyHeader>
             <EmptyMedia variant={query ? "icon" : "default"} aria-hidden>
-              {query ? <Images /> : <UiArtwork kind="assets" />}
+              {query ? <Images /> : <PlaceholderIcon kind="assets" />}
             </EmptyMedia>
             <EmptyTitle>{query ? t("resources.emptySearch") : t("resources.empty")}</EmptyTitle>
             <EmptyDescription>{t("canvas.resources.emptyHint")}</EmptyDescription>

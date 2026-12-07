@@ -32,11 +32,8 @@
   text-align: center;
   font-size: var(--ui-text-xs);
 }
-.character-reference-fallback > .ui-artwork {
-  width: min(76%, 12rem);
-  max-height: 70%;
-  min-height: 0;
-  object-fit: contain;
+.character-reference-fallback > .ui-placeholder-icon {
+  --ui-placeholder-size: 28px;
 }
 .character-node-surface > .character-reference-fallback {
   padding-bottom: 96px;

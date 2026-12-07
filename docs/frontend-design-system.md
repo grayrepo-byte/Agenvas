@@ -1,16 +1,16 @@
 # 前端公共组件与样式
 
-当前采用「蓝调创作工作室」视觉。蓝色水豚标识与 `#3D9AFF` 主操作色搭配冷调墨灰背景、分层面板和细边框。早期公共组件参考 [Beautiful UI](https://www.beautifului.dev/)，当前视觉以公共 token 和本文件为准。
+应用使用石墨灰表面与细边框。蓝色水豚标识和 `#3D9AFF` 主操作色沿用品牌视觉。主操作、选中项和键盘焦点使用公共强调色，素材与生成结果保留自身颜色。早期公共组件参考 Beautiful UI。 [Beautiful UI](https://www.beautifului.dev/)
 
 ## 全系统视觉
 
-登录和初始化采用放映机插画与独立凭证面板的双栏构图，窄屏用短横幅和单列凭证面板。项目、资产、Skill 和设置页共用分组导航。项目页用胶片横幅承载标题和新建入口，点击新建聚焦既有表单。项目卡片与新建区的画幅示意使用实际保存或选定的比例。
+登录与初始化在桌面使用产品说明和凭证表单双栏，窄屏采用单列布局。项目、资产、Skill 和设置页共用分组导航。项目的新建入口聚焦既有表单，列表与表单按照已保存或选定的实际比例显示画幅。项目画幅和生图取景框共享两处角标。简体中文与日语按页面 `lang` 使用相应的本机字体栈与严格断行规则。
 
-画布使用同一套冷调表面。空白画布用四个独立按钮展示文字、图片、视频、音频入口，缩略图与缩放栏沿同侧对齐。现有窄屏预览保留提示和导演入口，隐藏创建与缩放等编辑控件。媒体参数、智能编辑、裁剪、标注与导演反馈消费公共语义色。图片工作台用取景框空态和胶片条组织结果，视频工作台突出预览、模式与历史。资产、参考图库和模板将筛选、缩略图及元数据分区，Skill 目录用书本和文件图标区分内置与个人条目。
+画布空态提供文字、图片、视频、音频入口。缩略图与缩放栏沿同侧对齐。窄屏画布提供只读预览、提示和导演入口。图片工作台在中轴展示图片、取景框和结果缩略图，视频工作台使用实际封面与播放器。素材、参考图库和模板将筛选、缩略图及元数据分区。
 
 ### 品牌素材
 
-`frontend/src/assets/brand` 内的 `agenvas-mark.webp`、`agenvas-favicon-v2.png`、`auth-studio.webp` 和 `project-studio.webp` 随前端构建分发。水豚透明图标与两幅插画均由内置 GPT Image 生成。横版标识由应用排版，插画内无文字，页头标题和按钮沿用四语言资源。功能图标继续通过公共 Phosphor 入口引入。
+`frontend/src/assets/brand` 内的 `agenvas-mark.webp` 和 `agenvas-favicon-v2.png` 随前端构建分发。横版标识由应用排版，功能图标通过公共 Phosphor 入口引入。
 
 <details>
 <summary>GPT Image 生成提示词</summary>
@@ -19,150 +19,32 @@
 
 Design a production-ready refreshed app icon for Agenvas, a self-hosted AI creative filmmaking canvas. The attached image is the existing brand mark and the visual edit target. Keep it recognizably the same friendly right-facing capybara silhouette, including the broad blunt nose, two small rounded ears, small single dark eye, and warm understated cheek. Refine the curves for a balanced strong silhouette and superb 16-pixel favicon recognition. Graphic treatment: very flat ink and ice-blue screenprint, a limited palette of pale glacier cornflower blue #9db9ff and sapphire-blue #6293ee, deep ink #101622 for the face details, a small clean off-white chin only if needed, optional restrained tonal transition within the face with no photographic detail. The animal mark itself is the only object. Fill 88–92% of a centered square with equal optical margins on a truly transparent canvas. Hard clean antialiased edges. No bounding tile, no border, no halo, no lighting outside the silhouette, no shadow, no type, no logo sheet, no extra symbols. One single isolated square logo.
 
-**项目横幅**
-
-Create a wide landscape website hero image for Agenvas, an AI filmmaking and storyboarding studio. Editorial science-fiction image, practical photographed sculptural object. On the right half, a small cluster of three large translucent photographic contact sheets and milled aluminum optical frames are staggered in space, arranged so their planes all angle slightly back to the right. Inside the largest frame is an atmospheric still photograph of a solitary ridge winding through dark blue mountains beneath a single pale moon low in the sky. Distinct frame silhouettes with precise visible glass and subtle pale blue edge light, realistic light transport, restrained photographic grain. Ink charcoal (#101216) across the far left 38% for live website copy, dark blue gray through the middle, ice-blue (#9db9ff) highlights restricted to the structures at right. Put the point of interest between x=62% and x=84% and well within the center 65% of the image vertically so it survives a very wide 4:1 UI crop. Carefully composed, one coherent visually striking object, cinema equipment inspired, spatial depth with framing and shadow. No interface widget drawings, no rendered text or lettering, no logos, no screenshots, no checkers, no people, no bright teal or purple. Full bleed landscape around 3:2, photographed optical installation, refined understated studio art direction.
-
-**登录与初始化插画**
-
-Create a vertical 4:5 editorial artwork for the left panel of the sign-in screen of Agenvas, an AI filmmaking and storyboarding studio. Show a hand-built modernist 35mm film projector lens assembly, a couple of suspended thin photographic plates, and a beam of pale icy blue light revealing a cinematic mountain ridge with a single pale moon on an enormous angled translucent film plane. Large central sculptural object, believable milled metal and optical glass with slight soft film grain, sharp enough to feel tactile. Precise high-end editorial still-life photography, camera slightly low, dark matte ink charcoal #101216 background fading darker to the bottom and left with lots of negative space in the bottom quarter for live website copy. Concentrate scenery, highlights, and optical apparatus through the middle and top half. Colors limited to silvery ice blue #9db9ff, muted blue gray and near black. Moody, clean and intentional. No rendered type, logos, fake UI, controls, tiny illegible text, people, buzzword visuals, or neon glows. Full bleed portrait with the visual reading as one photographed scene.
-
 </details>
 
-主色上的文字使用深色 `--ui-accent-foreground`；危险操作的实色填充与危险提示文字分开管理，Button 与 Badge 共用 `--ui-danger-fill` / `--ui-danger-foreground`。键盘焦点使用中性边框、背景或亮度变化，滑块通过拖柄变化提示定位；控件与容器不叠加外部轮廓或发光。颜色统一覆盖 body Portal，不按页面另建配色。主色按钮与危险按钮的默认文字配色均超过 4.5:1；这项颜色计算不代替完整可访问性审计。全系统保持深色主题，本次不增加主题切换、API、迁移或依赖。
+主色上的文字使用深色 `--ui-accent-foreground`。危险操作使用 `--ui-danger-fill` 和 `--ui-danger-foreground`。可见的键盘焦点沿用公共焦点变量，媒体选择使用细描边。颜色同样适用于 body Portal。
 
-公共 `LoadingState` 在画布节点、页面、面板、弹窗与行内状态中统一使用透明背景，不绘制独立底框或边框，让像素动画、状态文字与可选耗时直接融入所属组件。文字及动画消费公共文字色；普通与紧凑模式只区分留白，均保留减少动态效果偏好与实际状态播报。导演对话中的运行、加载和工具状态文字保持常亮，不播放文字渐变扫光；旁边的像素图标继续表示活动，避免流式回答期间状态提示反复明暗。
+公共 `LoadingState` 用于页面、弹窗等读取反馈，展示状态文字、像素动画和可选耗时，并尊重减少动态效果偏好。导演对话的运行与工具状态保留常亮文字。画布媒体任务用状态图标配合文字。图片工作台等待阶段使用静态取景框，新批次的首张图片可显示时执行一次 240ms 原位淡入，减少动态效果时直接切换。
 
-### 组件插画
+### 空态与媒体占位图标
 
-组件使用 `shared/ui/UiArtwork.tsx` 渲染 `frontend/src/assets/ui` 的透明 WebP。导演取景器用于首轮对话和 3D 导演工作台的未选对象提示，分镜胶片用于无镜头时的引导，素材托盘和模板框用于对应目录的空态。插画由相邻的本地化标题和说明表达状态，图片在辅助技术中作为装饰处理。插画随前端构建分发，在对应组件显示时由浏览器加载。筛选、加载与错误沿用各自的状态反馈。
-
-<details>
-<summary>组件插画的 GPT Image 提示词</summary>
-
-四张插画均由内置 GPT Image 使用透明背景选项生成。每个主题把以下通用提示与相应段落拼接使用。
-
-Make a single isolated 4:3 interface illustration for the Agenvas creative filmmaking app. Visual language: compact high-end editorial product photography of a tangible object, cool slate metal with a pale silvery periwinkle-blue rim light, crisp tactile edges visible against a dark app UI, restrained tonal shifts, recognizable at 120 px wide. Keep the whole silhouette in a central 82% wide and 78% tall safe area. Truly transparent canvas with genuine alpha surrounding the object and between separated pieces. Minimal soft shadow right next to the object only. No backdrop, no environment, no dark tile, no text or fake text, no numerals, no labels, no branding, no people, no UI screenshot, no neon. Show a single coherent assembly, well separated from edges.
-
-**导演取景器（`director.webp`）**
-
-Subject: a vintage director's optical viewfinder accessory, represented by one cinematic lens inside a matte graphite square housing turned slightly to the left, with two thin pale-blue cinematic framing brackets physically attached left and right around it. One blue glass reflection conveys the lens. Compact, friendly silhouette, enlarged lens in the center with dimensional layered rings and one tactile dial. The director's object should look like a useful piece of filmmaking equipment. There is no projector or tripod, no movie clapper text and no giant floating star.
-
-**分镜胶片（`storyboard.webp`）**
-
-Subject: a small physical storyboard contact sheet holder with three silver-edged blue-glass storyboard frames in a row, front and slightly above camera. Each pane depicts one simple grayscale-blue composition from a sequence about a mountain ridge: a wide ridge silhouette, a closer slope, and a pale horizon. Use unmistakable rectangular shot borders and make the overall horizontal silhouette feel like an editor's filmstrip. No type or whitespace for type. The whole object is joined as one narrow plate.
-
-**素材托盘（`assets.webp`）**
-
-Subject: a small graphite open archival tray containing a silver-blue film canister and two neatly upright matte photo transparencies, slightly staggered. One photo contains a pale angular mountain ridge in dark slate, while the other image is turned to a clean blue-gray back. A single tangible grouping with a strong tray silhouette, low angle, quiet blue edge catches, sufficient mids so the tray shape reads on near-black UI. No frame hovering high above the tray, no folder icon, no additional separately floating objects.
-
-**模板框（`templates.webp`）**
-
-Subject: a neatly offset stack of three small matte silver-blue layout stencils with punched rectangular windows of different proportions, arranged as physical reusable framing guides. The top stencil is a nearly square sheet with two clearly cut-out openings, and the lower sheets form a compact stepped silhouette. UI template as an analog tool; no photographic content inside the openings. Angled just enough to see thickness and a subtly rounded corner. Pale ice-blue edge detail on graphite materials. Keep empty windows genuinely transparent where facing through the stack.
-
-</details>
-
-### 节点与工作台占位素材
-
-画布的文字、图片、视频、音频及角色节点分别使用剧本本、幻灯片、场记板、磁带和角色模型。图片工作台的首次取景框、尚无可读媒体的胶片槽和缩略图复用幻灯片。视频工作台的首次结果区和无归档结果的历史缩略位使用场记板，空参考槽按媒体类型选用对应插画。装饰插画随前端分发，生成、归档及预览反馈由原有状态文案与控件表达，有真实预览时优先展示媒体。
-
-<details>
-<summary>节点与工作台素材的 GPT Image 提示词</summary>
-
-五张素材由内置 GPT Image 使用透明背景选项生成。每个主题把以下通用提示与相应段落拼接使用。
-
-Create one isolated 4:3 product UI illustration for Agenvas, a dark, cold-blue creative filmmaking canvas. It will be shown as a decorative placeholder on a charcoal application surface. Photorealistic product still life made from milled graphite, brushed cool slate silver and a small restrained ice-blue highlight. Museum-grade material rendering, precisely lit surfaces, simple and distinct silhouette readable when shown 80 pixels wide, softly lit hard edges, one coherent object. Entire silhouette is fully visible, fills roughly 80% of the 4:3 canvas and is optically centered. Use a genuinely transparent canvas with alpha around it, very slight contact shadow only. No background plate, no stage, no colored halos, no branding, no text, no numbers, no human photos, no software interface. Render one object only.
-
-**幻灯片（`image.webp`）**
-
-Subject: one large photographic slide transparency held in a chunky open silver-blue 4:3 mount, angled very slightly backward, and its small hinged black stand as part of the object. Inside the single rectangle is a simple evocative still image of mountain ridges under a pale silver moon, cool tonal depth, like an exposed frame of 35mm film. Distinct rectangle silhouette with a clearly brighter slide image. This represents still imagery. No lens, tray or extra frames.
-
-**场记板（`video.webp`）**
-
-Subject: a single compact retro movie clapper in matte slate metal with a short hinged top arm open at an angle, simple silver and charcoal diagonal stripes only on its arms, mechanically believable proportions. The smooth graphite lower slate contains one debossed play triangle as a non-interactive engraving; no other markings. Soft ice-blue reflection on edges, readable block-and-clapper silhouette. This represents cinematography. No photographic content, lettering or fake controls.
-
-**磁带（`audio.webp`）**
-
-Subject: a single small vintage open-reel audio cartridge specimen made from brushed dark gunmetal and translucent icy-blue plastic, with a pair of visible small reel hubs and broad rectangular outline, at a low slight three-quarter angle. The audio tape has the distinctive double-circle symmetry of a compact audio cassette. No lettering, labels, waveform UI, cables or separate objects. Clearly recognizable at thumbnail size.
-
-**剧本本（`text.webp`）**
-
-Subject: a single slightly open compact script notebook, charcoal-blue cloth cover and two cool silver-gray paper leaves, short soft engraved horizontal rule lines that clearly contain no glyphs or fake writing, a dark blue fold between pages, at a moderate elevated three-quarter angle. Film production script object, not a laptop. Clear book spread outline, subtly interesting texture, no extra objects, type or fake text.
-
-**角色模型（`character.webp`）**
-
-Subject: an anonymous small silver-blue articulated artist's mannequin bust used as a cinematic character blocking reference, head and shoulders with smooth oval faceless head and rounded graphite shoulders on a small graphite plinth. Clearly a physical neutral mannequin sculpture, minimal geometric head and torso, no hair, no ethnicity, no eyes, no facial anatomy. Gentle cold rim lighting makes its silhouette distinct; modest realistic proportions. No separate objects, UI or letters.
-
-</details>
+`PlaceholderIcon` 复用 Phosphor 图标。画布节点及工作台缺少实际预览时按媒体类型显示图标。对话、素材与模板的首次空态使用与内容类别对应的图标。图标对辅助技术隐藏，状态与操作由相邻的本地化文案或控件表达。筛选结果为空、加载失败和预览失败各有对应反馈。
 
 ### 编辑器参考区与媒体预览
 
-节点编辑器在未添加参考时用胶片夹表现添加入口，通过装片器表示从设备上传。已有参考缩略图由 `MediaThumbnail` 优先读取对应的真实缩略图，缺失时按图片、视频或音频类型展示装饰图，读取失败补充警告。图片和视频预览按状态使用不同造型，加载显示圆形走片胶卷，失败显示断裂胶片框与重试按钮。有真实视频封面时，加载文字与动效显示在封面下方。预览与重试读实际媒体。
+添加参考使用加号，上传使用上传图标。`MediaThumbnail` 优先读取实际缩略图，缺图时按类别显示图标，读取失败另加警告。预览弹窗以 `LoadingState` 展示读取进度，视频封面可用时将提示放在封面下方。读取失败用警告图标、文字与重试按钮反馈。重试发起实际媒体的读取。
 
-<details>
-<summary>参考区素材的 GPT Image 提示词</summary>
+### 媒体任务状态图标
 
-两张素材由内置 GPT Image 使用透明背景选项生成。每个主题把以下通用提示与相应段落拼接使用。
+画布媒体节点与两个工作台通过 `TaskStatusIcon` 表达已确认的任务阶段，调用处提供状态、错误、恢复操作及结果数量。工作台有可显示的媒体时优先展示媒体。
 
-Create one isolated 4:3 decorative product illustration for the reference-material tools of Agenvas, a dark AI filmmaking canvas. Authentic, collectible miniature filmmaking equipment seen in a photographed studio macro, machined charcoal graphite and brushed silver, just a thin icy blue rim and soft silver light. The shape must be easy to recognize at 36 px wide on near-black UI, with clear geometry and generous interior negative spaces. One centered compact coherent object filling about 82 percent of the 4:3 frame horizontally and 75 percent vertically, entire object with modest breathing room. True transparent alpha, no floor or backdrop, only a faint immediate contact shadow. No brands, type, numerals, labels, people, fake dialogue, glow effects or screenshot UI.
-
-**参考胶片夹（`references.webp`）**
-
-Subject: three two-inch photographic reference slides joined by one small, sculptural spring indexing clip, slightly fanned out on a diagonal. One slide has only a simple dark silvery mountain profile, one is translucent smoky blue with abstract light gray tone, and one has a pale sky. The three matte slide edges and the tiny clip read clearly as a single tactile group of interchangeable reference samples. It is a thin diagonal fan with a distinct outside shape, with no tray, no lens, and no floating pieces.
-
-**上传装片器（`upload.webp`）**
-
-Subject: a minimal physical film-loading gate in graphite with a single rectangular cool silver plate partly inserted in the shallow slot and still protruding above it. Low front-three-quarter camera position. One broad simple upward arrow is embossed as part of the metal plate, with no type or graphic overlays. Make the arrow and silhouette clearly readable at UI icon scale. It is a very compact object with a clearly separate plate and lower slot; no cloud symbolism, plus sign, frame image, button outline, or glowing halo.
-
-**媒体预览状态**
-
-两张状态插画使用以下通用提示和对应主题，均启用透明背景。
-
-Create one isolated 4:3 decorative placeholder for the dark Agenvas filmmaking app. Match cold editorial filmmaking equipment in brushed graphite, slate silver and controlled blue edge light. It will appear at 110 by 83 px against near-black. One strong distinguishable silhouette, high-value edges, clear form and simple detail, centered and fully in frame at 80 percent width or height. Actual alpha transparency around the item and through openings, faint close contact shadow only. No bounding tile, typography, overlay icons, screenshots, logos, people, or visible background.
-
-**走片胶卷（`preview-loading.webp`）**
-
-Subject: one very round upright 35mm film feed reel, circular front-face as the dominant silhouette, made from silvery cool metal with three broad blue-gray spoke openings. One short curved unbroken strip of pale translucent blue film feeds clockwise out of the reel like a smooth curling tail. Suggest ready continuous motion through the curved composition, with all edges crisp and clean. No square frame, no damage, no warning details, no arrows, no warm colors. Visually bright steel and cold blue read as an active loading state.
-
-**断裂胶片框（`preview-error.webp`）**
-
-Subject: one sharply angular empty square photographic slide frame with a split corner and a single clear diagonal fracture through the smoky blue glass. The small triangular separated corner fragment is immediately beside the frame and makes a distinct broken angular silhouette. Slate graphite metal and cooler silver surface with a restrained restrained muted coral reflection precisely along the fracture only. Visibly interrupted and asymmetric even at 110 px. No round objects, no mountains or other picture inside the frame, no words, no realistic debris beyond the one shard, no warning triangle overlay.
-
-</details>
-
-### 媒体任务状态插画
-
-画布媒体节点、生图和视频工作台通过 `TaskStatusArtwork` 复用相同的视觉语义。各阶段用不同轮廓表现，静态画面或灰度下仍可区分。状态名称、错误详情和操作继续由同一处的本地化文本及控件表达。
-
-| 状态 | 任务状态值 | 插画 |
+| 状态 | 任务状态值 | 图标 |
 | --- | --- | --- |
-| 排队 | `READY` | 三层片盒 |
-| 生成中 | `SUBMITTING`、`RUNNING`、`WAITING_PROVIDER` | 双卷走片 |
-| 失败 | `FAILED` | 断裂胶片框 |
-| 取消 | `CANCELED` | 闭合八角停机片 |
+| 排队 | `READY` | 时钟 |
+| 生成中 | `SUBMITTING`、`RUNNING`、`WAITING_PROVIDER` | 开口圆环 |
+| 失败 | `FAILED` | 警告圆 |
+| 取消 | `CANCELED` | 停止方块 |
 
-工作台可以在空预览、无结果的历史项及生图的未产出胶片槽内展示状态插画。已归档的预览继续展示实际媒体。初次提交、需要确认的回执、归档恢复、资源读取失败、阻断与未知状态使用各自的反馈。
-
-<details>
-<summary>媒体任务状态的 GPT Image 提示词</summary>
-
-内置 GPT Image 以透明背景生成三张新插画。失败复用上面的断裂胶片框。每个新主题把以下通用提示与相应段落拼接使用。
-
-Create one isolated 4:3 status illustration for Agenvas, a dark, cold-blue filmmaking creation app. It will be displayed on a near-black charcoal surface as small as 38 pixels wide, so use a deliberately bold recognizable silhouette, high contrast inside the object, clean geometry, and no small distracting parts. Tactile photorealistic product photography, machined graphite metal, cool brushed silver, controlled edge highlights. One complete object optically centered, fully visible, occupying around 82% of the 4:3 frame. Genuine transparent alpha around and through openings. No stage, floor, tile, text, letters, numbers, logo, user-interface drawing, neon halo, people, or background.
-
-**三层片盒（`task-queued.webp`）**
-
-Subject: a very recognizable wide three-tier stack of flat rectangular silver-edged film magazines being held in one compact staging rack, front with a slight view from above. Three quiet, even horizontal strips with clear shadow gaps and three intact rounded corners visible at the edges, broad low horizontal silhouette, all at rest. A tiny muted ice-blue detail may sit at the left edge. Keep the fronts clean and spare. No reel circles, exposed film, play triangle, status arrows, or external decorative bits. The visual reads as stacked items waiting in sequence.
-
-**双卷走片（`task-generating.webp`）**
-
-Subject: a compact working optical film transport in a vertical diagonal pose, recognizable as two silver circular reels of different sizes, one high-left and one low-right. A single taut continuous periwinkle-blue strip of film threads between the reels in an open diagonal path, exposed at center and lit as a crisp icy blue surface. A compact graphite frame joins them as a coherent small machine. Readable two distinct circular elements and active continuous blue film threading even in a thumbnail. No tray, stacked cartridges, separate loose pieces, camera lens, triangle symbol, fake motion blur or neon light. Not one single reel.
-
-**闭合停机片（`task-canceled.webp`）**
-
-Subject: a compact intentionally halted mechanical film shutter. A solid matte silver-gray octagonal housing with an unmistakable slightly lighter solid square stop plate embossed in the middle, fully closed, shown almost face-on. The outline is clearly eight-sided with chamfered edges, monolithic and intact. Cool neutral graphite and satin silver, no blue illumination except an extremely subtle rim. Very simple silhouette and broad square center. No cracks, fractures, broken corners, offset glass fragments, illegible markings, X symbol, ribbons or external pieces. Communicate a controlled stop, a different visual from damage or active transport.
-
-</details>
+客户端提交和回执待确认、未知、阻断、归档恢复以及媒体读取失败继续显示各自的文案和操作。
 
 ## 文案与信息密度
 
@@ -180,9 +62,10 @@ Subject: a compact intentionally halted mechanical film shutter. A solid matte s
 | shadcn 基础组件 | `frontend/components.json`、`frontend/src/shared/ui/primitives/` |
 | 输入框、搜索组合、按钮、复选框、开关、Tab、选项组与字段的公共外观 | `frontend/src/shared/ui/Controls.css`，由 `styles.css` 全局加载，覆盖页面、画布与 Portal |
 | Phosphor 图标与图标类型 | `frontend/src/shared/ui/icons.ts`，按实际使用的 CSR 图标逐个导出 |
-| 组件插画 | `frontend/src/assets/ui` 及 `shared/ui/UiArtwork.tsx`，通用空态通过 `EmptyState` 的 `artwork` 参数引用 |
+| 空态图标 | `shared/ui/PlaceholderIcon.tsx`，通用空态通过 `EmptyState` 的 `placeholder` 参数引用 |
+| 画幅角标 | `PageTheme.css` 的 `ui-frame-corners`，画幅比例由各页面提供 |
 | 参考缩略图与缺失反馈 | `shared/ui/MediaThumbnail.tsx` 与 `MediaThumbnail.css`，编辑器控制缩略图的外部尺寸 |
-| 媒体任务插画 | `shared/ui/TaskStatusArtwork.tsx`，调用处提供已确认的任务状态并保留文字 |
+| 媒体任务状态 | `shared/ui/TaskStatusIcon.tsx`，调用处提供已确认的任务状态和文字 |
 | 多行编辑的字体、行高与滚动条 | `styles.css` 的 `ui-multiline`，消费 `design-tokens.css` 的编辑器与滚动条变量 |
 | 日期与时间选择 | `frontend/src/shared/ui/DateTimePicker.tsx`，组合 `primitives/calendar.tsx`、`popover.tsx`、`input.tsx` |
 | 单选表单兼容层 | `frontend/src/shared/ui/Select.tsx`、`Dropdown.css` |

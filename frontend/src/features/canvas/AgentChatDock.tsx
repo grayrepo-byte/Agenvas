@@ -3,7 +3,7 @@ import { cn } from "cn";
 import { ArrowsInSimple, ArrowsOutSimple, Sparkle, X } from "@/shared/ui/icons";
 import { t, useLocale } from "../../shared/i18n";
 import { LoadingState } from "../../shared/ui/LoadingState";
-import { UiArtwork } from "../../shared/ui/UiArtwork";
+import { PlaceholderIcon } from "../../shared/ui/PlaceholderIcon";
 import { Button } from "../../shared/ui/primitives/button";
 import { Alert, AlertDescription } from "../../shared/ui/primitives/alert";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../../shared/ui/primitives/empty";
@@ -160,7 +160,7 @@ export function AgentChatDock({ data, open, onOpenChange, loading = false, error
                   <Empty className="agent-chat-dock-empty">
                     <EmptyHeader>
                       <EmptyMedia>
-                        <UiArtwork kind="director" />
+                        <PlaceholderIcon kind="director" />
                       </EmptyMedia>
                       <EmptyTitle>{t("agent.chat.emptyTitle")}</EmptyTitle>
                       <EmptyDescription>{t("agent.chat.noDirector")}</EmptyDescription>

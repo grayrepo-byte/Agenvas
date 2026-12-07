@@ -375,7 +375,9 @@ describe("WorkflowMediaInputs", () => {
     expect(screen.getAllByRole("button")).toHaveLength(1);
     const add = screen.getByRole("button", { name: "添加参考素材" });
     expect(add).toBeEnabled();
-    expect(add.querySelector(".ui-artwork")).toHaveAttribute("alt", "");
+    expect(add.querySelectorAll("svg")).toHaveLength(1);
+    expect(add.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    expect(add.querySelector("img, svg.ui-placeholder-icon")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^选择参考图/ })).not.toBeInTheDocument();
   });
 
@@ -398,11 +400,13 @@ describe("WorkflowMediaInputs", () => {
     expect(screen.getAllByRole("button", { name: /^选择/ })).toHaveLength(2);
     expect(screen.getAllByRole("button", { name: "添加参考素材" })).toHaveLength(1);
     const first = screen.getByRole("button", { name: "选择首帧" });
-    const preview = first.querySelector("img")!;
+    const preview = first.querySelector("img.media-thumbnail-image")!;
     expect(preview).toHaveAttribute("src", "/synthetic-thumbnail.png");
     fireEvent.error(preview);
-    expect(first.querySelector(".ui-artwork")).toHaveAttribute("alt", "");
-    expect(screen.getByRole("button", { name: "选择尾帧" }).querySelector("img")).toHaveAttribute(
+    expect(first.querySelector("img")).not.toBeInTheDocument();
+    expect(first.querySelector("svg.ui-placeholder-icon")).toHaveAttribute("aria-hidden", "true");
+    expect(first.querySelector("svg.media-thumbnail-warning")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "选择尾帧" }).querySelector("img.media-thumbnail-image")).toHaveAttribute(
       "src",
       "/synthetic-thumbnail.png",
     );

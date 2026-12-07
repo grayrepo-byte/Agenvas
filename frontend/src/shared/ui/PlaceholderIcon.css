@@ -1,0 +1,10 @@
+.ui-placeholder-icon {
+  display: block;
+  flex: none;
+  width: var(--ui-placeholder-size, 24px);
+  height: var(--ui-placeholder-size, 24px);
+  color: var(--ui-text-muted);
+}
+.task-status-icon[data-task-phase="failed"] {
+  color: var(--ui-danger);
+}

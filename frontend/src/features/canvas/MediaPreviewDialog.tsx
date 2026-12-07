@@ -29,7 +29,6 @@ import Video from "yet-another-react-lightbox/plugins/video";
 import Zoom from "yet-another-react-lightbox/plugins/zoom";
 import { t, useLocale } from "../../shared/i18n";
 import { LoadingState } from "../../shared/ui/LoadingState";
-import { UiArtwork } from "../../shared/ui/UiArtwork";
 import { Button } from "../../shared/ui/primitives/button";
 import { VideoReviewControls } from "./VideoReviewControls";
 import "yet-another-react-lightbox/styles.css";
@@ -87,10 +86,9 @@ function containPreviewKeyboard(event: KeyboardEvent<HTMLDivElement>) {
   }
 }
 
-function PreviewLoading({ hasPoster = false }: { hasPoster?: boolean }) {
+function PreviewLoading() {
   return (
     <div className="media-preview-state">
-      {hasPoster ? null : <UiArtwork kind="preview-loading" />}
       <LoadingState compact label={t("media.preview.loading")} />
     </div>
   );
@@ -99,7 +97,6 @@ function PreviewLoading({ hasPoster = false }: { hasPoster?: boolean }) {
 function PreviewLoadError({ onRetry }: { onRetry: () => void }) {
   return (
     <div className="media-preview-state media-preview-error" role="alert">
-      <UiArtwork kind="preview-error" />
       <p>
         <WarningCircle aria-hidden="true" />
         {t("media.preview.loadFailed")}
@@ -168,7 +165,7 @@ function PreviewSlideContainer({
       {kind === "video" && status === "FAILED" ? <PreviewLoadError onRetry={onRetry} /> : null}
       {kind === "video" && status === "LOADING" ? (
         <div className="media-preview-loading" data-with-poster={hasPoster || undefined}>
-          <PreviewLoading hasPoster={hasPoster} />
+          <PreviewLoading />
         </div>
       ) : null}
     </div>

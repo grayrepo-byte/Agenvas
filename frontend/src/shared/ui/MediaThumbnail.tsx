@@ -1,7 +1,7 @@
 import { WarningCircle } from "@/shared/ui/icons";
 import { useState } from "react";
 import { t, useLocale } from "../i18n";
-import { UiArtwork } from "./UiArtwork";
+import { PlaceholderIcon } from "./PlaceholderIcon";
 import "./MediaThumbnail.css";
 
 /** The surrounding reference label names the media; this thumbnail is decorative. */
@@ -40,7 +40,7 @@ export function MediaThumbnail({
         />
       ) : (
         <>
-          <UiArtwork kind={kind} />
+          <PlaceholderIcon kind={kind} />
           {failed ? <WarningCircle className="media-thumbnail-warning" /> : null}
         </>
       )}

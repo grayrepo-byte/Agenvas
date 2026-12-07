@@ -158,7 +158,7 @@ export function ThirdPartyPromptCatalog({
       ) : null}
       {query.isSuccess && sources.isSuccess && query.data.items.length === 0 ? (
         <EmptyState
-          artwork={firstUnfilteredPage ? "templates" : undefined}
+          placeholder={firstUnfilteredPage ? "templates" : undefined}
           title={t(firstUnfilteredPage ? "templates.catalogEmpty" : "templates.empty")}
           description={firstUnfilteredPage ? t("thirdParty.emptyHint") : undefined}
         />

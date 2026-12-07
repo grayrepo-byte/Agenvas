@@ -131,9 +131,6 @@
   color: var(--ui-text-secondary);
   text-align: center;
 }
-.media-preview-state .ui-artwork {
-  width: min(11rem, 34dvh);
-}
 .media-preview-error {
   border-color: color-mix(in srgb, var(--ui-danger) 26%, var(--ui-border));
 }

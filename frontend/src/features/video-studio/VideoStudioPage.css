@@ -157,8 +157,8 @@
 }
 
 .video-studio-history-list .video-studio-history-entry[aria-pressed="true"] {
-  background: var(--ui-accent-subtle);
-  border-color: var(--ui-action-border);
+  background: var(--ui-action-surface);
+  border-color: var(--ui-focus-border);
   color: var(--ui-text);
 }
 .video-studio-header .video-studio-history-toggle[aria-expanded="true"] {
@@ -170,18 +170,13 @@
   border-color: var(--ui-focus-border);
   background: var(--ui-focus-surface);
 }
-.video-studio-history-cover svg {
-  width: 18px;
-  height: 18px;
-  color: var(--ui-text-muted);
-}
 .video-studio-history-copy time {
   color: var(--ui-text-subtle);
   font-variant-numeric: tabular-nums;
 }
 
 .video-studio-history-cover {
-  --task-status-artwork-width: 2.75rem;
+  --ui-placeholder-size: 18px;
   display: grid;
   flex: none;
   place-items: center;
@@ -196,10 +191,6 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-
-.video-studio-history-cover :is(.ui-artwork, .task-status-artwork img) {
-  object-fit: contain;
 }
 
 .video-studio-history-copy {
@@ -544,9 +535,6 @@
   .video-studio-shot {
     transition: border-color var(--ui-duration) var(--ui-ease-standard);
   }
-  .video-studio-history:not([hidden]) {
-    animation: video-studio-history-enter var(--ui-motion-enter) var(--ui-ease-out);
-  }
   .video-studio-history-drawer[data-state="open"] {
     animation: video-studio-drawer-in var(--ui-motion-enter) var(--ui-ease-out);
   }
@@ -557,29 +545,11 @@
   .video-studio-refresh[aria-busy="true"] svg {
     animation: video-studio-turn 1s linear infinite;
   }
-  .video-studio-generate svg {
-    transition: transform var(--ui-duration) var(--ui-ease-out);
-  }
-}
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .video-studio-generate:is(:hover, :focus-visible):enabled:not([aria-busy]):not([type="button"]) svg {
-    transform: translateX(2px);
-  }
 }
 
 @keyframes video-studio-turn {
   to {
     transform: rotate(1turn);
-  }
-}
-@keyframes video-studio-history-enter {
-  from {
-    opacity: 0;
-    transform: translateX(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
   }
 }
 @keyframes video-studio-drawer-in {

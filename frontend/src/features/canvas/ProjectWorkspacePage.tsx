@@ -2437,8 +2437,8 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
           {canvas.isSuccess && nodes.length === 0 && !snapshot.isPending && !creationMenu && !paneMenu ? (
             <Empty className="canvas-empty-state">
               <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <BoundingBox aria-hidden="true" />
+                <EmptyMedia aria-hidden="true">
+                  <BoundingBox size={24} />
                 </EmptyMedia>
                 <EmptyTitle>{t("canvas.empty.title")}</EmptyTitle>
               </EmptyHeader>

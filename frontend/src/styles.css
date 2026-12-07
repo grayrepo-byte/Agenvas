@@ -88,6 +88,16 @@
   --accent: var(--ui-accent);
 }
 
+:root:lang(zh) {
+  font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  line-break: strict;
+}
+
+:root:lang(ja) {
+  font-family: "Noto Sans JP", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif;
+  line-break: strict;
+}
+
 * {
   box-sizing: border-box;
 }

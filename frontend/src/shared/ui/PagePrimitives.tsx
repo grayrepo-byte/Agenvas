@@ -5,7 +5,7 @@ import "./PageTheme.css";
 import { Alert, AlertDescription, AlertTitle } from "./primitives/alert";
 import { Badge } from "./primitives/badge";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "./primitives/empty";
-import { UiArtwork, type UiArtworkKind } from "./UiArtwork";
+import { PlaceholderIcon, type PlaceholderIconKind } from "./PlaceholderIcon";
 
 /** Shared dark surfaces and status chips adapted from Beautiful UI (see beautiful-ui-LICENSE.txt). */
 export function Panel({
@@ -79,13 +79,13 @@ export function StatusBadge({
 
 export function EmptyState({
   icon,
-  artwork,
+  placeholder,
   title,
   description,
   action,
 }: {
   icon?: ReactNode;
-  artwork?: UiArtworkKind;
+  placeholder?: PlaceholderIconKind;
   title: string;
   description?: ReactNode;
   action?: ReactNode;
@@ -93,9 +93,9 @@ export function EmptyState({
   return (
     <Empty className="ui-empty-state">
       <EmptyHeader>
-        {artwork || icon ? (
-          <EmptyMedia variant={artwork ? "default" : "icon"} aria-hidden>
-            {artwork ? <UiArtwork kind={artwork} /> : icon}
+        {placeholder || icon ? (
+          <EmptyMedia className="ui-empty-icon" aria-hidden="true">
+            {placeholder ? <PlaceholderIcon kind={placeholder} /> : icon}
           </EmptyMedia>
         ) : null}
         <EmptyTitle>{title}</EmptyTitle>

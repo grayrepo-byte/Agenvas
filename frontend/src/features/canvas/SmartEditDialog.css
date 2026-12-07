@@ -1,7 +1,3 @@
-.smart-edit-reference-actions > button > .ui-artwork {
-  width: 28px;
-}
-
 /* Keep both reference actions reachable while results scroll above the composer. */
 .smart-edit-reference-actions .smart-edit-reference-picker {
   inset-block-end: calc(100% - var(--ui-space-2));
@@ -40,11 +36,6 @@
   border-radius: 0;
 }
 
-.smart-edit-reference-picker .smart-edit-reference-preview .ui-artwork,
-.smart-edit-references .smart-edit-reference-preview .ui-artwork {
-  object-fit: contain;
-}
-
 .smart-edit-reference-picker [role="alert"] {
   color: var(--ui-danger);
 }
@@ -56,10 +47,4 @@
 
 .smart-edit-reference-empty [data-slot="empty-icon"] {
   margin: 0;
-}
-
-.smart-edit-reference-picker .smart-edit-reference-empty .ui-artwork {
-  width: 72px;
-  aspect-ratio: auto;
-  object-fit: contain;
 }

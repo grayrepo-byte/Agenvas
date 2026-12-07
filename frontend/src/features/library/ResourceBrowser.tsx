@@ -1,5 +1,5 @@
 import { ImageSquare, Images, MusicNotes, Video } from "@/shared/ui/icons";
-import { UiArtwork } from "@/shared/ui/UiArtwork";
+import { PlaceholderIcon } from "@/shared/ui/PlaceholderIcon";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Link } from "react-router";
@@ -147,7 +147,7 @@ export function ResourceBrowser() {
         <Empty>
           <EmptyHeader>
             <EmptyMedia variant={hasFilters ? "icon" : "default"} aria-hidden>
-              {hasFilters ? <Images /> : <UiArtwork kind="assets" />}
+              {hasFilters ? <Images /> : <PlaceholderIcon kind="assets" />}
             </EmptyMedia>
             <EmptyTitle>{hasFilters ? t("resources.emptySearch") : t("resources.empty")}</EmptyTitle>
             <EmptyDescription>{t("resources.emptyHint")}</EmptyDescription>

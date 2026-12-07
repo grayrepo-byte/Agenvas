@@ -144,8 +144,13 @@
 .image-studio-photo img[data-loaded="true"] {
   opacity: 1;
 }
-.image-studio-image-button:focus-visible .image-studio-photo {
-  opacity: 0.75;
+.image-studio-image-button:focus-visible::after {
+  position: absolute;
+  inset: 4px;
+  border: 2px solid var(--ui-focus);
+  border-radius: var(--ui-radius-md);
+  pointer-events: none;
+  content: "";
 }
 .image-studio-photo-index,
 .image-studio-slot-number {
@@ -155,7 +160,7 @@
   background: color-mix(in srgb, var(--ui-photo-backdrop) 85%, transparent);
   color: var(--ui-media-overlay-foreground);
   font:
-    550 11px/1.5 ui-monospace,
+    500 11px/1.5 ui-monospace,
     monospace;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
@@ -166,11 +171,8 @@
 .image-studio-slot-number {
   inset: auto auto 4px 4px;
 }
-.image-studio [data-tone="working"] {
-  --studio-status-ink: var(--ui-photo-action);
-}
-.image-studio [data-tone="queued"] {
-  --studio-status-ink: var(--ui-info);
+.image-studio :is([data-tone="working"], [data-tone="queued"]) {
+  --studio-status-ink: var(--ui-text-secondary);
 }
 .image-studio [data-tone="warning"] {
   --studio-status-ink: var(--ui-warning);
@@ -195,11 +197,9 @@
   max-height: 100cqh;
   aspect-ratio: var(--studio-result-ratio);
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--studio-status-ink) 22%, var(--ui-photo-rule));
+  border: 1px solid var(--ui-photo-rule);
   border-radius: var(--ui-radius-lg);
-  background:
-    radial-gradient(var(--ui-photo-rule) 1px, transparent 1px) center / 14px 14px,
-    var(--ui-photo-composer);
+  background: var(--ui-photo-composer);
 }
 .image-studio-generation-frame[data-exiting] {
   z-index: 1;
@@ -210,33 +210,19 @@
     display: none;
   }
 }
-.image-studio-frame-corners {
-  --tick: linear-gradient(var(--studio-status-ink), var(--studio-status-ink));
-  position: absolute;
-  inset: 12px;
-  pointer-events: none;
-  opacity: 0.55;
-  background:
-    var(--tick) left top / 12px 1px,
-    var(--tick) left top / 1px 12px,
-    var(--tick) right top / 12px 1px,
-    var(--tick) right top / 1px 12px,
-    var(--tick) left bottom / 12px 1px,
-    var(--tick) left bottom / 1px 12px,
-    var(--tick) right bottom / 12px 1px,
-    var(--tick) right bottom / 1px 12px;
-  background-repeat: no-repeat;
+.image-studio :is(.image-studio-generation-frame, .image-studio-empty-frame) > .ui-frame-corners {
+  --ui-frame-corner-inset: 12px;
+  --ui-frame-corner-size: 12px;
 }
 .image-studio-frame-format {
   position: absolute;
-  inset: 18px auto auto 22px;
+  inset: 16px auto auto 20px;
   color: var(--ui-text-muted);
   font:
     12px/1.5 ui-monospace,
     monospace;
 }
 .image-studio-frame-content {
-  --task-status-artwork-width: clamp(4rem, 38cqh, 11rem);
   display: grid;
   justify-items: center;
   gap: 8px;
@@ -244,33 +230,19 @@
   max-width: min(88%, 38rem);
   text-align: center;
 }
-.image-studio-iris {
-  display: grid;
-  place-items: center;
-  width: clamp(48px, 15cqh, 84px);
-  aspect-ratio: 1;
-  margin-bottom: 4px;
-  border-radius: 50%;
-  border: 1px solid color-mix(in srgb, var(--studio-status-ink) 24%, transparent);
-  background: color-mix(in srgb, var(--studio-status-ink) 7%, var(--ui-photo-composer));
+.image-studio-frame-content > svg {
+  flex: none;
+  width: 24px;
+  height: 24px;
   color: var(--studio-status-ink);
-}
-.image-studio-iris svg {
-  width: 52%;
-  height: 52%;
-}
-.image-studio-iris[data-phase] {
-  width: var(--task-status-artwork-width);
-  aspect-ratio: auto;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
 }
 .image-studio-frame-content h2 {
   color: var(--ui-text);
-  font-size: clamp(18px, 5cqw, 30px);
+  font-size: clamp(16px, 4cqw, 22px);
   font-weight: 600;
-  line-height: 1.2;
+  line-height: 1.4;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 .image-studio-frame-content p {
   overflow: hidden;
@@ -282,14 +254,12 @@
 }
 @container studio-frame (max-height: 205px) {
   .image-studio-frame-content {
-    --task-status-artwork-width: 3rem;
     display: flex;
-    gap: 12px;
+    align-items: center;
   }
-  .image-studio-iris {
-    width: 36px;
-    margin: 0;
-    flex: none;
+  .image-studio-frame-content > svg {
+    width: 18px;
+    height: 18px;
   }
   .image-studio-frame-content p {
     display: none;
@@ -365,16 +335,16 @@
   border-radius: 9px;
 }
 .image-studio-slot {
-  --task-status-artwork-width: clamp(1.5rem, 4.5vh, 2.5rem);
   display: grid;
   place-items: center;
-  border: 1px solid color-mix(in srgb, var(--studio-status-ink) 24%, var(--ui-photo-rule));
+  border: 1px solid var(--ui-photo-rule);
   background: var(--ui-photo-composer);
   color: var(--studio-status-ink);
 }
 .image-studio-slot > svg {
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
+  color: var(--studio-status-ink);
 }
 .image-studio-slot:has(.image-studio-slot-status) {
   align-content: center;
@@ -402,8 +372,8 @@
   height: 100%;
   background: var(--ui-photo-composer);
 }
-.image-studio-thumbnail-placeholder .ui-artwork {
-  width: min(68%, 6rem);
+.image-studio-thumbnail-placeholder .ui-placeholder-icon {
+  --ui-placeholder-size: 20px;
 }
 .image-studio-thumbnail-placeholder .image-studio-thumbnail-warning {
   position: absolute;
@@ -418,7 +388,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  border: 2px solid var(--ui-photo-action);
+  border: 2px solid var(--ui-focus);
   border-radius: inherit;
 }
 .image-studio-filmstrip .image-studio-variant:focus-visible::after,
@@ -466,7 +436,6 @@
   place-items: center;
 }
 .image-studio-empty-frame {
-  --studio-status-ink: var(--ui-text-muted);
   position: relative;
   display: grid;
   place-items: center;
@@ -475,16 +444,13 @@
   padding: var(--ui-space-4);
   border: 1px solid var(--ui-photo-rule);
   border-radius: var(--ui-radius-lg);
-  background: color-mix(in srgb, var(--ui-photo-composer) 40%, var(--ui-photo-backdrop));
+  background: var(--ui-photo-composer);
 }
 .image-studio-empty .ui-empty-state {
   min-height: 0;
   padding: var(--ui-space-2);
   border: 0;
   background: transparent;
-}
-.image-studio-empty .ui-artwork {
-  width: clamp(9rem, 19vw, 13rem);
 }
 
 .image-studio-controls {
@@ -730,7 +696,6 @@
   text-align: start;
 }
 .image-studio-history-thumb {
-  --task-status-artwork-width: 4.5rem;
   display: grid;
   place-items: center;
   aspect-ratio: 16/9;
@@ -876,20 +841,10 @@
     max-width: calc((100% - 3 * var(--studio-film-gap)) / 4);
     border-radius: 6px;
   }
-  .image-studio-slot {
-    --task-status-artwork-width: 1.5rem;
-  }
-  .image-studio-filmstrip:has(> :nth-child(4)) .image-studio-slot {
-    --task-status-artwork-width: clamp(1.5rem, 7.75vw, 2.25rem);
-  }
   .image-studio-slot-number {
     inset: auto auto 2px 2px;
     padding: 0 3px;
     font-size: 10px;
-  }
-  .image-studio-slot > svg {
-    width: 17px;
-    height: 17px;
   }
   .image-studio-controls {
     width: calc(100% - 20px);
@@ -960,35 +915,9 @@
   .image-studio-spinner {
     animation: image-studio-turn 1.8s linear infinite;
   }
-  .image-studio-generation-frame:is([data-tone="working"], [data-tone="queued"])::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background: linear-gradient(
-      180deg,
-      transparent 62%,
-      color-mix(in srgb, var(--studio-status-ink) 8%, transparent) 82%,
-      transparent
-    );
-    animation: image-studio-scan 4s var(--ui-ease-standard) infinite;
-  }
-  .image-studio-image-button:not([data-first-photo]) .image-studio-photo img {
-    transition: opacity 320ms var(--ui-ease-out);
-  }
-  .image-studio-image-button:not([data-first-photo]) .image-studio-photo,
-  .image-studio-variant > img {
-    animation: image-studio-reveal var(--ui-motion-enter) var(--ui-ease-out) backwards;
-  }
   /* The loaded photo is already beneath the frame: fading the cover blends both layers without a dip to black. */
   .image-studio-generation-frame[data-exiting] {
     animation: image-studio-frame-exit var(--studio-first-reveal-duration) var(--ui-ease-out) forwards;
-  }
-  .image-studio-slot-number[data-first-reveal] {
-    animation: image-studio-number-reveal var(--studio-first-reveal-duration) var(--ui-ease-out) backwards;
-  }
-  .image-studio-generate:active:not(:disabled) {
-    transform: scale(0.97);
   }
 }
 @keyframes image-studio-turn {
@@ -996,31 +925,9 @@
     transform: rotate(1turn);
   }
 }
-@keyframes image-studio-scan {
-  from {
-    transform: translateY(-100%);
-  }
-  78%,
-  to {
-    transform: translateY(100%);
-  }
-}
-@keyframes image-studio-reveal {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
 @keyframes image-studio-frame-exit {
   to {
     opacity: 0;
-  }
-}
-@keyframes image-studio-number-reveal {
-  from {
-    box-shadow: 0 0 0 1px var(--ui-photo-action);
   }
 }
 @media (max-height: 560px) {
@@ -1044,9 +951,6 @@
   .image-studio-empty-frame {
     min-height: 0;
     padding: var(--ui-space-2);
-  }
-  .image-studio-empty .ui-artwork {
-    width: 5rem;
   }
   .image-studio-empty [data-slot="empty-header"] {
     display: grid;

@@ -14,21 +14,6 @@
   width: auto;
   gap: 0;
 }
-.workflow-media-add .media-draft-reference-add {
-  position: relative;
-}
-.workflow-media-add .ui-artwork {
-  width: 34px;
-}
-.workflow-media-add .workflow-media-add-indicator {
-  position: absolute;
-  inset-inline-end: 3px;
-  inset-block-end: 3px;
-  width: 12px;
-  height: 12px;
-  border-radius: var(--ui-radius-sm);
-  background: var(--ui-surface);
-}
 .workflow-media-filled-trigger {
   display: grid;
   place-items: center;

@@ -1,5 +1,4 @@
-import { BoundingBox, ImagesSquare, PaintBrush, Plus } from "@/shared/ui/icons";
-import { UiArtwork } from "@/shared/ui/UiArtwork";
+import { BoundingBox, ImagesSquare, PaintBrush, Plus, UploadSimple } from "@/shared/ui/icons";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { t, useLocale } from "../../shared/i18n";
 import { Button } from "../../shared/ui/primitives/button";
@@ -139,7 +138,7 @@ export function MediaReferenceSourceMenu({
               hoverOpened.current = false;
             }}
           >
-            {children ?? <Plus size={20} />}
+            {children ?? <Plus size={20} aria-hidden="true" />}
           </Button>
         </DropdownMenuTrigger>
         {open && !disabled && !suspended ? (
@@ -170,7 +169,7 @@ export function MediaReferenceSourceMenu({
                   choose("upload");
                 }}
               >
-                <UiArtwork kind="upload" />
+                <UploadSimple aria-hidden="true" />
                 <span>{t("media.editor.upload")}</span>
               </DropdownMenuItem>
               <DropdownMenuItem

@@ -18,10 +18,10 @@
 .media-thumbnail[data-placeholder] {
   background: var(--ui-field);
 }
-.media-thumbnail > .ui-artwork {
-  width: 82%;
-  height: 82%;
-  object-fit: contain;
+.media-thumbnail > .ui-placeholder-icon {
+  --ui-placeholder-size: 20px;
+  max-width: 60%;
+  max-height: 60%;
 }
 .media-thumbnail > .media-thumbnail-warning {
   position: absolute;

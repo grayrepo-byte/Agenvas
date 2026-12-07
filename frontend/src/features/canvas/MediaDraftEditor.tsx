@@ -13,13 +13,12 @@ import {
   MagicWand,
   MusicNotes,
   PaintBrush,
-  Plus,
   SlidersHorizontal,
   VideoCamera,
   X,
 } from "@/shared/ui/icons";
 import { MediaThumbnail } from "@/shared/ui/MediaThumbnail";
-import { UiArtwork } from "@/shared/ui/UiArtwork";
+import { PlaceholderIcon } from "@/shared/ui/PlaceholderIcon";
 import { useMutation, useMutationState, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCanvasStore, type MediaRunIntent } from "./canvasStore";
 import type { CSSProperties, FormEvent } from "react";
@@ -1048,7 +1047,6 @@ export function MediaDraftEditor({
   const videoCount = fields.mediaInputs.filter(input => input.role === "VIDEO_REFERENCE").length;
   const imageCount = fields.mediaInputs.length - audioCount - videoCount;
   const mediaCapacity = imageCapacity + audioCapacity + videoCapacity;
-  const showEmptyReferenceArt = mediaCapacity > 0 && !selectedReferences.length && !uploading;
   const referenceLimitReached =
     fields.mediaInputs.length >= MAX_MEDIA_INPUTS ||
     (imageCount >= imageCapacity && audioCount >= audioCapacity && videoCount >= videoCapacity);
@@ -2079,11 +2077,6 @@ export function MediaDraftEditor({
                   onChange={handleUploadSelection}
                 />
                 <MediaReferenceSourceMenu
-                  className={
-                    showEmptyReferenceArt
-                      ? "media-draft-reference-add media-draft-reference-add--illustrated"
-                      : undefined
-                  }
                   catalogDisabled={isAudio}
                   open={referenceSourcesOpen && !popover}
                   onOpenChange={setReferenceSourcesOpen}
@@ -2124,14 +2117,7 @@ export function MediaDraftEditor({
                     else if (source === "resources") openAssetReferences();
                     else setPopover(source === "canvas" ? "canvasReferences" : "libraryReferences");
                   }}
-                >
-                  {showEmptyReferenceArt ? (
-                    <>
-                      <UiArtwork kind="references" />
-                      <Plus className="media-draft-reference-add-mark" aria-hidden="true" />
-                    </>
-                  ) : undefined}
-                </MediaReferenceSourceMenu>
+                />
               </div>
 
               <div
@@ -2383,7 +2369,7 @@ export function MediaDraftEditor({
               {historyPending ? <CanvasLoadingState compact label={t("media.editor.imageVersionsLoading")} /> : null}
               {!historyPending && !resources.error && !historyError && !pickerChoices.length ? (
                 <div className="media-draft-reference-empty">
-                  <UiArtwork kind="references" />
+                  <PlaceholderIcon kind="references" />
                   <p>{t("media.editor.imagesEmpty")}</p>
                 </div>
               ) : null}
@@ -2513,7 +2499,7 @@ export function MediaDraftEditor({
               {canvas.isPending ? <CanvasLoadingState compact label={t("media.editor.canvasImagesLoading")} /> : null}
               {canvas.isSuccess && !pickerCanvasChoices.length ? (
                 <div className="media-draft-reference-empty">
-                  <UiArtwork kind="references" />
+                  <PlaceholderIcon kind="references" />
                   <p>{t("media.editor.canvasImagesEmpty")}</p>
                 </div>
               ) : null}

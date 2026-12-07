@@ -125,15 +125,8 @@
 .library-empty {
   display: grid;
   justify-items: center;
-  padding: 55px 20px;
+  padding: 24px 16px;
   color: var(--ui-text-muted);
-}
-.library-empty:has(> .ui-artwork) {
-  gap: 6px;
-  padding-block: 20px;
-}
-.library-empty > .ui-artwork {
-  width: min(100%, 6rem);
 }
 .library-picker {
   max-height: 70vh;

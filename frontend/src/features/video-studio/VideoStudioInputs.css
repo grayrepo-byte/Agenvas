@@ -34,6 +34,7 @@
   border-color: var(--ui-focus-border);
 }
 .video-input-symbol {
+  --ui-placeholder-size: 18px;
   display: grid;
   flex: none;
   place-items: center;
@@ -173,10 +174,6 @@
 }
 .video-input-parameters [data-slot="select-trigger"] {
   max-width: 100%;
-}
-
-.video-input-symbol .ui-artwork {
-  object-fit: contain;
 }
 
 @container field-group (max-width: 24rem) {

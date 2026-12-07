@@ -94,19 +94,28 @@ it("restores focus after closing a clean editor with Escape", async () => {
   expect(trigger).toHaveFocus();
 });
 
-it("shows artwork for an empty reference library and keeps the upload control available", async () => {
+it("shows an icon for an empty reference library and opens the file picker through Upload", async () => {
   vi.spyOn(api, "listArtifacts").mockResolvedValue({ items: [] });
   vi.spyOn(api, "listCanvasItems").mockResolvedValue({ items: [] });
   mount();
   const user = userEvent.setup();
   await user.click(screen.getByRole("button", { name: "打开编辑" }));
-  await user.click(screen.getByRole("button", { name: "引用" }));
-  const picker = screen.getByRole("dialog", { name: "选择智能编辑参考图" });
-  await within(picker).findByText("项目资源中暂无可引用图片");
-  expect(picker.querySelector(".ui-artwork")).toHaveAttribute("alt", "");
-  const upload = screen.getByRole("button", { name: "上传" });
+  const editor = within(screen.getByRole("dialog", { name: "智能编辑图片" }));
+  await user.click(editor.getByRole("button", { name: "引用" }));
+  const picker = editor.getByRole("dialog", { name: "选择智能编辑参考图" });
+  expect(await within(picker).findByText("项目资源中暂无可引用图片")).toBeVisible();
+  expect(picker.querySelector("svg.ui-placeholder-icon")).toHaveAttribute("aria-hidden", "true");
+  expect(picker.querySelector("img")).not.toBeInTheDocument();
+
+  const upload = editor.getByRole("button", { name: "上传" });
   expect(upload).toBeEnabled();
-  expect(upload.querySelector(".ui-artwork")).toHaveAttribute("alt", "");
+  expect(upload.querySelectorAll("svg")).toHaveLength(1);
+  expect(upload.querySelector('svg[data-icon="inline-start"]')).toHaveAttribute("aria-hidden", "true");
+  expect(upload.querySelector("img, svg.ui-placeholder-icon")).not.toBeInTheDocument();
+  const pickerClick = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => {});
+  await user.click(upload);
+  expect(pickerClick).toHaveBeenCalledOnce();
+  expect(pickerClick.mock.contexts[0]).toBe(editor.getByLabelText("上传智能编辑参考图"));
 });
 
 it("offers native markup only for a supported configured capability", async () => {

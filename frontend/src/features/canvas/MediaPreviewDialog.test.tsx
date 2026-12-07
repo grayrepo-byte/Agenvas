@@ -74,7 +74,7 @@ function PreviewHarness({
 const fullscreenDescriptor = Object.getOwnPropertyDescriptor(document, "fullscreenEnabled");
 
 beforeEach(() => {
-  // Exercise the real lightbox with a deterministic viewport; jsdom has no layout.
+  // jsdom 不计算布局，给真实预览组件提供固定视口尺寸。
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(VIEWPORT_WIDTH);
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(VIEWPORT_HEIGHT);
   Object.defineProperty(document, "fullscreenEnabled", { configurable: true, value: true });
@@ -104,8 +104,10 @@ describe("MediaPreviewDialog", () => {
     expect(dialog).toHaveAttribute("aria-modal", "true");
     expect(dialog).toHaveClass("yarl__portal");
     expect(within(dialog).getByRole("img", { name: "合成素材" })).toHaveAttribute("src", IMAGE_URL);
-    expect(within(dialog).getByRole("status", { name: "正在加载预览" })).toBeInTheDocument();
-    expect(dialog.querySelector(".media-preview-state .ui-artwork")).toHaveAttribute("alt", "");
+    const loading = within(dialog).getByRole("status", { name: "正在加载预览" });
+    expect(loading).toHaveClass("canvas-loading-state", "canvas-loading-state--compact");
+    expect(loading).toHaveTextContent("正在加载预览");
+    expect(dialog.querySelector(".media-preview-state img")).not.toBeInTheDocument();
     expect(dialog.querySelector(".yarl__navigation_prev,.yarl__navigation_next")).toBeNull();
     const zoomIn = within(dialog).getByRole("button", { name: "放大" });
     expect(zoomIn).toBeEnabled();
@@ -150,24 +152,26 @@ describe("MediaPreviewDialog", () => {
   it("retries a failed image and keeps focus in the existing dialog", async () => {
     render(<PreviewHarness />);
     const { user, dialog } = await openPreview();
-    const loadingArtwork = dialog.querySelector(".media-preview-state .ui-artwork");
-    expect(loadingArtwork).toHaveAttribute("src");
-    const image = within(dialog).getByRole("img");
+    expect(within(dialog).getByRole("status", { name: "正在加载预览" })).toBeInTheDocument();
+    const image = within(dialog).getByRole("img", { name: "合成素材" });
     fireEvent.error(image);
-    expect(within(dialog).getByRole("alert")).toHaveTextContent("媒体加载失败，请重试");
-    const errorArtwork = dialog.querySelector(".media-preview-error .ui-artwork");
-    expect(errorArtwork).toHaveAttribute("alt", "");
-    expect(errorArtwork).not.toHaveAttribute("src", loadingArtwork?.getAttribute("src"));
-    await user.click(within(dialog).getByRole("button", { name: "重试加载" }));
+    const error = within(dialog).getByRole("alert");
+    expect(error).toHaveClass("media-preview-error");
+    expect(error).toHaveTextContent("媒体加载失败，请重试");
+    expect(error.querySelector("p > svg")).toHaveAttribute("aria-hidden", "true");
+    expect(error.querySelector("img")).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("status")).not.toBeInTheDocument();
+    await user.click(within(error).getByRole("button", { name: "重试加载" }));
     expect(screen.getByRole("dialog")).toBe(dialog);
     expect(within(dialog).getByRole("button", { name: "关闭预览" })).toHaveFocus();
-    const retriedImage = within(dialog).getByRole("img");
+    const retriedImage = within(dialog).getByRole("img", { name: "合成素材" });
     expect(retriedImage).not.toBe(image);
     expect(retriedImage).toHaveAttribute("src", IMAGE_URL);
+    expect(within(dialog).getByRole("status", { name: "正在加载预览" })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
     fireEvent.load(retriedImage);
     await waitFor(() => expect(within(dialog).queryByRole("status")).not.toBeInTheDocument());
-    expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
-    expect(dialog.querySelector(".media-preview-state .ui-artwork")).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("img", { name: "合成素材" })).toBe(retriedImage);
   });
 
   it("uses shared review controls with metadata preload without autoplay", async () => {
@@ -181,7 +185,10 @@ describe("MediaPreviewDialog", () => {
     expect(video).toHaveAttribute("playsinline");
     expect(video).not.toHaveAttribute("autoplay");
     expect(video).toHaveAttribute("poster", IMAGE_URL);
-    expect(dialog.querySelector(".media-preview-state .ui-artwork")).not.toBeInTheDocument();
+    const loading = within(dialog).getByRole("status", { name: "正在加载预览" });
+    expect(loading).toHaveClass("canvas-loading-state", "canvas-loading-state--compact");
+    expect(loading.closest(".media-preview-loading")).toHaveAttribute("data-with-poster", "true");
+    expect(dialog.querySelector(".media-preview-state img")).not.toBeInTheDocument();
     expect(video?.querySelector("source")).toHaveAttribute("src", VIDEO_URL);
     expect(video?.querySelector("source")).toHaveAttribute("type", "video/webm");
     expect(within(dialog).queryByRole("button", { name: "放大" })).not.toBeInTheDocument();
@@ -195,18 +202,24 @@ describe("MediaPreviewDialog", () => {
     );
   });
 
-  it("uses decoration while a posterless video loads and keeps its source and state independent", async () => {
+  it("shows shared loading feedback for a posterless video until its metadata arrives", async () => {
     render(<PreviewHarness kind="video" hasPoster={false} />);
     const { dialog } = await openPreview();
     const video = dialog.querySelector("video")!;
-    const artwork = dialog.querySelector(".media-preview-state .ui-artwork")!;
-    expect(artwork).toHaveAttribute("alt", "");
+    const loading = within(dialog).getByRole("status", { name: "正在加载预览" });
+    const overlay = dialog.querySelector(".media-preview-loading");
+    expect(overlay).toContainElement(loading);
+    expect(overlay).not.toHaveAttribute("data-with-poster");
+    expect(loading).toHaveClass("canvas-loading-state", "canvas-loading-state--compact");
+    expect(overlay?.querySelector("img")).not.toBeInTheDocument();
     expect(video).not.toHaveAttribute("poster");
     expect(video.querySelector("source")).toHaveAttribute("src", VIDEO_URL);
-    fireEvent.error(artwork);
     expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
+
     fireEvent.loadedMetadata(video);
-    expect(dialog.querySelector(".media-preview-state .ui-artwork")).not.toBeInTheDocument();
+    expect(overlay).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("status")).not.toBeInTheDocument();
+    expect(dialog.querySelector("video")).toBe(video);
   });
 
   it("retries native video failures with a new player and the same precise source", async () => {
@@ -214,13 +227,20 @@ describe("MediaPreviewDialog", () => {
     const { user, dialog } = await openPreview();
     const video = dialog.querySelector("video");
     fireEvent.error(video!);
-    expect(within(dialog).getByRole("alert")).toHaveTextContent("媒体加载失败，请重试");
-    expect(dialog.querySelector(".media-preview-error .ui-artwork")).toHaveAttribute("alt", "");
-    await user.click(within(dialog).getByRole("button", { name: "重试加载" }));
+    const error = within(dialog).getByRole("alert");
+    expect(error).toHaveClass("media-preview-error");
+    expect(error).toHaveTextContent("媒体加载失败，请重试");
+    expect(error.querySelector("p > svg")).toHaveAttribute("aria-hidden", "true");
+    expect(error.querySelector("img")).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("status")).not.toBeInTheDocument();
+    await user.click(within(error).getByRole("button", { name: "重试加载" }));
     const retriedVideo = dialog.querySelector("video");
     expect(retriedVideo).not.toBe(video);
     expect(retriedVideo?.querySelector("source")).toHaveAttribute("src", VIDEO_URL);
     expect(retriedVideo).not.toHaveAttribute("autoplay");
+    expect(
+      within(dialog).getByRole("status", { name: "正在加载预览" }).closest(".media-preview-loading"),
+    ).toHaveAttribute("data-with-poster", "true");
     fireEvent.loadedMetadata(retriedVideo!);
     expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
     expect(within(dialog).queryByRole("status")).not.toBeInTheDocument();

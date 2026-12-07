@@ -21,8 +21,8 @@ import {
   UploadSimple,
   VideoCamera,
 } from "@/shared/ui/icons";
-import { TaskStatusArtwork } from "@/shared/ui/TaskStatusArtwork";
-import { UiArtwork } from "@/shared/ui/UiArtwork";
+import { TaskStatusIcon } from "@/shared/ui/TaskStatusIcon";
+import { PlaceholderIcon } from "@/shared/ui/PlaceholderIcon";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -42,7 +42,6 @@ import {
 } from "../../shared/api/client";
 import { t, useLocale } from "../../shared/i18n";
 import { MEDIA_FILE_ACCEPT } from "../../shared/mediaFiles";
-import { LoadingState as CanvasLoadingState } from "../../shared/ui/LoadingState";
 import { Button } from "../../shared/ui/primitives/button";
 import {
   DropdownMenu,
@@ -296,8 +295,8 @@ export function MediaCanvasCard({
   const latest = latestMediaTask(tasks.data);
   const showSavedResults = hasResults || latest?.status === "SUCCEEDED" || item.selectedVersionId !== null;
   const busy = showDraft && latest && isMediaTaskRunning(latest);
-  // An empty illustration describes an idle node only after its draft and history are known.
-  const showBlankArtwork =
+  // 草稿和历史读取完成后，才能确认节点处于空闲状态。
+  const showIdlePlaceholder =
     !showSavedResults && !latest && !uploadFile && draft.isSuccess && history.isSuccess && tasks.isSuccess;
   const status =
     showDraft && latest
@@ -993,12 +992,14 @@ export function MediaCanvasCard({
         </>
       ) : (
         <div className="media-card-empty">
-          {showDraft && latest && !uploadFile ? <TaskStatusArtwork status={latest.status} /> : null}
+          {showDraft && latest && !uploadFile ? <TaskStatusIcon status={latest.status} /> : null}
           {busy ? (
-            <CanvasLoadingState label={status ?? t("media.card.generating")} />
+            <div className="media-card-state" role="status" aria-label={status}>
+              {status}
+            </div>
           ) : (
             <>
-              {showBlankArtwork ? <UiArtwork kind={isImage ? "image" : isAudio ? "audio" : "video"} /> : null}
+              {showIdlePlaceholder ? <PlaceholderIcon kind={isImage ? "image" : isAudio ? "audio" : "video"} /> : null}
               {status ? (
                 <div className="media-card-state" role="status">
                   {status}
@@ -1141,7 +1142,7 @@ function MediaPreview({
         />
       ) : (
         <div className="media-card-empty media-card-preview-unavailable">
-          <UiArtwork kind="image" />
+          <PlaceholderIcon kind="image" />
           <span>{t("media.card.previewUnavailable")}</span>
           <Button variant="ghost" className="media-upload-button nodrag" type="button" onClick={() => setFailed(false)}>
             {t("media.card.retryPreview")}

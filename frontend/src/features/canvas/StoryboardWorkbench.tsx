@@ -5,7 +5,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/rea
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { CaretDown, ArrowUp, FilmStrip, Plus, X } from "@/shared/ui/icons";
-import { UiArtwork } from "@/shared/ui/UiArtwork";
+import { PlaceholderIcon } from "@/shared/ui/PlaceholderIcon";
 import {
   ApiError,
   assetContentUrl,
@@ -1080,7 +1080,7 @@ export function StoryboardWorkbench({
                     <Empty className="storyboard-start">
                       <EmptyHeader>
                         <EmptyMedia>
-                          <UiArtwork kind="storyboard" />
+                          <PlaceholderIcon kind="storyboard" />
                         </EmptyMedia>
                         <EmptyTitle>{t("storyboard.emptyTitle")}</EmptyTitle>
                         <EmptyDescription>{t("storyboard.emptyDescription")}</EmptyDescription>

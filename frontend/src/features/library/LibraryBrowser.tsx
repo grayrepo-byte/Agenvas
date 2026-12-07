@@ -27,7 +27,7 @@ import { cn } from "../../shared/lib/utils";
 import { LoadingState } from "../../shared/ui/LoadingState";
 import { MediaThumbnail } from "../../shared/ui/MediaThumbnail";
 import { EmptyState, Notice } from "../../shared/ui/PagePrimitives";
-import { UiArtwork } from "../../shared/ui/UiArtwork";
+import { PlaceholderIcon } from "../../shared/ui/PlaceholderIcon";
 import { Button } from "../../shared/ui/primitives/button";
 import { Input } from "../../shared/ui/primitives/input";
 import { Select } from "../../shared/ui/Select";
@@ -100,7 +100,7 @@ export function LibraryBrowser({
   const page = presentation === "page";
   const referencePicker = pickAction === "REFERENCE";
   const hasFilters = Boolean(query || (kind && (!referencePicker || kind !== kinds?.[0])) || category || favorite);
-  const showEmptyArtwork = list.isSuccess && !trash && !hasFilters;
+  const showEmptyPlaceholder = list.isSuccess && !trash && !hasFilters;
   const emptyTitle = trash
     ? t("library.browser.trashEmpty")
     : hasFilters
@@ -353,14 +353,18 @@ export function LibraryBrowser({
       {list.data?.pages[0]?.total === 0 ? (
         page ? (
           <EmptyState
-            artwork={showEmptyArtwork ? "assets" : undefined}
+            placeholder={showEmptyPlaceholder ? "assets" : undefined}
             icon={<Images />}
             title={emptyTitle}
             description={t("library.browser.saveHint")}
           />
         ) : (
           <div className="library-empty">
-            {referencePicker && showEmptyArtwork ? <UiArtwork kind="references" /> : <FileText size={32} />}
+            {referencePicker && showEmptyPlaceholder ? (
+              <PlaceholderIcon kind="references" />
+            ) : (
+              <FileText size={24} aria-hidden="true" />
+            )}
             <p>{emptyTitle}</p>
             <p>{t("library.browser.saveHint")}</p>
           </div>

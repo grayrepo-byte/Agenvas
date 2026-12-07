@@ -20,7 +20,7 @@ import {
   UploadSimple,
   X,
 } from "@/shared/ui/icons";
-import { UiArtwork } from "@/shared/ui/UiArtwork";
+import { PlaceholderIcon } from "@/shared/ui/PlaceholderIcon";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -1105,7 +1105,7 @@ export function DirectorWorkbench(props: Props) {
                   </>
                 ) : (
                   <div className="director-inspector-empty">
-                    <UiArtwork kind="director" />
+                    <PlaceholderIcon kind="director" />
                     <p>{t(scene.objects.length ? "director.inspectorHint" : "director.emptyScene")}</p>
                   </div>
                 )}

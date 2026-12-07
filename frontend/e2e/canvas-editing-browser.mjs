@@ -570,12 +570,14 @@ async function waitForStableViewport() {
   throw new Error("Viewport did not settle before the native drag probe");
 }
 async function runDragRegression(baseUrl) {
+  const mediaIcon = ".media-card-empty > svg.ui-placeholder-icon";
+  const textIcon = ".content-card-empty > svg.ui-placeholder-icon";
   const probes = [
-    { kind: "IMAGE", id: "synthetic-card-2", region: ".media-card-empty" },
-    { kind: "VIDEO", id: "synthetic-card-3", region: ".media-card-empty" },
+    { kind: "IMAGE", id: "synthetic-card-2", region: ".media-card-empty", icon: mediaIcon },
+    { kind: "VIDEO", id: "synthetic-card-3", region: ".media-card-empty", icon: mediaIcon },
     { kind: "TEXT", id: "synthetic-card-0", region: ".content-card-body" },
     { kind: "EMPTY_TEXT", id: "synthetic-card-1", region: ".content-card-empty" },
-    { kind: "EMPTY_TEXT_ARTWORK", id: "synthetic-card-1", region: ".content-card-empty > .ui-artwork", surface: true },
+    { kind: "EMPTY_TEXT_ICON", id: "synthetic-card-1", region: textIcon, icon: textIcon, surface: true },
     { kind: "TEXT_LINE", id: "synthetic-card-0", region: ".content-card-text", textLine: true },
     { kind: "TEXT_TITLE", id: "synthetic-card-0", region: ".artifact-card-title-icon" },
     { kind: "TEXT_BORDER", id: "synthetic-card-0", region: ".artifact-canvas-card", border: true },
@@ -603,6 +605,17 @@ async function runDragRegression(baseUrl) {
       await waitForStableViewport();
       const before = await viewport();
       const beforeItem = (await evidence()).items.find(item => item.id === probe.id);
+      if (probe.icon) {
+        const selector = `${card(probe.id)} ${probe.icon}`;
+        await waitFor(target => Boolean(document.querySelector(target)), selector);
+        const icon = await page(target => {
+          const element = document.querySelector(target);
+          const { width, height } = element.getBoundingClientRect();
+          return { width, height, ariaHidden: element.getAttribute("aria-hidden") };
+        }, selector);
+        assert.ok(icon.width > 0 && icon.height > 0, `${probe.kind} placeholder SVG has measurable bounds`);
+        assert.equal(icon.ariaHidden, "true", `${probe.kind} placeholder SVG is decorative`);
+      }
       if (probe.border) {
         const start = await page(
           selector => {
@@ -692,7 +705,7 @@ async function runDragRegression(baseUrl) {
   }
   if (dragCase === "node")
     for (const probe of observations.filter(
-      probe => probe.tool === "select" && ["TEXT", "EMPTY_TEXT", "EMPTY_TEXT_ARTWORK"].includes(probe.kind),
+      probe => probe.tool === "select" && ["TEXT", "EMPTY_TEXT", "EMPTY_TEXT_ICON"].includes(probe.kind),
     )) {
       assert.ok(
         Math.abs(probe.item.x) > 1 && Math.abs(probe.item.y) > 1,
@@ -1647,6 +1660,38 @@ async function runEditorCloseRegression(baseUrl) {
     "Closing the editor leaves the nonmodal director open",
   );
   await clickNamed("button", "agent.chat.closeDirector");
+
+  // 默认图片模型不接收参考图，切换到支持参考图的模型再验证入口。
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await openAtEdge(original[0], 1);
+  await click(".workspace-media-editor .media-draft-model-trigger");
+  await waitFor(() => document.querySelectorAll(".media-draft-models [role='menuitemradio']").length === 2);
+  await click(".media-draft-models [role='menuitemradio'][aria-checked='false']");
+  const addReference = `.workspace-media-editor button.media-draft-reference-add[aria-label=${JSON.stringify(message("media.editor.addImageInput"))}]`;
+  await waitFor(selector => document.querySelector(selector)?.disabled === false, addReference);
+  const addIcon = await page(selector => {
+    const button = document.querySelector(selector);
+    const icons = button.querySelectorAll("svg");
+    return {
+      count: icons.length,
+      ariaHidden: icons[0]?.getAttribute("aria-hidden"),
+      hasPlaceholder: Boolean(button.querySelector("img, svg.ui-placeholder-icon")),
+    };
+  }, addReference);
+  assert.deepEqual(addIcon, { count: 1, ariaHidden: "true", hasPlaceholder: false });
+  await click(addReference);
+  await waitFor(
+    label =>
+      document.querySelector(".media-draft-reference-sources[role='menu']")?.getAttribute("aria-label") === label,
+    message("media.editor.imageSource"),
+  );
+  await key("Escape", "Escape", 0, 27);
+  await waitFor(selector => {
+    const trigger = document.querySelector(selector);
+    return document.activeElement === trigger && trigger?.getAttribute("aria-expanded") === "false";
+  }, addReference);
+  await closeByPointer(original[0]);
+
   assert.deepEqual((await evidence()).items, original, "No node layout or content is changed by edge protection");
   assert.deepEqual((await evidence()).unexpected, []);
   assert.deepEqual(runtimeErrors, [], "No uncaught application runtime errors");

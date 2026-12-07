@@ -262,7 +262,7 @@ function MediaTemplateCatalog({
           ) : null}
           {query.isSuccess && !items.length ? (
             <EmptyState
-              artwork={searchTerm ? undefined : "templates"}
+              placeholder={searchTerm ? undefined : "templates"}
               icon={<ImageSquare />}
               title={t(searchTerm ? "templates.empty" : "templates.catalogEmpty")}
               description={searchTerm ? undefined : t("templates.emptyHint")}

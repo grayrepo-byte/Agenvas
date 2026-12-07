@@ -29,13 +29,13 @@ export type StudioStatus =
   | "imageStudio.sendingRequest"
   | "imageStudio.acceptanceUncertain";
 
-export type StudioFeedback = { status: StudioStatus; artworkStatus?: ImageStudioTask["status"] };
+export type StudioFeedback = { status: StudioStatus; taskStatus?: ImageStudioTask["status"] };
 
 export function taskFeedback(task: ImageStudioTask): StudioFeedback {
   // These states describe recovery after generation, even if the underlying task is still active.
   if (task.errorCode === ARCHIVE_RETRY_CODE) return { status: "imageStudio.status.archiving" };
   if (task.errorCode === ARCHIVE_MISSING_CODE) return { status: "imageStudio.status.archiveMissing" };
-  return { status: STATUS_LABELS[task.status], artworkStatus: task.status };
+  return { status: STATUS_LABELS[task.status], taskStatus: task.status };
 }
 
 export function batchFeedback(batch: ImageStudioBatch): StudioFeedback {
