@@ -40,7 +40,6 @@ import {
 } from "@/shared/ui/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Background,
   ConnectionLineType,
   NodeResizer,
   NodeToolbar,
@@ -100,6 +99,7 @@ import { LibraryCanvasPicker } from "../library/LibraryCanvasPicker";
 import { AgentChatDock } from "./AgentChatDock";
 import type { AgentChatRunRequest } from "./AgentChatPanel";
 import { CanvasErrorNotice } from "./CanvasErrorNotice";
+import { CanvasDotBackground } from "./CanvasDotBackground";
 import { CanvasEditorOverlay } from "./CanvasEditorOverlay";
 import { calculateCanvasEditorViewport } from "./canvasEditorViewport";
 import { CanvasHandle } from "./CanvasHandle";
@@ -2431,7 +2431,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                 </CanvasEditorOverlay>
               </NodeToolbar>
             ) : null}
-            <Background color="var(--ui-canvas-dot)" gap={24} size={1.25} />
+            <CanvasDotBackground />
             <CanvasViewportControls hasNodes={nodes.length > 0} navigation={viewportMotion} />
           </ReactFlow>
           {canvas.isSuccess && nodes.length === 0 && !snapshot.isPending && !creationMenu && !paneMenu ? (

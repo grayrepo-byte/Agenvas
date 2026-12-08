@@ -20,6 +20,7 @@ const insecureHttp = process.argv.includes("--insecure-http");
 const httpHost = "agenvas-http.test";
 const motionOnly = process.argv.includes("--motion-only");
 const taskMotionOnly = process.argv.includes("--task-motion-only");
+const backgroundOnly = process.argv.includes("--background-only");
 const groupEntryOnly = process.argv.includes("--group-entry-only");
 const connectionDropOnly = process.argv.includes("--connection-drop-only");
 const selectAllOnly = process.argv.includes("--select-all-only");
@@ -238,7 +239,8 @@ async function text(selector, value) {
 }
 async function screenshot(name) {
   const image = await cdp("Page.captureScreenshot", { format: "png" });
-  await writeFile(join(screenshots, `${name}.png`), Buffer.from(image.data, "base64"), { mode: 0o600 });
+  if (name) await writeFile(join(screenshots, `${name}.png`), Buffer.from(image.data, "base64"), { mode: 0o600 });
+  return image.data;
 }
 async function ready(
   expected = connectionDropOnly
@@ -955,6 +957,162 @@ async function runMotionRegression(baseUrl) {
   await screenshot("motion-100-nodes-after");
   console.log(`Canvas motion check passed. Synthetic frame traces and screenshots: ${screenshots}`);
 }
+async function runBackgroundRegression(baseUrl) {
+  const grid = ".canvas-dot-background";
+  const patch = `${grid} .canvas-dot-pointer`;
+  const setMotionPreference = value =>
+    cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value }] });
+  const move = location => cdp("Input.dispatchMouseEvent", { type: "mouseMoved", ...location });
+  const waitForRest = () => waitFor(selector => document.querySelector(selector).hidden, patch);
+  const hover = async location => {
+    await move(location);
+    await waitFor(
+      (selector, { x, y }) => {
+        const element = document.querySelector(selector);
+        const rect = element.getBoundingClientRect();
+        return (
+          !element.hidden &&
+          Math.abs(rect.x + rect.width / 2 - x) < 1 &&
+          Math.abs(rect.y + rect.height / 2 - y) < 1 &&
+          document.elementFromPoint(x, y)?.classList.contains("react-flow__pane")
+        );
+      },
+      patch,
+      location,
+    );
+  };
+  const probePoints = camera =>
+    page(
+      (selector, { x, y, zoom }) => {
+        const rect = document.querySelector(selector).getBoundingClientRect();
+        const gap = 32 * zoom;
+        const x0 = rect.left + x;
+        const y0 = rect.top + y;
+        const column = x0 + Math.round((0.86 * innerWidth - x0) / gap) * gap;
+        const row = y0 + Math.round((0.36 * innerHeight - y0) / gap) * gap;
+        const offsets = [0, Math.round(55 / gap), Math.round(93 / gap), Math.ceil(120 / gap)];
+        const points = offsets.map(offset => ({ x: column, y: row + offset * gap }));
+        if (points.some(({ x, y }) => !document.elementFromPoint(x, y)?.classList.contains("react-flow__pane"))) {
+          throw new Error(`The dot samples must sit in an empty part of the canvas: ${JSON.stringify(points)}`);
+        }
+        return points;
+      },
+      grid,
+      camera,
+    );
+  // 从浏览器合成后的截图取样，检查底层圆点是否在抬升后仍可见。
+  const sampleDots = async (points, name) =>
+    page(
+      async (png, centers) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${png}`;
+        await image.decode();
+        const scale = image.naturalWidth / innerWidth;
+        const canvas = document.createElement("canvas");
+        const half = Math.round(6 * scale);
+        const size = half * 2;
+        canvas.width = canvas.height = size;
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        return centers.map(({ x, y }) => {
+          context.drawImage(
+            image,
+            Math.floor(x * scale) - half,
+            Math.floor(y * scale) - half,
+            size,
+            size,
+            0,
+            0,
+            size,
+            size,
+          );
+          const { data } = context.getImageData(0, 0, size, size);
+          const rows = Array.from({ length: size }, (_, row) => {
+            let light = 0;
+            for (let col = 0; col < size; col++) light += Math.max(0, data[4 * (row * size + col)] - data[0]);
+            return light;
+          });
+          const total = rows.reduce((sum, light) => sum + light, 0);
+          return {
+            total,
+            center: rows.reduce((sum, light, row) => sum + row * light, 0) / total / scale,
+            bottom: rows.findLastIndex(light => light > 3) / scale,
+          };
+        });
+      },
+      await screenshot(name),
+      points,
+    );
+  const checkDots = async (points, labels = {}) => {
+    await waitForRest();
+    const rest = await sampleDots(points, labels.rest);
+    assert.ok(
+      rest.every(dot => dot.total > 0),
+      `The grid is visible at the expected viewport coordinates: ${JSON.stringify(rest)}`,
+    );
+    await hover(points[0]);
+    await pause(220);
+    const lit = await sampleDots(points, labels.lit);
+    const detail = JSON.stringify({ rest, lit });
+    assert.ok(
+      lit[0].total > rest[0].total && lit[0].center < rest[0].center - 2,
+      `The nearest dot lifts and brightens: ${detail}`,
+    );
+    assert.ok(
+      lit[0].bottom < rest[0].bottom - 1 && lit[1].bottom < rest[1].bottom,
+      `Lifted dots leave no duplicate below: ${detail}`,
+    );
+    assert.ok(
+      Math.abs(lit[2].center - rest[2].center) < 0.75 && lit[2].total < lit[1].total,
+      `The outer ring blends back into the grid: ${detail}`,
+    );
+    assert.deepEqual(lit[3], rest[3], "Pixels beyond the hover radius are unchanged");
+    return rest;
+  };
+
+  await setMotionPreference("no-preference");
+  await cdp("Page.navigate", { url: new URL(`${route}?hand-drag=1`, baseUrl).href });
+  await ready(4);
+  await waitForStableViewport();
+  await clickNamed("button", "canvas.viewport.resetZoom");
+  await waitForStableViewport();
+  const before = await evidence();
+  const camera = await viewport();
+  const points = await probePoints(camera);
+  await checkDots(points, { rest: "canvas-dots-resting", lit: "canvas-dots-pointer" });
+  const second = { x: points[0].x, y: points[0].y + 250 };
+  await hover(second);
+  assert.deepEqual(await viewport(), camera);
+  await move(await point(`${card("synthetic-card-0")} .content-card-body`));
+  await waitForRest();
+
+  await clickNamed("button", "canvas.tools.handTool");
+  await hover(second);
+  await cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...second, button: "left", clickCount: 1 });
+  const end = { x: second.x - 76, y: second.y + 38 };
+  await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", ...end, button: "left", buttons: 1 });
+  await waitForRest();
+  await cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...end, button: "left", clickCount: 1 });
+  await waitForStableViewport();
+  const panned = await viewport();
+  assert.ok(Math.abs(panned.x - camera.x) > 40, "Hand drag pans through the dot grid");
+
+  await clickNamed("button", "canvas.workspace.zoomIn");
+  await waitForStableViewport();
+  const zoomed = await viewport();
+  assert.ok(zoomed.zoom > panned.zoom);
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
+  const zoomedPoints = await probePoints(zoomed);
+  const zoomedRest = await checkDots(zoomedPoints);
+  await setMotionPreference("reduce");
+  await waitForRest();
+  await move(second);
+  assert.deepEqual(await sampleDots(zoomedPoints), zoomedRest, "Reduced motion keeps the grid static");
+  await assertViewportOnly(before, "Dot background interaction");
+  assert.deepEqual(runtimeErrors, []);
+  console.log(
+    `Canvas dot background passed: ghost-free hover pixels at 1x and 2x density, pan, zoom and reduced motion (Mock). Screenshots: ${screenshots}`,
+  );
+}
 async function runTaskMotionRegression(baseUrl) {
   const ids = ["synthetic-card-2", "synthetic-card-3", "synthetic-card-4"];
   const cards = ids.map(id => `${card(id)} .media-card-empty`);
@@ -971,19 +1129,39 @@ async function runTaskMotionRegression(baseUrl) {
     );
   const setMotionPreference = value =>
     cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value }] });
-  const readMotion = () =>
+  const textEditor = ".workspace-editor-content .text-generation-editor";
+  const readMotion = (selectors = cards) =>
     page(
-      selectors =>
-        selectors.map(selector => {
+      targets =>
+        targets.map(selector => {
           const surface = document.querySelector(selector);
+          const row = surface.querySelector('.editor-feedback-row[data-tone="loading"]');
+          const icon = row?.querySelector(".editor-feedback-icon");
+          const rowStyle = row && getComputedStyle(row);
+          const iconStyle = icon && getComputedStyle(icon);
           return {
             bounds: surface.getBoundingClientRect().toJSON(),
+            row: row?.getBoundingClientRect().toJSON() ?? null,
+            appearance: iconStyle && [
+              rowStyle.color,
+              rowStyle.fontSize,
+              rowStyle.gap,
+              iconStyle.width,
+              iconStyle.height,
+              iconStyle.animationName,
+              iconStyle.animationDuration,
+            ],
+            rotation: iconStyle?.transform ?? null,
             animationTimes: surface.getAnimations({ subtree: true }).map(animation => animation.currentTime),
           };
         }),
-      cards,
+      selectors,
     );
   const animationCounts = samples => samples.map(sample => sample.animationTimes.length);
+  const assertRowFits = ({ bounds, row }) => {
+    assert.ok(row && row.width > 0 && row.height > 0);
+    assert.ok(row.x >= bounds.x && row.y >= bounds.y && row.right <= bounds.right && row.bottom <= bounds.bottom);
+  };
 
   await setMotionPreference("no-preference");
   await cdp("Page.navigate", { url: new URL(`${route}?prompt-links&task-motion`, baseUrl).href });
@@ -994,28 +1172,56 @@ async function runTaskMotionRegression(baseUrl) {
   console.log(`Canvas task state screenshot: ${screenshots}`);
 
   const initial = await readMotion();
-  assert.deepEqual(animationCounts(initial), [3, 1, 1], "Queue dots and generating rings run on media nodes");
+  assert.deepEqual(animationCounts(initial), [3, 1, 1], "Queue dots and generation rings animate inside media cards");
+  assert.equal(initial[0].row, null);
+  for (const sample of initial.slice(1)) assertRowFits(sample);
   await page(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   const advancing = await readMotion();
   for (const [index, sample] of advancing.entries()) {
     assert.deepEqual(sample.bounds, initial[index].bounds, "Task animation keeps node geometry stable");
+    assert.deepEqual(sample.row, initial[index].row, "The generation row stays in place");
     assert.ok(sample.animationTimes.every((time, frame) => time > initial[index].animationTimes[frame]));
+    if (sample.row) assert.notEqual(sample.rotation, initial[index].rotation);
   }
 
+  await click(`${card("synthetic-card-0")} .content-card-body`);
+  await waitFor(
+    (selector, text) => document.querySelector(`${selector} [data-tone="loading"]`)?.textContent.trim() === text,
+    textEditor,
+    message("text.generation.generating"),
+  );
+  await waitForStableViewport();
+  const beforeQueue = await readMotion();
+  await page(image => window.__agenvasCanvasEditingFixture.setTaskStatus(image, "SUBMITTING"), ids[0]);
+  await waitForLabels(generating, generating, generating);
+  const [text, ...media] = await readMotion([textEditor, ...cards]);
+  assert.deepEqual(animationCounts([text, ...media]), [1, 1, 1, 1]);
+  for (const [index, sample] of media.entries()) {
+    assertRowFits(sample);
+    assert.deepEqual(sample.appearance, text.appearance, "Text and all media use the same loading treatment");
+    assert.deepEqual(sample.bounds, beforeQueue[index].bounds, "Leaving the queue keeps the card geometry");
+  }
   await setMotionPreference("reduce");
-  assert.deepEqual(animationCounts(await readMotion()), [0, 0, 0]);
-  await waitForLabels(queued, generating, generating);
-  await screenshot("media-task-reduced-motion");
+  const reduced = await readMotion([textEditor, ...cards]);
+  assert.deepEqual(animationCounts(reduced), [0, 0, 0, 0]);
+  for (const sample of reduced) assertRowFits(sample);
+  await waitForLabels(generating, generating, generating);
+  await screenshot("canvas-task-generating-reduced-motion");
   await setMotionPreference("no-preference");
-  assert.deepEqual(animationCounts(await readMotion()), [3, 1, 1]);
+  assert.deepEqual(animationCounts(await readMotion([textEditor, ...cards])), [1, 1, 1, 1]);
 
-  await page(([image, video, audio]) => {
-    window.__agenvasCanvasEditingFixture.setTaskStatus(image, "SUBMITTING");
+  await clickNamed("button", "canvas.workspace.closeEditor");
+  await waitFor(selector => !document.querySelector(selector), textEditor);
+  await fitFixture();
+  await screenshot("canvas-media-generating");
+  await page(([, video, audio]) => {
     window.__agenvasCanvasEditingFixture.setTaskStatus(video, "FAILED");
     window.__agenvasCanvasEditingFixture.setTaskStatus(audio, "CANCELED");
   }, ids);
   await waitForLabels(generating, message("media.card.generationFailed"), message("common.canceled"));
-  assert.deepEqual(animationCounts(await readMotion()), [1, 0, 0]);
+  const afterTerminal = await readMotion();
+  assert.deepEqual(animationCounts(afterTerminal), [1, 0, 0]);
+  assert.ok(afterTerminal.slice(1).every(sample => sample.row === null));
   await click(cards[0]);
   await waitFor(() => Boolean(document.querySelector(".workspace-editor-content .media-draft-editor")));
   await page(image => window.__agenvasCanvasEditingFixture.setTaskStatus(image, "UNKNOWN"), ids[0]);
@@ -1024,7 +1230,9 @@ async function runTaskMotionRegression(baseUrl) {
     message("media.card.generationFailed"),
     message("common.canceled"),
   );
-  assert.deepEqual(animationCounts(await readMotion()), [0, 0, 0]);
+  const terminal = await readMotion();
+  assert.deepEqual(animationCounts(terminal), [0, 0, 0]);
+  assert.ok(terminal.every(sample => sample.row === null));
   const fixture = await evidence();
   assert.deepEqual(
     fixture.requests.filter(request => request.method !== "GET"),
@@ -1859,7 +2067,8 @@ try {
   const baseUrl = new URL(server.resolvedUrls.local[0]);
   if (insecureHttp) baseUrl.hostname = httpHost;
   await cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-  if (taskMotionOnly) await runTaskMotionRegression(baseUrl);
+  if (backgroundOnly) await runBackgroundRegression(baseUrl);
+  else if (taskMotionOnly) await runTaskMotionRegression(baseUrl);
   else if (editorFocusOnly) await runEditorFocusRegression(baseUrl);
   else if (subgraphCopyOnly) await runSubgraphCopyRegression(baseUrl);
   else if (editorCloseOnly) await runEditorCloseRegression(baseUrl);

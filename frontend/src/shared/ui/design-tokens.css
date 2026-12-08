@@ -105,7 +105,8 @@
   --ui-duration: 150ms;
   /* Canvas surfaces and motion share one vocabulary; position/size never animate during drag. */
   --ui-canvas-bg: var(--ui-bg);
-  --ui-canvas-dot: #393b40;
+  --ui-canvas-dot-opacity: 0.3;
+  --ui-canvas-dot: color-mix(in srgb, var(--ui-text) calc(var(--ui-canvas-dot-opacity) * 100%), transparent);
   --ui-canvas-card: var(--ui-surface);
   --ui-canvas-chrome: var(--ui-surface-raised);
   --ui-canvas-glass: color-mix(in srgb, var(--ui-canvas-chrome) 68%, transparent);

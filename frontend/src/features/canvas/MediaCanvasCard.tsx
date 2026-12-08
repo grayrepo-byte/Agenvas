@@ -62,6 +62,7 @@ import { AudioPlayer } from "./AudioPlayer";
 import { AudioTrimDialog } from "./AudioTrimDialog";
 import { BrushMarkupEditor } from "./BrushMarkupEditor";
 import { DirectorWorkbench } from "./DirectorWorkbench";
+import { EditorFeedbackRow } from "./EditorFeedbackRow";
 import { ImageOperationPanel } from "./ImageOperationPanel";
 import { THREE_VIEW_OPTIONS, type ThreeViewType } from "./imageOperationOptions";
 import { ImageResizePanel } from "./ImageResizePanel";
@@ -992,19 +993,21 @@ export function MediaCanvasCard({
         </>
       ) : (
         <div className="media-card-empty">
-          {busy ? (
+          {busy && !uploadFile && latest.status !== "READY" ? (
+            <EditorFeedbackRow tone="loading" ariaLabel={status}>
+              {status}
+            </EditorFeedbackRow>
+          ) : busy ? (
             <div className="media-card-state media-card-task-activity" role="status" aria-label={status}>
               {!uploadFile ? (
                 <span className="media-card-task-mark" aria-hidden="true">
                   <span className="ui-frame-corners" />
                   <TaskStatusIcon status={latest.status} />
-                  {latest.status === "READY" ? (
-                    <span className="media-card-task-dots">
-                      <span />
-                      <span />
-                      <span />
-                    </span>
-                  ) : null}
+                  <span className="media-card-task-dots">
+                    <span />
+                    <span />
+                    <span />
+                  </span>
                 </span>
               ) : null}
               {status}

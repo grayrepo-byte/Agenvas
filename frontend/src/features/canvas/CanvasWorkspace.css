@@ -10,6 +10,17 @@
 .workspace-canvas .react-flow__renderer {
   z-index: auto;
 }
+.canvas-dot-background {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.canvas-dot-pointer {
+  position: absolute;
+  inset: 0 auto auto 0;
+}
 .canvas-viewport-dock {
   position: absolute;
   z-index: 10;
@@ -155,9 +166,6 @@
 .media-card-task-mark > .ui-frame-corners {
   color: var(--ui-border-strong);
 }
-.media-card-task-mark > [data-task-phase="generating"] {
-  color: var(--ui-accent-text);
-}
 .media-card-task-dots {
   display: flex;
   gap: var(--ui-space-1);
@@ -270,9 +278,6 @@
   .media-card-task-dots > span:nth-child(3) {
     animation-delay: 320ms;
   }
-  .media-card-task-mark > [data-task-phase="generating"] {
-    animation: canvas-status-spin 1.4s linear infinite;
-  }
   .workspace-tool-rail button,
   .canvas-viewport-dock button,
   .workspace-selection-actions button,
@@ -341,6 +346,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .canvas-dot-pointer {
+    display: none;
+  }
   .workspace-tool-rail button,
   .canvas-viewport-dock button,
   .workspace-selection-actions button,

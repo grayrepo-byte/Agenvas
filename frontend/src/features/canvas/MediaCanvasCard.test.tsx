@@ -2266,7 +2266,7 @@ describe("MediaCanvasCard", () => {
 
   describe.each(["IMAGE", "VIDEO", "AUDIO"] as const)("approved Agent %s cards", kind => {
     it.each(["READY", "RUNNING", "SUBMITTING", "WAITING_PROVIDER"] as const)(
-      "shows the task icon and status label for %s",
+      "shows the task feedback and status label for %s",
       async status => {
         server.use(
           http.get("/api/v1/projects/project-1/artifacts/image-1/run", ({ request }) => {
@@ -2275,22 +2275,68 @@ describe("MediaCanvasCard", () => {
           }),
         );
         const { container } = showCard({ ...artifact, kind });
-        const label = status === "READY" ? "排队中" : "正在生成";
+        const queued = status === "READY";
+        const label = queued ? "排队中" : "正在生成";
         const feedback = await screen.findByRole("status", { name: label });
-        expect(feedback).toHaveClass("media-card-task-activity");
         expect(feedback).toHaveTextContent(label);
-        const mark = feedback.querySelector(".media-card-task-mark");
-        expect(mark).toHaveAttribute("aria-hidden", "true");
-        expect(mark?.querySelectorAll("svg")).toHaveLength(1);
-        expect(mark?.querySelector("svg.task-status-icon")).toHaveAttribute(
-          "data-task-phase",
-          status === "READY" ? "queued" : "generating",
-        );
-        expect(mark?.querySelectorAll(".media-card-task-dots > span")).toHaveLength(status === "READY" ? 3 : 0);
+        if (queued) {
+          const mark = feedback.querySelector(".media-card-task-mark");
+          expect(mark).toHaveAttribute("aria-hidden", "true");
+          expect(mark?.querySelector('[data-task-phase="queued"]')).toBeInTheDocument();
+          expect(mark?.querySelectorAll(".media-card-task-dots > span")).toHaveLength(3);
+        } else {
+          expect(feedback).toHaveClass("editor-feedback-row");
+          expect(feedback).toHaveAttribute("data-tone", "loading");
+          expect(feedback.querySelector("svg.editor-feedback-icon")).toHaveAttribute("aria-hidden", "true");
+        }
         expect(container.querySelector(".media-card-empty :is(.canvas-loading-state, img)")).not.toBeInTheDocument();
         expect(screen.queryByRole("button", { name: /上传图片|上传音频|上传视频|生成视频/ })).not.toBeInTheDocument();
       },
     );
+  });
+
+  it("replaces the generation status when the generated image is selected", async () => {
+    server.use(
+      http.get("/api/v1/projects/project-1/artifacts/image-1/run", () =>
+        HttpResponse.json([{ id: "image-task", status: "WAITING_PROVIDER" }]),
+      ),
+      http.get("/api/v1/projects/project-1/canvas-items/item-1/media-draft", () =>
+        HttpResponse.json({ displayMode: "DRAFT", version: 0 }),
+      ),
+      http.get("/api/v1/projects/project-1/assets/generated-image", () =>
+        HttpResponse.json({ id: "generated-image", width: 1200, height: 1600 }),
+      ),
+      http.get("/api/v1/settings/media-connections", () => HttpResponse.json(imageFunctionsFixture())),
+      http.get("/api/v1/settings/media-functions", () => HttpResponse.json([])),
+    );
+    const { client, setItem } = showCard();
+    expect(await screen.findByRole("status", { name: "正在生成" })).toHaveAttribute("data-tone", "loading");
+
+    const version: NonNullable<CanvasItem["selectedVersion"]> = {
+      id: "generated-version",
+      schemaVersion: 1,
+      versionNo: 1,
+      content: {
+        assetId: "generated-image",
+        prompt: "湖边晨光",
+        workflowVersion: "mock-image-v1",
+        parameters: {},
+        sourceTaskId: "image-task",
+      },
+      inputReferences: [],
+      createdByKind: "TASK",
+      runId: null,
+      createdAt: artifact.createdAt,
+    };
+    await act(async () => {
+      client.setQueryData(["media-draft", "project-1", "item-1"], { displayMode: "RESULT", version: 1 });
+      setItem({ ...itemFor(artifact), selectedVersion: version, selectedVersionId: version.id, version: 1 });
+    });
+    expect(await screen.findByRole("img", { name: "湖边 的预览" })).toHaveAttribute(
+      "src",
+      "/api/v1/projects/project-1/assets/generated-image/content",
+    );
+    expect(screen.queryByRole("status", { name: "正在生成" })).not.toBeInTheDocument();
   });
 
   it("shows an Agent UNKNOWN result without promising a direct retry in the editor", async () => {
@@ -2308,7 +2354,7 @@ describe("MediaCanvasCard", () => {
     expect(container.querySelector(".task-status-icon")).not.toBeInTheDocument();
   });
 
-  it("updates the icon and actions when a mounted Agent card's task query refreshes", async () => {
+  it("updates the generation status and actions when a mounted Agent card's task query refreshes", async () => {
     let status: "WAITING_PROVIDER" | "FAILED" | null = null;
     server.use(
       http.get("/api/v1/projects/project-1/artifacts/image-1/run", () =>
@@ -2320,14 +2366,12 @@ describe("MediaCanvasCard", () => {
     expect(screen.getByRole("button", { name: "上传视频" })).toBeInTheDocument();
     status = "WAITING_PROVIDER";
     await client.invalidateQueries({ queryKey: ["direct-media-tasks", "project-1"] });
-    expect(await screen.findByRole("status", { name: "正在生成" })).toBeInTheDocument();
-    expect(container.querySelector("svg.task-status-icon")).toHaveAttribute("data-task-phase", "generating");
+    expect(await screen.findByRole("status", { name: "正在生成" })).toHaveAttribute("data-tone", "loading");
     expect(screen.queryByRole("button", { name: "上传视频" })).not.toBeInTheDocument();
     status = "FAILED";
     await client.invalidateQueries({ queryKey: ["direct-media-tasks", "project-1"] });
     expect(await screen.findByText("生成失败")).toBeInTheDocument();
     expect(screen.queryByRole("status", { name: "正在生成" })).not.toBeInTheDocument();
-    expect(container.querySelector(".media-card-task-mark")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "上传视频" })).toBeInTheDocument();
     const icon = container.querySelector("svg.task-status-icon");
     expect(icon).toHaveAttribute("data-task-phase", "failed");
