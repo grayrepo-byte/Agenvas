@@ -99,7 +99,8 @@ describe("SystemSettingsPage", () => {
     const user = userEvent.setup();
     expect(reads).not.toHaveBeenCalled();
     await user.click(await screen.findByRole("tab", { name: "系统模板" }));
-    await screen.findByText("暂无匹配的模板");
+    await screen.findByText("还没有模板");
+    expect(reads).toHaveBeenCalledOnce();
     await user.click(screen.getByRole("button", { name: "创建系统模板" }));
     await user.type(screen.getByLabelText("模板名称"), "Synthetic video");
     await selectValue(screen.getByRole("combobox", { name: "模板类型", hidden: false }), "VIDEO");

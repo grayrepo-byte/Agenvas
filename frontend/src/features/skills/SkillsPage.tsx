@@ -12,7 +12,6 @@ import {
   ImageSquare,
   MagnifyingGlass,
   Plus,
-  Sparkle,
   Stack,
   Trash,
   UploadSimple,
@@ -203,7 +202,7 @@ export function SkillsPage() {
                       onClick={() => openSkill(skill)}
                     >
                       <span className="skills-list-item-icon" aria-hidden>
-                        {skill.builtin ? <Sparkle /> : <FileText />}
+                        {skill.builtin ? <BookOpen /> : <FileText />}
                       </span>
                       <span className="skills-list-item-copy">
                         <span className="skills-list-item-title">{getSkillLabels(skill).title}</span>

@@ -100,12 +100,11 @@
   min-height: 0;
   padding: 20px;
   color: var(--ui-text-muted);
-  font-size: var(--ui-text-xs);
+  font-size: var(--ui-text-sm);
   text-align: center;
 }
-.content-card-empty > svg {
-  flex-shrink: 0;
-  color: var(--ui-text-subtle);
+.content-card-empty > .ui-placeholder-icon {
+  --ui-placeholder-size: 28px;
 }
 .content-card-empty button {
   gap: 6px;

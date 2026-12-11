@@ -153,10 +153,6 @@ try {
     await page(() => {
       window.__studioReveal = { animations: [] };
       document.addEventListener("animationstart", event => {
-        if (event.animationName === "image-studio-number-reveal") {
-          window.__studioReveal.animations.push(`${event.animationName}:${event.target.textContent.trim()}`);
-          return;
-        }
         if (event.animationName !== "image-studio-frame-exit") return;
         window.__studioReveal.animations.push(event.animationName);
         const frame = event.target;
@@ -484,7 +480,7 @@ try {
       };
     });
     assert.ok(frame.width >= 150 && frame.height >= 70 && frame.titleFits && !frame.overflow, JSON.stringify(frame));
-    assert.deepEqual(await waitingMotion(), ["image-studio-scan"], "Only the viewfinder moves during submission");
+    assert.deepEqual(await waitingMotion(), [], "Submission keeps the viewfinder, slots and button still");
     await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
     await waitFor(
       () =>
@@ -495,6 +491,29 @@ try {
     await waitFor(() => document.querySelector(".image-studio-generation-frame h2")?.textContent === "排队中");
     await page(() => window.__imageStudio.startGeneration());
     await waitFor(() => document.querySelector(".image-studio-generation-frame h2")?.textContent === "生成中");
+    assert.deepEqual(await waitingMotion(), [], "Reduced motion keeps the brand mark and underline highlights still");
+    assert.ok(
+      await page(() => {
+        const exposure = document.querySelector(".image-studio-exposure");
+        const frame = exposure.closest(".image-studio-generation-frame");
+        const bounds = frame.getBoundingClientRect();
+        const content = exposure.parentElement.getBoundingClientRect();
+        const markHighlight = getComputedStyle(frame.querySelector(".image-studio-loading-mark"), "::after");
+        const highlight = getComputedStyle(exposure, "::after");
+        return (
+          content.top >= bounds.top &&
+          content.bottom <= bounds.bottom &&
+          content.left >= bounds.left &&
+          content.right <= bounds.right &&
+          markHighlight.backgroundPositionX === "50%" &&
+          markHighlight.maskImage !== "none" &&
+          highlight.animationName === "none" &&
+          highlight.backgroundPositionX === "50%" &&
+          highlight.backgroundImage.startsWith("linear-gradient")
+        );
+      }),
+      "Reduced motion retains a centered static highlight, and the status group fits the frame",
+    );
     await observeReveal();
     await page(() => window.__imageStudio.finishNextOutput());
     await imageReady(1);
@@ -618,7 +637,75 @@ try {
     );
     await page(() => window.__imageStudio.acknowledge());
     await waitFor(() => document.querySelector(".image-studio-generation-frame h2")?.textContent === "排队中");
-    assert.deepEqual(await waitingMotion(), ["image-studio-scan"], "Queued batches keep one waiting animation");
+    assert.deepEqual(await waitingMotion(), [], "The queued state uses a static viewfinder and slot icons");
+    assert.equal(await page(() => Boolean(document.querySelector(".image-studio-loading-mark"))), false);
+    assert.equal(await page(() => Boolean(document.querySelector(".image-studio-exposure"))), false);
+    assert.ok(
+      await page(() => Boolean(document.querySelector('.image-studio-generation-frame h2 [data-task-phase="queued"]'))),
+      "The queued status retains a distinct icon alongside its label",
+    );
+    await page(() => window.__imageStudio.startGeneration());
+    await waitFor(() => document.querySelector(".image-studio-generation-frame h2")?.textContent === "生成中");
+    assert.deepEqual(
+      await waitingMotion(),
+      ["image-studio-exposure-sweep", "image-studio-exposure-sweep"],
+      "The brand mark and underline share the same looping sweep",
+    );
+    assert.deepEqual(
+      await page(() => {
+        const mark = document.querySelector('.image-studio-loading-mark[data-task-phase="generating"]');
+        const image = mark.querySelector("img");
+        const exposure = document.querySelector(".image-studio-exposure");
+        const title = mark.closest("h2").getBoundingClientRect();
+        const line = exposure.getBoundingClientRect();
+        const [markAnimation] = mark.getAnimations({ subtree: true });
+        const [lineAnimation] = exposure.getAnimations({ subtree: true });
+        return {
+          markWidth: mark.getBoundingClientRect().width,
+          headerLogo: image.src === document.querySelector(".image-studio-brand img").src,
+          maskUsesLogo: getComputedStyle(mark, "::after").maskImage.includes(new URL(image.src).pathname),
+          sweepMs: markAnimation?.effect.getTiming().duration,
+          synchronized:
+            markAnimation?.startTime === lineAnimation?.startTime &&
+            markAnimation?.effect.getTiming().duration === lineAnimation?.effect.getTiming().duration,
+          lineWidth: line.width,
+          lineHeight: line.height,
+          lineBelowTitle: line.top > title.bottom,
+          lineDecorative: exposure.getAttribute("aria-hidden"),
+        };
+      }),
+      {
+        markWidth: 40,
+        headerLogo: true,
+        maskUsesLogo: true,
+        sweepMs: 2600,
+        synchronized: true,
+        lineWidth: 76,
+        lineHeight: 2,
+        lineBelowTitle: true,
+        lineDecorative: "true",
+      },
+      "The silhouette uses the header brand asset and sweeps in sync with the underline",
+    );
+    assert.equal(
+      await page(() => document.querySelectorAll(".image-studio-slot .task-status-icon").length),
+      0,
+      "Slots sharing the main status do not duplicate its icon",
+    );
+    if (screenshots) {
+      await page(() => {
+        const frame = document.querySelector(".image-studio-generation-frame");
+        for (const animation of frame.getAnimations({ subtree: true })) {
+          animation.pause();
+          animation.currentTime = 1300;
+        }
+      });
+      await capture(`studio-${shape}-generating.png`);
+      await page(() => {
+        const frame = document.querySelector(".image-studio-generation-frame");
+        for (const animation of frame.getAnimations({ subtree: true })) animation.play();
+      });
+    }
     const showThumbnail = holdMedia(`${syntheticMedia}${shape}-103/thumbnail`);
     const showOriginal = holdMedia(`${syntheticMedia}${shape}-103/content`);
     await page(() => window.__imageStudio.finishNextOutput());
@@ -627,11 +714,9 @@ try {
       await page(() => document.querySelector(".image-studio-gallery-summary").textContent),
       /已出图 1 \/ 4/,
     );
-    assert.deepEqual(
-      await waitingMotion(),
-      [],
-      "The viewfinder stops scanning as soon as an archived image is loading",
-    );
+    assert.deepEqual(await waitingMotion(), [], "The viewfinder stays still while reading the archived image");
+    assert.equal(await page(() => Boolean(document.querySelector(".image-studio-loading-mark"))), false);
+    assert.equal(await page(() => Boolean(document.querySelector(".image-studio-exposure"))), false);
     assert.equal(await page(() => document.querySelector(".image-studio-image-button").matches("[inert]")), true);
     await capture(`studio-${shape}-waiting.png`);
     showThumbnail();
@@ -644,7 +729,7 @@ try {
       fit: "contain",
       uncovered: true,
     });
-    assert.deepEqual(preview.animations.sort(), ["image-studio-frame-exit", "image-studio-number-reveal:04"]);
+    assert.deepEqual(preview.animations, ["image-studio-frame-exit"]);
     await capture(`studio-${shape}-thumbnail.png`);
     showOriginal();
     await imageReady(1);
@@ -670,7 +755,7 @@ try {
     await chooseBatch("5ba708e3-0000-4000-8000-000000000001");
     await imageReady(2);
     assert.equal(await page(() => document.querySelector(".image-studio-photo-index").innerText), "04 / 04");
-    assert.equal(await page(() => window.__studioReveal.animations.length), 2);
+    assert.equal(await page(() => window.__studioReveal.animations.length), 1);
     assert.equal((await page(() => window.__imageStudio.evidence())).writes.length, 1);
     console.log(`Studio ${shape}: delayed media, layered reveal, original upgrade and history without replay passed`);
   }
@@ -682,7 +767,7 @@ try {
   const readsBefore = warm.map(path => mediaReads.get(path));
   await click(".image-studio-restore");
   await click(".image-studio-generate");
-  await waitFor(() => window.__studioReveal.animations.length === 2);
+  await waitFor(() => window.__studioReveal.animations.length === 1);
   await imageReady(1);
   assert.deepEqual(
     warm.map(path => mediaReads.get(path)),
@@ -719,7 +804,7 @@ try {
   assert.deepEqual(await page(() => window.__studioReveal.animations), []);
   for (const path of failedFirstPaths) unavailableMedia.delete(path);
   await click(".image-studio-reload-preview");
-  await waitFor(() => window.__studioReveal.animations.length === 2);
+  await waitFor(() => window.__studioReveal.animations.length === 1);
   await imageReady(1);
   assert.equal(await page(() => document.querySelector(".image-studio-photo-index").innerText), "04 / 04");
   assert.equal((await page(() => window.__imageStudio.evidence())).writes.length, 1);

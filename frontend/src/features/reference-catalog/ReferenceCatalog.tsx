@@ -154,7 +154,7 @@ export function ReferenceCatalog({
               className="reference-private-cache-trigger"
               size="sm"
               type="button"
-              variant="ghost"
+              variant="outline"
               onClick={() => setPrivateManager(true)}
             >
               <Database data-icon="inline-start" aria-hidden />
@@ -164,7 +164,7 @@ export function ReferenceCatalog({
           <Button
             size="sm"
             type="button"
-            variant="ghost"
+            variant="outline"
             disabled={!ready || list.isFetching}
             onClick={() => void list.refetch()}
           >
@@ -213,7 +213,7 @@ export function ReferenceCatalog({
               <Button
                 className="reference-source-settings-trigger"
                 type="button"
-                variant="ghost"
+                variant="default"
                 onClick={() => setManage(true)}
               >
                 <GearSix data-icon="inline-start" aria-hidden />

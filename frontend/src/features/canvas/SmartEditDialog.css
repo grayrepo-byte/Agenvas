@@ -1,0 +1,50 @@
+/* Keep both reference actions reachable while results scroll above the composer. */
+.smart-edit-reference-actions .smart-edit-reference-picker {
+  inset-block-end: calc(100% - var(--ui-space-2));
+  max-height: min(20rem, max(5.5rem, calc(100dvh - 19rem)));
+}
+
+@media (min-width: 721px) and (max-height: 520px) {
+  .smart-edit-reference-actions .smart-edit-reference-picker {
+    inset-inline: auto var(--ui-space-4);
+    inset-block-end: calc(100% - 54px);
+    max-height: min(20rem, max(8rem, calc(100dvh - 15rem)));
+  }
+}
+
+.smart-edit-reference-picker .smart-edit-reference-choice[data-slot="button"] {
+  min-width: 0;
+  align-content: start;
+  padding: var(--ui-space-1);
+}
+
+.smart-edit-reference-preview {
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-field);
+}
+
+.smart-edit-references .smart-edit-reference-preview {
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-md);
+}
+
+.smart-edit-references .smart-edit-reference-preview img {
+  border: 0;
+  border-radius: 0;
+}
+
+.smart-edit-reference-picker [role="alert"] {
+  color: var(--ui-danger);
+}
+
+.smart-edit-reference-picker .smart-edit-reference-empty {
+  grid-column: 1 / -1;
+  padding: var(--ui-space-3) var(--ui-space-2);
+}
+
+.smart-edit-reference-empty [data-slot="empty-icon"] {
+  margin: 0;
+}

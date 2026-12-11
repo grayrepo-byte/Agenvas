@@ -29,11 +29,6 @@
   width: 100%;
   height: 100%;
 }
-.workflow-media-tile > img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
 .workflow-media-warning,
 .workflow-media-status {
   color: var(--ui-warning);

@@ -61,6 +61,12 @@
 .agent-chat-dock-panel > .canvas-loading-state {
   flex: 1;
 }
+.agent-chat-dock-empty {
+  min-height: 0;
+  justify-content: safe center;
+  overflow-y: auto;
+  padding: var(--ui-space-4);
+}
 .agent-chat-dock-panel > [role="alert"] {
   flex: none;
   margin: 8px 12px;

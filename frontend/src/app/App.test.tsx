@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { server } from "../test/server";
 import { setLocale } from "../shared/i18n";
 import { useImageStudioDraftStore } from "../features/image-studio/imageStudioDraft";
@@ -14,11 +14,18 @@ describe("App routes", { timeout: ROUTE_LOAD_TIMEOUT_MS * 3 }, () => {
   afterEach(() => window.history.replaceState({}, "", "/"));
 
   it("loads the login screen without requesting project data", async () => {
+    const projectReads = vi.fn();
+    server.use(
+      http.get("/api/v1/projects", () => {
+        projectReads();
+        return HttpResponse.json({ items: [], nextCursor: null });
+      }),
+    );
     useImageStudioDraftStore.getState().update("studio-owner", { prompt: "previous session draft" });
     window.history.replaceState({}, "", "/login");
     render(<App />);
     expect(await screen.findByRole("button", { name: "登录" }, { timeout: ROUTE_LOAD_TIMEOUT_MS })).toBeInTheDocument();
-    expect(screen.getByText("自托管模式 · Provider 状态登录后可查看")).toBeInTheDocument();
+    expect(projectReads).not.toHaveBeenCalled();
     expect(useImageStudioDraftStore.getState().owners).toEqual({});
   });
 

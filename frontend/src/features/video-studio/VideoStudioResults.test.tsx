@@ -80,14 +80,22 @@ describe("VideoStudioResults", () => {
   it("uses the reported task state, without media or generation actions for empty and unresolved results", async () => {
     const user = userEvent.setup();
     const { container, rerender } = render(<VideoStudioResults />);
-    expect(screen.getByText(t("videoStudio.emptyPreviewHint"))).toBeVisible();
+    const empty = screen.getByRole("region", { name: t("videoStudio.resultTitle") });
+    expect(within(empty).getByText(t("videoStudio.emptyPreviewHint"))).toBeVisible();
+    expect(empty.querySelector(".video-studio-result-empty svg.ui-placeholder-icon")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+    expect(empty.querySelector("img, .task-status-icon")).not.toBeInTheDocument();
     rerender(<VideoStudioResults generation={generation("READY")} />);
+    expect(container.querySelector(".video-studio-result-empty")).not.toBeInTheDocument();
     expect(screen.getByRole("status", { name: t("tasks.status.queued") })).toBeVisible();
     rerender(<VideoStudioResults generation={generation("SUBMITTING")} />);
     expect(screen.getByRole("status", { name: t("logs.calls.submitting") })).toBeVisible();
     rerender(<VideoStudioResults generation={generation("WAITING_PROVIDER")} />);
     expect(screen.getByRole("status", { name: t("logs.calls.waitingForExternal") })).toBeVisible();
     rerender(<VideoStudioResults generation={generation("UNKNOWN", [], "PROVIDER_CALL_TIMEOUT")} />);
+    expect(container.querySelector(".task-status-icon")).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(t("tasks.status.unknown"));
     expect(screen.getByRole("alert")).toHaveTextContent(t("imageStudio.unknownHint"));
     expect(screen.getByText("PROVIDER_CALL_TIMEOUT")).not.toBeVisible();
@@ -97,6 +105,26 @@ describe("VideoStudioResults", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
     expect(container.querySelector("video")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["READY", "queued", "tasks.status.queued"],
+    ["SUBMITTING", "generating", "logs.calls.submitting"],
+    ["RUNNING", "generating", "tasks.status.running"],
+    ["WAITING_PROVIDER", "generating", "logs.calls.waitingForExternal"],
+    ["FAILED", "failed", "common.failed"],
+    ["CANCELED", "canceled", "common.canceled"],
+  ] as const)("shows the %s task icon until an archived video is available", (status, phase, label) => {
+    const { container, rerender } = render(<VideoStudioResults generation={generation(status)} />);
+    const icon = container.querySelector("svg.task-status-icon");
+    expect(icon).toHaveAttribute("data-task-phase", phase);
+    expect(icon).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByRole("status")).toHaveTextContent(t(label));
+    expect(container.querySelector("img, video")).not.toBeInTheDocument();
+
+    rerender(<VideoStudioResults generation={generation(status, [archived("clip")])} />);
+    expect(container.querySelector(".task-status-icon")).not.toBeInTheDocument();
+    expect(player(container)).toHaveAttribute("src", source("clip"));
   });
 
   it("keeps the archive and original download independent from media loading, errors, and GET retry", async () => {

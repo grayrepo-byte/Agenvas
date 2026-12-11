@@ -25,7 +25,7 @@ function showPage() {
 describe("SetupPage", () => {
   it("shows one-time setup with only account fields", async () => {
     showPage();
-    expect(screen.getByText("自托管模式 · Provider 状态登录后可查看")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "媒体创作画布" })).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent("不会调用外部模型");
     expect(await screen.findByRole("button", { name: "创建管理员" })).toBeInTheDocument();
     expect(screen.queryByLabelText(/初始化密钥/)).not.toBeInTheDocument();

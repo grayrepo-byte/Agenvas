@@ -25,6 +25,7 @@ import type {
   ProjectSnapshot,
   ReviseArtifactRequest,
   SaveMediaDraftRequest,
+  Task,
 } from "../src/shared/api/client";
 import { resolveLocale, setLocale } from "../src/shared/i18n";
 import "../src/styles.css";
@@ -121,6 +122,11 @@ if (options.has("connection-drop")) {
   items = [source, textItem(1)];
 }
 if (options.has("prompt-links")) {
+  const taskMotionGeometry = {
+    IMAGE: { width: 225, height: 300, y: 0 },
+    VIDEO: { width: 420, height: 236, y: 0 },
+    AUDIO: { width: 340, height: 120, y: 340 },
+  };
   items = [
     textItem(0),
     { ...textItem(1), x: 0, y: 310 },
@@ -129,6 +135,7 @@ if (options.has("prompt-links")) {
       item.title = `SYNTHETIC ${kind}`;
       item.x = index === 1 ? 810 : 430;
       item.y = index === 2 ? 310 : 0;
+      if (options.has("task-motion")) Object.assign(item, taskMotionGeometry[kind]);
       item.selectedVersionId = null;
       item.selectedVersion = null;
       item.artifact = {
@@ -254,6 +261,12 @@ const createdArtifacts = new Map<string, Artifact>();
 const mediaDrafts = new Map<string, MediaDraft>();
 const draftSaves: SaveMediaDraftRequest[] = [];
 const generationRequests: Array<{ artifactId: string; body: unknown }> = [];
+const taskStatuses = new Map<string, Task["status"]>([
+  ["synthetic-card-0", "RUNNING"],
+  ["synthetic-card-2", "READY"],
+  ["synthetic-card-3", "WAITING_PROVIDER"],
+  ["synthetic-card-4", "RUNNING"],
+]);
 if (options.has("prompt-links")) {
   const saved = sessionStorage.getItem("synthetic-prompt-links");
   if (saved) {
@@ -347,6 +360,9 @@ const editorReadGate = new Promise<void>(resolve => {
 });
 const diagnostics = {
   releaseEditorRead: () => releaseEditorRead(),
+  setTaskStatus: (itemId: string, status: Task["status"]) => {
+    taskStatuses.set(itemId, status);
+  },
   select: (itemId: string) => {
     useCanvasStore.getState().setSelectedIds([itemId]);
   },
@@ -663,6 +679,32 @@ window.fetch = async (input, init) => {
     const index = connections.findIndex(edge => edge.id === id);
     const [connection] = connections.splice(index, 1);
     value = { connection, draft: null };
+  } else if (options.has("task-motion") && /\/(run|text-generations)$/.test(path) && method === "GET") {
+    const item = path.endsWith("/run")
+      ? items.find(item => item.id === url.searchParams.get("canvasItemId"))
+      : items.find(item => item.subjectId === path.split("/").at(-2));
+    const status = item && taskStatuses.get(item.id);
+    const kind = item?.artifact.kind;
+    value =
+      item && status && (kind === "TEXT" || kind === "IMAGE" || kind === "VIDEO" || kind === "AUDIO")
+        ? ([
+            {
+              id: `${item.id}-task`,
+              projectId,
+              runId: null,
+              stepKey: "synthetic-task-motion",
+              kind: `${kind}_GENERATION`,
+              status,
+              cancelRequested: false,
+              input: {},
+              attemptNo: 1,
+              nextActionAt: now,
+              version: 0,
+              createdAt: now,
+              updatedAt: now,
+            },
+          ] satisfies Task[])
+        : [];
   } else if (options.has("prompt-links") && path.endsWith("/run") && method === "POST") {
     const body = JSON.parse(String(init?.body)) as { canvasItemId: string };
     generationRequests.push({ artifactId: path.split("/").at(-2)!, body });

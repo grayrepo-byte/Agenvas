@@ -1,16 +1,54 @@
 # 前端公共组件与样式
 
-当前采用「蓝调创作工作室」呈现：保留既有蓝色 Logo 与 `#3D9AFF` 主色，以冷调深色背景、分层面板、细边框及清晰文字承载创作内容。早期公共组件参考 [Beautiful UI](https://www.beautifului.dev/)；当前视觉以本文件与公共 token 为准。
+应用使用石墨灰表面与细边框。蓝色水豚标识和 `#3D9AFF` 主操作色沿用品牌视觉。主操作、选中项和键盘焦点使用公共强调色，素材与生成结果保留自身颜色。早期公共组件参考 Beautiful UI。 [Beautiful UI](https://www.beautifului.dev/)
 
 ## 全系统视觉
 
-登录和初始化采用品牌介绍与独立凭证面板的双栏构图，窄屏恢复单列；介绍覆盖文字、图片、视频和音频，标题通过四语言资源维护。项目、资产、Skill 和全部设置页共用分组导航与图标页头，项目页不再使用独立导航样式。项目卡片用真实保存的画幅示意代替虚构作品封面，新建表单展示当前所选画幅。
+登录与初始化在桌面使用产品说明和凭证表单双栏，窄屏采用单列布局。项目、资产、Skill 和设置页共用分组导航。项目的新建入口聚焦既有表单，列表与表单按照已保存或选定的实际比例显示画幅。项目画幅和生图取景框共享两处角标。简体中文与日语按页面 `lang` 使用相应的本机字体栈与严格断行规则。
 
-画布保留空间工作区、节点锚定、固定屏幕尺寸工具与编辑器，使用同一套冷调表面。媒体参数、智能编辑、裁剪、标注与导演反馈消费公共语义色；图片遮罩、画笔颜色、裁剪手柄与打光温度继续表达媒体操作本身。资产缩略图完整展示比例，全部资源标注精确内容版本，详情提供有界完整预览；Skill 目录、资源与正文采用可读的独立滚动区。
+画布空态提供文字、图片、视频、音频入口。缩略图与缩放栏沿同侧对齐。窄屏画布提供只读预览、提示和导演入口。图片工作台在中轴展示图片、取景框和结果缩略图，视频工作台使用实际封面与播放器。素材、参考图库和模板将筛选、缩略图及元数据分区。
 
-主色上的文字使用深色 `--ui-accent-foreground`；危险操作的实色填充与危险提示文字分开管理，Button 与 Badge 共用 `--ui-danger-fill` / `--ui-danger-foreground`。键盘焦点使用中性边框、背景或亮度变化，滑块通过拖柄变化提示定位；控件与容器不叠加外部轮廓或发光。颜色统一覆盖 body Portal，不按页面另建配色。主色按钮与危险按钮的默认文字配色均超过 4.5:1；这项颜色计算不代替完整可访问性审计。全系统保持深色主题，本次不增加主题切换、API、迁移或依赖。
+### 品牌素材
 
-公共 `LoadingState` 在画布节点、页面、面板、弹窗与行内状态中统一使用透明背景，不绘制独立底框或边框，让像素动画、状态文字与可选耗时直接融入所属组件。文字及动画消费公共文字色；普通与紧凑模式只区分留白，均保留减少动态效果偏好与实际状态播报。导演对话中的运行、加载和工具状态文字保持常亮，不播放文字渐变扫光；旁边的像素图标继续表示活动，避免流式回答期间状态提示反复明暗。
+`frontend/src/assets/brand` 内的 `agenvas-mark.webp` 和 `agenvas-favicon-v2.png` 随前端构建分发。横版标识由应用排版，功能图标通过公共 Phosphor 入口引入。
+
+<details>
+<summary>GPT Image 生成提示词</summary>
+
+**水豚图标**（参考原 `agenvas-favicon.png`，透明背景）
+
+Design a production-ready refreshed app icon for Agenvas, a self-hosted AI creative filmmaking canvas. The attached image is the existing brand mark and the visual edit target. Keep it recognizably the same friendly right-facing capybara silhouette, including the broad blunt nose, two small rounded ears, small single dark eye, and warm understated cheek. Refine the curves for a balanced strong silhouette and superb 16-pixel favicon recognition. Graphic treatment: very flat ink and ice-blue screenprint, a limited palette of pale glacier cornflower blue #9db9ff and sapphire-blue #6293ee, deep ink #101622 for the face details, a small clean off-white chin only if needed, optional restrained tonal transition within the face with no photographic detail. The animal mark itself is the only object. Fill 88–92% of a centered square with equal optical margins on a truly transparent canvas. Hard clean antialiased edges. No bounding tile, no border, no halo, no lighting outside the silhouette, no shadow, no type, no logo sheet, no extra symbols. One single isolated square logo.
+
+</details>
+
+主色上的文字使用深色 `--ui-accent-foreground`。危险操作使用 `--ui-danger-fill` 和 `--ui-danger-foreground`。可见的键盘焦点沿用公共焦点变量，媒体选择使用细描边。颜色同样适用于 body Portal。
+
+公共 `LoadingState` 用于页面、弹窗等读取反馈，展示状态文字、像素动画和可选耗时，并尊重减少动态效果偏好。导演对话的运行与工具状态保留常亮文字。图片工作台在原尺寸预览区内用小图标和文字说明等待状态。新批次的首张图片可显示时执行一次 240ms 原位淡入，减少动态效果时直接切换。
+
+### 空态与媒体占位图标
+
+`PlaceholderIcon` 复用 Phosphor 图标。画布节点及工作台缺少实际预览时按媒体类型显示图标。对话、素材与模板的首次空态使用与内容类别对应的图标。图标对辅助技术隐藏，状态与操作由相邻的本地化文案或控件表达。筛选结果为空、加载失败和预览失败各有对应反馈。
+
+### 编辑器参考区与媒体预览
+
+添加参考使用加号，上传使用上传图标。`MediaThumbnail` 优先读取实际缩略图，缺图时按类别显示图标，读取失败另加警告。预览弹窗以 `LoadingState` 展示读取进度，视频封面可用时将提示放在封面下方。读取失败用警告图标、文字与重试按钮反馈。重试发起实际媒体的读取。
+
+### 媒体任务状态图标
+
+`TaskStatusIcon` 为两个工作台提供任务状态图标，也用于画布节点的排队、失败和取消。调用处提供状态、错误、恢复操作及结果数量。工作台有可显示的媒体时优先展示媒体。
+
+| 状态 | 任务状态值 | `TaskStatusIcon` 图标 |
+| --- | --- | --- |
+| 排队 | `READY` | 时钟 |
+| 生成中 | `SUBMITTING`、`RUNNING`、`WAITING_PROVIDER` | 开口圆环 |
+| 失败 | `FAILED` | 警告圆 |
+| 取消 | `CANCELED` | 停止方块 |
+
+画布用角标框住排队时钟和依次点亮的三个点。图片、视频和音频在结果区居中复用文字编辑区的 `EditorFeedbackRow`，使用 15px 开口圆环、中性灰和紧凑状态文案。`EditorFeedbackRow.css` 统一管理圆环的一秒原位旋转，`CanvasWorkspace.css` 管理排队三点。启用减少动态效果时使用静态图标与文案。
+
+生图主预览在已确认的生成阶段通过 `BrandLogo` 显示 Agenvas 的蓝色水豚标识。常规画幅的 40px 标识位于状态文字上方，矮画幅内缩至 32px 并与文字同行。柔和的斜向高光限定在标识轮廓内，与状态文字下方 76×2px 的细线同步，每 2.6 秒扫过一次。减少动态效果时两处高光均静止。动效只表达活动，完成数量仍按已归档结果计数。批次胶片槽均未产出、状态与主预览一致时，仅显示编号，辅助技术仍可读取每个槽的状态。混合状态或已有部分媒体时保留各槽位的独立反馈。
+
+客户端提交和回执待确认、未知、阻断、归档恢复以及媒体读取失败继续显示各自的文案和操作。
 
 ## 文案与信息密度
 
@@ -28,6 +66,10 @@
 | shadcn 基础组件 | `frontend/components.json`、`frontend/src/shared/ui/primitives/` |
 | 输入框、搜索组合、按钮、复选框、开关、Tab、选项组与字段的公共外观 | `frontend/src/shared/ui/Controls.css`，由 `styles.css` 全局加载，覆盖页面、画布与 Portal |
 | Phosphor 图标与图标类型 | `frontend/src/shared/ui/icons.ts`，按实际使用的 CSR 图标逐个导出 |
+| 空态图标 | `shared/ui/PlaceholderIcon.tsx`，通用空态通过 `EmptyState` 的 `placeholder` 参数引用 |
+| 画幅角标 | `PageTheme.css` 的 `ui-frame-corners`，画幅比例由各页面提供 |
+| 参考缩略图与缺失反馈 | `shared/ui/MediaThumbnail.tsx` 与 `MediaThumbnail.css`，编辑器控制缩略图的外部尺寸 |
+| 媒体任务状态 | `shared/ui/TaskStatusIcon.tsx`，调用处提供已确认的任务状态和文字 |
 | 多行编辑的字体、行高与滚动条 | `styles.css` 的 `ui-multiline`，消费 `design-tokens.css` 的编辑器与滚动条变量 |
 | 日期与时间选择 | `frontend/src/shared/ui/DateTimePicker.tsx`，组合 `primitives/calendar.tsx`、`popover.tsx`、`input.tsx` |
 | 单选表单兼容层 | `frontend/src/shared/ui/Select.tsx`、`Dropdown.css` |
@@ -230,7 +272,9 @@ MediaDraftEditor、MediaCanvasCard、Select 与 DropdownMenu 共 108 项定向�
 
 卡片/分组的边框、阴影与文字颜色使用 150ms 反馈，工具按钮有 100ms 的轻微按压；节点工具栏、编辑栏内容与多选工具栏使用 180ms、4px 淡入。动画仅施加于内层表面，不对 React Flow 节点/视口 transform、业务坐标、节点尺寸或折叠几何加 CSS transition，不重挂载编辑器，也不为所有节点持续开启 will-change 或滤镜。`prefers-reduced-motion` 下停用相机过渡、位移进场和按压缩放；颜色与选择状态仍即时反馈。
 
-画布使用公共画布 token 的深灰点阵、细边框和轻阴影，沿用蓝色主色。左上悬浮区域承载项目返回、名称与保存状态，资源和导出位于右上；左侧中部直接展示创建、选择、手形与设置。选择/手形复用 shadcn ToggleGroup，Tooltip 提示 V、Space，键盘与输入隔离规则沿用现有实现。“+”菜单贴近按钮展开，节点创建在当前可见画布中心；双击创建保留原落点。空态直接展示四种内容类型。
+画布以石墨灰底色、柔白点阵、细边框和轻阴影区分表面，沿用蓝色主色。左上悬浮区域承载项目返回、名称与保存状态，资源和导出位于右上；左侧中部直接展示创建、选择、手形与设置。选择/手形复用 shadcn ToggleGroup，Tooltip 提示 V、Space，键盘与输入隔离规则沿用现有实现。“+”菜单贴近按钮展开，节点创建在当前可见画布中心；双击创建保留原落点。空态直接展示四种内容类型。
+
+`CanvasDotBackground` 使用 `--ui-canvas-dot` 绘制静态点阵，100% 缩放下直径 1.6px、间距 32px。空白处的鼠标位置驱动半径 112px 的局部效果，圆点按距离渐亮、最多抬升 3px，进入和移开时在约 150ms 内过渡。触摸与系统减少动态效果模式使用静态点阵。
 
 左下缩放和概览紧凑排列，右下导演入口使用次级表面。节点动作条、编辑器与导演窗口消费公共语义变量，保留各自层级、焦点和草稿生命周期；自适应编辑栏的宽度、内容高度测量和可视边缘避让不变。桌面从 1024px 提供编辑，更窄视口保留现有简化提示。此修订替代下述右上角折叠工具栏布局，产品决定见 [ADR 0005](adr/0005-canvas-interaction-redesign.md#轻量画布布局修订2026-10-21)。
 

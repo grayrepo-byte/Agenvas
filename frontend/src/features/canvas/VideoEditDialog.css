@@ -166,12 +166,7 @@
   background: var(--ui-bg);
   color: var(--ui-text-subtle);
 }
-.video-edit-clip-thumb > img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.video-edit-clip-thumb > span {
+.video-edit-clip-index {
   position: absolute;
   left: 3px;
   bottom: 3px;

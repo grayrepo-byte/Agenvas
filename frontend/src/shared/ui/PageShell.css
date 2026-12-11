@@ -175,7 +175,7 @@
   display: none;
 }
 .app-shell--collapsed .app-brand-square {
-  display: inline-block;
+  display: inline-flex;
 }
 .app-shell--collapsed .app-nav-item {
   justify-content: center;
@@ -275,7 +275,7 @@
   }
   .app-brand-horizontal,
   .app-shell--collapsed .app-brand-horizontal {
-    display: inline-block;
+    display: inline-flex;
     width: 128px;
   }
   .app-brand-square,

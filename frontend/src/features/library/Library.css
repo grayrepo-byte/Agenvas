@@ -86,6 +86,9 @@
   height: 100%;
   object-fit: contain;
 }
+.library-card-preview .media-thumbnail > .media-thumbnail-image {
+  object-fit: contain;
+}
 .library-card-preview p {
   padding: 20px;
   white-space: pre-wrap;
@@ -122,7 +125,7 @@
 .library-empty {
   display: grid;
   justify-items: center;
-  padding: 55px 20px;
+  padding: 24px 16px;
   color: var(--ui-text-muted);
 }
 .library-picker {
@@ -170,8 +173,8 @@
 .app-shell--studio .library-page .library-navigation {
   justify-content: space-between;
   gap: 8px 16px;
-  padding-bottom: 10px;
-  margin-bottom: 14px;
+  padding-bottom: 12px;
+  margin-bottom: 16px;
   border-bottom: 1px solid var(--library-rule);
 }
 .app-shell--studio .library-page .library-workspace .library-navigation > [data-slot="tabs-list"] {
@@ -182,33 +185,29 @@
   flex: none;
 }
 .app-shell--studio .library-page .library-controls {
-  padding: 14px 0;
-  margin-bottom: 20px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
+  padding: var(--ui-space-4);
+  margin-bottom: var(--ui-space-5);
+  border: 1px solid var(--library-rule);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-surface);
 }
 .app-shell--studio .library-page .library-categories {
   gap: 4px;
   width: 100%;
-  margin: 0 0 12px;
-  padding-bottom: 10px;
+  margin: 0 0 var(--ui-space-3);
+  padding-bottom: var(--ui-space-3);
   border-bottom: 1px solid var(--library-rule);
 }
 .app-shell--studio .library-page .library-category-count {
-  min-width: 17px;
-  padding: 0 4px;
-  border-radius: 4px;
-  background: var(--ui-field);
-  color: var(--ui-text-subtle);
-  font-size: 10px;
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-xs);
   font-variant-numeric: tabular-nums;
 }
 .app-shell--studio .library-page .library-filters {
   display: grid;
   grid-template-columns: minmax(160px, 1fr) 128px 138px auto;
   align-items: end;
-  gap: 10px;
+  gap: var(--ui-space-3);
   margin: 0;
 }
 .app-shell--studio .library-page .library-filters [data-slot="field"] {
@@ -217,7 +216,7 @@
   min-width: 0;
 }
 .app-shell--studio .library-page .library-filter-actions {
-  gap: 7px;
+  gap: var(--ui-space-2);
   flex-wrap: nowrap;
 }
 .app-shell--studio .library-page .library-browser > .ui-notice {
@@ -233,22 +232,19 @@
 }
 .app-shell--studio .library-page .library-card {
   border-color: var(--library-rule);
-  border-radius: 12px;
+  border-radius: var(--ui-radius-lg);
   background: var(--ui-surface);
   transition:
-    border-color 180ms ease,
-    box-shadow 180ms ease;
+    border-color var(--ui-duration),
+    background-color var(--ui-duration);
 }
-.app-shell--studio .library-page .library-card:hover {
+.app-shell--studio .library-page .library-card:is(:hover, :has(> button:focus-visible)) {
   border-color: var(--ui-border-strong);
-  box-shadow: none;
-}
-.app-shell--studio .library-page .library-card:focus-within {
-  border-color: var(--ui-focus-border);
+  background: var(--ui-surface-raised);
 }
 .app-shell--studio .library-page .library-card > button:not(.library-favorite) {
   gap: 0;
-  padding: 0 0 10px;
+  padding: 0 0 var(--ui-space-3);
   border-radius: 0;
   background: transparent;
 }
@@ -264,30 +260,20 @@
   width: 34px;
   height: 34px;
 }
-.app-shell--studio .library-page .library-card-preview img {
-  object-fit: contain;
-  transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-.app-shell--studio .library-page .library-card:hover .library-card-preview img {
-  transform: scale(1.025);
-}
-.app-shell--studio .library-page .library-card[data-kind="AUDIO"] .library-card-preview {
-  background: radial-gradient(ellipse at 50% 50%, var(--ui-accent-subtle), var(--ui-field) 75%);
-}
 .app-shell--studio .library-page .library-card[data-kind="AUDIO"] .library-card-preview > svg {
   box-sizing: content-box;
-  width: 28px;
-  height: 28px;
-  padding: 17px;
-  border: 1px solid var(--ui-accent-ring);
+  width: 24px;
+  height: 24px;
+  padding: var(--ui-space-4);
+  border: 1px solid var(--ui-border);
   border-radius: 50%;
-  color: var(--ui-accent-text);
+  color: var(--ui-text-muted);
   background: var(--ui-surface);
 }
 .app-shell--studio .library-page .library-card-kind {
   position: absolute;
-  left: 9px;
-  top: 9px;
+  inset-inline-start: var(--ui-space-2);
+  inset-block-start: var(--ui-space-2);
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -305,8 +291,8 @@
 }
 .app-shell--studio .library-page .library-card-duration {
   position: absolute;
-  right: 9px;
-  bottom: 9px;
+  inset-inline-end: var(--ui-space-2);
+  inset-block-end: var(--ui-space-2);
   padding: 2px 6px;
   border-radius: 5px;
   background: var(--ui-bg);
@@ -333,7 +319,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 5px;
+  margin-top: var(--ui-space-1);
   color: var(--ui-text-muted);
   font-size: 11px;
   line-height: 1.6;
@@ -354,14 +340,14 @@
   display: grid;
   place-items: center;
   min-height: 200px;
-  border: 1px dashed var(--library-rule);
-  border-radius: 10px;
+  border: 1px solid var(--library-rule);
+  border-radius: var(--ui-radius-lg);
 }
-.app-shell--studio .library-page .ui-empty-state {
+.app-shell--studio .library-page :is(.ui-empty-state, .library-browser > [data-slot="empty"]) {
   min-height: 230px;
   padding: 28px 20px;
-  border: 1px dashed var(--library-rule);
-  border-radius: 10px;
+  border: 1px solid var(--library-rule);
+  border-radius: var(--ui-radius-lg);
   background: var(--ui-surface);
 }
 .app-shell--studio .library-page .ui-empty-state [data-slot="empty-title"] {
@@ -426,11 +412,6 @@
   min-height: 180px;
   color: var(--ui-text-muted);
   font-size: 12px;
-}
-.app-shell--studio .library-page .library-browser > [data-slot="empty"] {
-  min-height: 230px;
-  border: 1px dashed var(--library-rule);
-  border-radius: 10px;
 }
 
 /* These private page dialogs are portaled outside the workspace. */
@@ -640,7 +621,7 @@ body:has(.app-shell--studio .library-page) .library-upload-dialog [role="status"
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .app-shell--studio .library-page .library-controls {
-    padding: 10px;
+    padding: var(--ui-space-3);
   }
   .app-shell--studio .library-page .library-categories {
     gap: 3px;
@@ -649,8 +630,6 @@ body:has(.app-shell--studio .library-page) .library-upload-dialog [role="status"
     padding-inline: 8px;
   }
   .app-shell--studio .library-page .library-card-kind {
-    left: 6px;
-    top: 6px;
     padding-inline: 4px;
   }
   .app-shell--studio .library-page .library-card-kind svg {
@@ -681,12 +660,8 @@ body:has(.app-shell--studio .library-page) .library-upload-dialog [role="status"
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .app-shell--studio .library-page .library-card,
-  .app-shell--studio .library-page .library-card-preview img {
+  .app-shell--studio .library-page .library-card {
     transition: none;
-  }
-  .app-shell--studio .library-page .library-card:hover .library-card-preview img {
-    transform: none;
   }
 }
 

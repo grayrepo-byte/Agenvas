@@ -107,6 +107,7 @@ function showCard(shownArtifact: Artifact = artifact, onCardClick = vi.fn()) {
   );
   const view = render(card(true));
   return {
+    container: view.container,
     onEdit,
     onCardClick,
     client,
@@ -554,8 +555,9 @@ describe("MediaCanvasCard", () => {
           }),
         ),
       );
-      showCard({ ...artifact, kind });
+      const { container } = showCard({ ...artifact, kind });
       expect(await screen.findByText("生成完成，尚未选用")).toBeVisible();
+      expect(container.querySelector(".task-status-icon")).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: "版本", hidden: false })).toBeVisible();
       expect(screen.queryByRole("button", { name: "生成视频" })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "上传图片" })).not.toBeInTheDocument();
@@ -600,7 +602,7 @@ describe("MediaCanvasCard", () => {
       }),
       http.post("/api/v1/projects/project-1/artifacts/image-1/run", generate),
     );
-    const { setItem, client } = showCard(video);
+    const { container, setItem, client } = showCard(video);
     await clickControl(await screen.findByRole("button", { name: "版本" }));
     await clickControl(await screen.findByRole("menuitem", { name: "v1 选用此版本" }));
     await waitFor(() => expect(selection).toEqual({ versionId: result.id, expectedVersion: 0 }));
@@ -613,6 +615,7 @@ describe("MediaCanvasCard", () => {
       "src",
       "/api/v1/projects/project-1/assets/completed-asset/thumbnail",
     );
+    expect(container.querySelector(".media-card-empty > svg.ui-placeholder-icon")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "播放视频" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("湖边 的视频")).not.toBeInTheDocument();
     expect(generate).not.toHaveBeenCalled();
@@ -923,8 +926,15 @@ describe("MediaCanvasCard", () => {
     });
   });
 
-  it("focuses an empty card on upload or draft editing and reserves result operations for a source", async () => {
-    const { onCardClick, onEdit } = showCard();
+  it("shows a decorative icon and keeps upload and editing available for an empty card", async () => {
+    const { container, onCardClick, onEdit } = showCard();
+    await waitFor(() =>
+      expect(container.querySelector(".media-card-empty > svg.ui-placeholder-icon")).toHaveAttribute(
+        "aria-hidden",
+        "true",
+      ),
+    );
+    expect(container.querySelector(".media-card-empty img")).not.toBeInTheDocument();
     const pickerClick = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => undefined);
     await clickControl(await screen.findByRole("button", { name: "上传图片" }));
     expect(pickerClick).toHaveBeenCalledOnce();
@@ -2256,7 +2266,7 @@ describe("MediaCanvasCard", () => {
 
   describe.each(["IMAGE", "VIDEO", "AUDIO"] as const)("approved Agent %s cards", kind => {
     it.each(["READY", "RUNNING", "SUBMITTING", "WAITING_PROVIDER"] as const)(
-      "shows the shared loading effect for %s",
+      "shows the task feedback and status label for %s",
       async status => {
         server.use(
           http.get("/api/v1/projects/project-1/artifacts/image-1/run", ({ request }) => {
@@ -2264,13 +2274,69 @@ describe("MediaCanvasCard", () => {
             return HttpResponse.json([{ id: "agent-media-task", runId: "agent-run", status, errorCode: null }]);
           }),
         );
-        showCard({ ...artifact, kind });
-        const loading = await screen.findByRole("status");
-        expect(loading).toHaveClass("canvas-loading-state");
-        expect(loading).toHaveTextContent(status === "READY" ? "排队中" : "正在生成");
+        const { container } = showCard({ ...artifact, kind });
+        const queued = status === "READY";
+        const label = queued ? "排队中" : "正在生成";
+        const feedback = await screen.findByRole("status", { name: label });
+        expect(feedback).toHaveTextContent(label);
+        if (queued) {
+          const mark = feedback.querySelector(".media-card-task-mark");
+          expect(mark).toHaveAttribute("aria-hidden", "true");
+          expect(mark?.querySelector('[data-task-phase="queued"]')).toBeInTheDocument();
+          expect(mark?.querySelectorAll(".media-card-task-dots > span")).toHaveLength(3);
+        } else {
+          expect(feedback).toHaveClass("editor-feedback-row");
+          expect(feedback).toHaveAttribute("data-tone", "loading");
+          expect(feedback.querySelector("svg.editor-feedback-icon")).toHaveAttribute("aria-hidden", "true");
+        }
+        expect(container.querySelector(".media-card-empty :is(.canvas-loading-state, img)")).not.toBeInTheDocument();
         expect(screen.queryByRole("button", { name: /上传图片|上传音频|上传视频|生成视频/ })).not.toBeInTheDocument();
       },
     );
+  });
+
+  it("replaces the generation status when the generated image is selected", async () => {
+    server.use(
+      http.get("/api/v1/projects/project-1/artifacts/image-1/run", () =>
+        HttpResponse.json([{ id: "image-task", status: "WAITING_PROVIDER" }]),
+      ),
+      http.get("/api/v1/projects/project-1/canvas-items/item-1/media-draft", () =>
+        HttpResponse.json({ displayMode: "DRAFT", version: 0 }),
+      ),
+      http.get("/api/v1/projects/project-1/assets/generated-image", () =>
+        HttpResponse.json({ id: "generated-image", width: 1200, height: 1600 }),
+      ),
+      http.get("/api/v1/settings/media-connections", () => HttpResponse.json(imageFunctionsFixture())),
+      http.get("/api/v1/settings/media-functions", () => HttpResponse.json([])),
+    );
+    const { client, setItem } = showCard();
+    expect(await screen.findByRole("status", { name: "正在生成" })).toHaveAttribute("data-tone", "loading");
+
+    const version: NonNullable<CanvasItem["selectedVersion"]> = {
+      id: "generated-version",
+      schemaVersion: 1,
+      versionNo: 1,
+      content: {
+        assetId: "generated-image",
+        prompt: "湖边晨光",
+        workflowVersion: "mock-image-v1",
+        parameters: {},
+        sourceTaskId: "image-task",
+      },
+      inputReferences: [],
+      createdByKind: "TASK",
+      runId: null,
+      createdAt: artifact.createdAt,
+    };
+    await act(async () => {
+      client.setQueryData(["media-draft", "project-1", "item-1"], { displayMode: "RESULT", version: 1 });
+      setItem({ ...itemFor(artifact), selectedVersion: version, selectedVersionId: version.id, version: 1 });
+    });
+    expect(await screen.findByRole("img", { name: "湖边 的预览" })).toHaveAttribute(
+      "src",
+      "/api/v1/projects/project-1/assets/generated-image/content",
+    );
+    expect(screen.queryByRole("status", { name: "正在生成" })).not.toBeInTheDocument();
   });
 
   it("shows an Agent UNKNOWN result without promising a direct retry in the editor", async () => {
@@ -2281,31 +2347,35 @@ describe("MediaCanvasCard", () => {
         ]),
       ),
     );
-    showCard();
+    const { container } = showCard();
     expect(await screen.findByText("结果未知")).toBeInTheDocument();
     expect(screen.queryByText("可在编辑区重新生成")).not.toBeInTheDocument();
     expect(screen.queryByText("正在生成")).not.toBeInTheDocument();
+    expect(container.querySelector(".task-status-icon")).not.toBeInTheDocument();
   });
 
-  it("starts and stops the loading effect when a mounted Agent card's task query refreshes", async () => {
+  it("updates the generation status and actions when a mounted Agent card's task query refreshes", async () => {
     let status: "WAITING_PROVIDER" | "FAILED" | null = null;
     server.use(
       http.get("/api/v1/projects/project-1/artifacts/image-1/run", () =>
         HttpResponse.json(status ? [{ id: "agent-media-task", runId: "agent-run", status, errorCode: null }] : []),
       ),
     );
-    const { client } = showCard({ ...artifact, kind: "VIDEO" });
+    const { container, client } = showCard({ ...artifact, kind: "VIDEO" });
     await waitFor(() => expect(client.getQueryData(["direct-media-tasks", "project-1", "item-1"])).toEqual([]));
     expect(screen.getByRole("button", { name: "上传视频" })).toBeInTheDocument();
     status = "WAITING_PROVIDER";
     await client.invalidateQueries({ queryKey: ["direct-media-tasks", "project-1"] });
-    expect(await screen.findByText("正在生成")).toBeInTheDocument();
+    expect(await screen.findByRole("status", { name: "正在生成" })).toHaveAttribute("data-tone", "loading");
     expect(screen.queryByRole("button", { name: "上传视频" })).not.toBeInTheDocument();
     status = "FAILED";
     await client.invalidateQueries({ queryKey: ["direct-media-tasks", "project-1"] });
     expect(await screen.findByText("生成失败")).toBeInTheDocument();
-    expect(screen.queryByText("正在生成")).not.toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: "正在生成" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "上传视频" })).toBeInTheDocument();
+    const icon = container.querySelector("svg.task-status-icon");
+    expect(icon).toHaveAttribute("data-task-phase", "failed");
+    expect(icon).toHaveAttribute("aria-hidden", "true");
   });
 
   it("shows UNKNOWN as an explicit retry state instead of a running animation", async () => {
@@ -2386,9 +2456,12 @@ describe("MediaCanvasCard", () => {
         HttpResponse.json([{ id: "task-1", status: "CANCELED", errorCode: null }]),
       ),
     );
-    showCard();
+    const { container } = showCard();
     expect(await screen.findByText("已取消")).toBeInTheDocument();
     expect(screen.queryByText("正在生成")).not.toBeInTheDocument();
+    const icon = container.querySelector("svg.task-status-icon");
+    expect(icon).toHaveAttribute("data-task-phase", "canceled");
+    expect(icon).toHaveAttribute("aria-hidden", "true");
   });
 
   it("keeps image references off the video card in both draft and result mode", async () => {
@@ -2507,13 +2580,14 @@ describe("MediaCanvasCard", () => {
         HttpResponse.json([{ id: "video-task", status, errorCode: null }]),
       ),
     );
-    const { onEdit } = showCard({ ...artifact, kind: "VIDEO" });
+    const { container, onEdit } = showCard({ ...artifact, kind: "VIDEO" });
     await clickControl(await screen.findByRole("button", { name: "查看任务" }));
     expect(onEdit).toHaveBeenCalledOnce();
+    expect(container.querySelector(".task-status-icon")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "上传视频" })).not.toBeInTheDocument();
   });
 
-  it("loads only the video poster until hover, then handles loading, retry and pause on leave", async () => {
+  it("recovers the video poster and only loads the player on hover", async () => {
     const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
     const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
     const videoArtifact: Artifact = {
@@ -2556,16 +2630,29 @@ describe("MediaCanvasCard", () => {
         }),
       ),
     );
-    showCard(videoArtifact);
+    const { container } = showCard(videoArtifact);
     const poster = await screen.findByRole("img", { name: "湖边 的视频封面" });
-    expect(poster.getAttribute("src")).toContain("/thumbnail");
+    const posterUrl = "/api/v1/projects/project-1/assets/video-asset/thumbnail";
+    expect(poster).toHaveAttribute("src", posterUrl);
+    fireEvent.error(poster);
+    expect(screen.getByText("视频封面暂不可用")).toBeVisible();
+    expect(container.querySelector(".media-card-preview-unavailable > svg.ui-placeholder-icon")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+    expect(screen.queryByRole("img", { name: "湖边 的视频封面" })).not.toBeInTheDocument();
+    screen.getByRole("button", { name: "重试预览" }).focus();
+    await userEvent.setup().keyboard("{Enter}");
+    const restoredPoster = screen.getByRole("img", { name: "湖边 的视频封面" });
+    expect(restoredPoster).toHaveAttribute("src", posterUrl);
+    expect(screen.queryByText("视频封面暂不可用")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("湖边 的视频")).not.toBeInTheDocument();
     expect(screen.getByText("演示视频")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "放大视频" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "放大视频" })).not.toBeInTheDocument();
 
     expect(screen.queryByRole("button", { name: "播放视频" })).not.toBeInTheDocument();
-    const preview = poster.parentElement!;
+    const preview = restoredPoster.parentElement!;
     fireEvent.mouseEnter(preview);
     expect(screen.queryByLabelText("湖边 的视频")).not.toBeInTheDocument();
     expect(play).not.toHaveBeenCalled();

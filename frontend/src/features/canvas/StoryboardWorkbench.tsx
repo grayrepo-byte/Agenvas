@@ -5,6 +5,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/rea
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { CaretDown, ArrowUp, FilmStrip, Plus, X } from "@/shared/ui/icons";
+import { PlaceholderIcon } from "@/shared/ui/PlaceholderIcon";
 import {
   ApiError,
   assetContentUrl,
@@ -45,7 +46,7 @@ import {
 } from "../../shared/ui/primitives/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../shared/ui/primitives/tabs";
 import { Alert, AlertDescription } from "../../shared/ui/primitives/alert";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../../shared/ui/primitives/empty";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../../shared/ui/primitives/empty";
 import { Select } from "../../shared/ui/Select";
 import { LoadingState } from "../../shared/ui/LoadingState";
 import { AgentMediaApprovalCard } from "./AgentMediaApprovalCard";
@@ -819,7 +820,7 @@ export function StoryboardWorkbench({
                   {t("storyboard.import")}
                 </Button>
                 <Button
-                  variant="secondary"
+                  variant={shots.length ? "secondary" : "default"}
                   size="sm"
                   disabled={busy || shots.length >= STORYBOARD_MAX_SHOTS}
                   onClick={addShot}
@@ -830,85 +831,78 @@ export function StoryboardWorkbench({
               </div>
             </div>
             <TabsContent value="shots" className="storyboard-shots-tab">
-              <div className="storyboard-summary">
-                {(Object.keys(STATUS_KEYS) as ShotStatus[]).map(status => (
-                  <span key={status}>
-                    <Status value={status} />
-                    <strong>{statusCounts[status] ?? 0}</strong>
-                  </span>
-                ))}
-              </div>
-              <div className="storyboard-main">
-                <aside className="storyboard-shot-list" aria-label={t("storyboard.shotList")}>
-                  {shots.length ? (
-                    <>
-                      <div className="storyboard-list-actions">
-                        <Select
-                          aria-label={t("storyboard.batchStage")}
-                          value={batchRole}
+              {shots.length > 0 ? (
+                <div className="storyboard-summary">
+                  {(Object.keys(STATUS_KEYS) as ShotStatus[]).map(status => (
+                    <span key={status}>
+                      <Status value={status} />
+                      <strong>{statusCounts[status] ?? 0}</strong>
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+              <div className={cn("storyboard-main", !shots.length && "storyboard-main--empty")}>
+                {shots.length > 0 ? (
+                  <aside className="storyboard-shot-list" aria-label={t("storyboard.shotList")}>
+                    <div className="storyboard-list-actions">
+                      <Select
+                        aria-label={t("storyboard.batchStage")}
+                        value={batchRole}
+                        disabled={busy}
+                        onChange={event => setBatchRole(event.target.value as ProductionInput["role"])}
+                      >
+                        {STORYBOARD_ROLES.map(role => (
+                          <option key={role} value={role}>
+                            {t(ROLE_KEYS[role])}
+                          </option>
+                        ))}
+                      </Select>
+                      <Button
+                        data-storyboard-action="batchGenerate"
+                        variant="outline"
+                        size="sm"
+                        disabled={busy || preflight.isPending || !selectedIds.length || draft.dirty}
+                        onClick={() => preflight.mutate()}
+                      >
+                        {t(preflight.isPending ? "storyboard.checking" : "storyboard.batchGenerate", {
+                          "0": selectedIds.length,
+                        })}
+                      </Button>
+                      {draft.dirty ? <small>{t("storyboard.saveBeforeBatch")}</small> : null}
+                    </div>
+                    {preflight.error ? <ReadError error={preflight.error} /> : null}
+                    {shots.map((entry, index) => (
+                      <div
+                        className={cn("storyboard-shot-row", entry.id === shot?.id && "storyboard-shot-row-active")}
+                        key={entry.id}
+                        data-shot-id={entry.id}
+                      >
+                        <Checkbox
+                          aria-label={t("storyboard.selectShot", { "0": entry.code })}
+                          checked={selectedIds.includes(entry.id)}
                           disabled={busy}
-                          onChange={event => setBatchRole(event.target.value as ProductionInput["role"])}
-                        >
-                          {STORYBOARD_ROLES.map(role => (
-                            <option key={role} value={role}>
-                              {t(ROLE_KEYS[role])}
-                            </option>
-                          ))}
-                        </Select>
-                        <Button
-                          data-storyboard-action="batchGenerate"
-                          variant="outline"
-                          size="sm"
-                          disabled={busy || preflight.isPending || !selectedIds.length || draft.dirty}
-                          onClick={() => preflight.mutate()}
-                        >
-                          {t(preflight.isPending ? "storyboard.checking" : "storyboard.batchGenerate", {
-                            "0": selectedIds.length,
-                          })}
+                          onCheckedChange={checked =>
+                            setSelectedIds(current =>
+                              checked === true ? [...current, entry.id] : current.filter(id => id !== entry.id),
+                            )
+                          }
+                        />
+                        <Button variant="ghost" onClick={() => setActiveId(entry.id)}>
+                          <span className="storyboard-shot-copy">
+                            <strong>
+                              {index + 1}. {entry.code}
+                            </strong>
+                            <span className="truncate">{entry.title || t("storyboard.untitled")}</span>
+                            <small>
+                              {entry.scene} · {entry.durationSeconds}s
+                            </small>
+                            <Status value={statusOf(entry)} />
+                          </span>
                         </Button>
-                        {draft.dirty ? <small>{t("storyboard.saveBeforeBatch")}</small> : null}
                       </div>
-                      {preflight.error ? <ReadError error={preflight.error} /> : null}
-                      {shots.map((entry, index) => (
-                        <div
-                          className={cn("storyboard-shot-row", entry.id === shot?.id && "storyboard-shot-row-active")}
-                          key={entry.id}
-                          data-shot-id={entry.id}
-                        >
-                          <Checkbox
-                            aria-label={t("storyboard.selectShot", { "0": entry.code })}
-                            checked={selectedIds.includes(entry.id)}
-                            disabled={busy}
-                            onCheckedChange={checked =>
-                              setSelectedIds(current =>
-                                checked === true ? [...current, entry.id] : current.filter(id => id !== entry.id),
-                              )
-                            }
-                          />
-                          <Button variant="ghost" onClick={() => setActiveId(entry.id)}>
-                            <span className="storyboard-shot-copy">
-                              <strong>
-                                {index + 1}. {entry.code}
-                              </strong>
-                              <span className="truncate">{entry.title || t("storyboard.untitled")}</span>
-                              <small>
-                                {entry.scene} · {entry.durationSeconds}s
-                              </small>
-                              <Status value={statusOf(entry)} />
-                            </span>
-                          </Button>
-                        </div>
-                      ))}
-                    </>
-                  ) : (
-                    <Empty>
-                      <EmptyHeader>
-                        <EmptyTitle>{t("storyboard.emptyTitle")}</EmptyTitle>
-                        <EmptyDescription>{t("storyboard.emptyDescription")}</EmptyDescription>
-                      </EmptyHeader>
-                    </Empty>
-                  )}
-                </aside>
+                    ))}
+                  </aside>
+                ) : null}
                 <div className="storyboard-editor" ref={editorRef}>
                   {shot ? (
                     <fieldset disabled={busy} className="storyboard-shot-editor">
@@ -1082,7 +1076,17 @@ export function StoryboardWorkbench({
                         })}
                       </div>
                     </fieldset>
-                  ) : null}
+                  ) : (
+                    <Empty className="storyboard-start">
+                      <EmptyHeader>
+                        <EmptyMedia>
+                          <PlaceholderIcon kind="storyboard" />
+                        </EmptyMedia>
+                        <EmptyTitle>{t("storyboard.emptyTitle")}</EmptyTitle>
+                        <EmptyDescription>{t("storyboard.emptyDescription")}</EmptyDescription>
+                      </EmptyHeader>
+                    </Empty>
+                  )}
                   <section className="storyboard-composition">
                     <div className="storyboard-inline">
                       <h3>{t("storyboard.composition")}</h3>
