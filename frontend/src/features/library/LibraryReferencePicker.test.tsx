@@ -67,7 +67,10 @@ it.each([undefined, "fixed_slot"])(
       </QueryClientProvider>,
     );
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "用作参考：旅馆" }));
+    const reference = await screen.findByRole("button", { name: "用作参考：旅馆" });
+    expect(reference.querySelector("svg.ui-placeholder-icon")).toHaveAttribute("aria-hidden", "true");
+    expect(reference.querySelector("img")).not.toBeInTheDocument();
+    await user.click(reference);
     await waitFor(() => expect(applied).toHaveBeenCalledOnce());
     expect(requests).toEqual([
       expect.objectContaining({

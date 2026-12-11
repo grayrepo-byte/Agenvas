@@ -19,6 +19,7 @@ import {
   ArrowClockwise,
   ArrowCounterClockwise,
   ArrowLeft,
+  BoundingBox,
   CopySimple,
   CheckCircle,
   CircleNotch,
@@ -26,6 +27,7 @@ import {
   DownloadSimple,
   FolderSimple,
   ImageSquare,
+  Info,
   MusicNotes,
   Plus,
   SelectionAll,
@@ -38,7 +40,6 @@ import {
 } from "@/shared/ui/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Background,
   ConnectionLineType,
   NodeResizer,
   NodeToolbar,
@@ -98,6 +99,7 @@ import { LibraryCanvasPicker } from "../library/LibraryCanvasPicker";
 import { AgentChatDock } from "./AgentChatDock";
 import type { AgentChatRunRequest } from "./AgentChatPanel";
 import { CanvasErrorNotice } from "./CanvasErrorNotice";
+import { CanvasDotBackground } from "./CanvasDotBackground";
 import { CanvasEditorOverlay } from "./CanvasEditorOverlay";
 import { calculateCanvasEditorViewport } from "./canvasEditorViewport";
 import { CanvasHandle } from "./CanvasHandle";
@@ -2453,14 +2455,14 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                 </CanvasEditorOverlay>
               </NodeToolbar>
             ) : null}
-            <Background color="var(--ui-canvas-dot)" gap={24} size={1} />
+            <CanvasDotBackground />
             <CanvasViewportControls hasNodes={nodes.length > 0} navigation={viewportMotion} />
           </ReactFlow>
           {canvas.isSuccess && nodes.length === 0 && !snapshot.isPending && !creationMenu && !paneMenu ? (
             <Empty className="canvas-empty-state">
               <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <Sparkle />
+                <EmptyMedia aria-hidden="true">
+                  <BoundingBox size={24} />
                 </EmptyMedia>
                 <EmptyTitle>{t("canvas.empty.title")}</EmptyTitle>
               </EmptyHeader>
@@ -2473,12 +2475,12 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                   {CREATION_KINDS.map(({ kind, label, icon: CreationIcon }) => (
                     <Button
                       key={kind}
-                      variant="ghost"
-                      size="sm"
+                      variant="outline"
+                      size="content"
                       disabled={kind === "TEXT" ? addTextCard.isPending : addBlankMedia.isPending}
                       onClick={() => chooseCreationKind(kind, canvasCenter(), true)}
                     >
-                      <CreationIcon aria-hidden="true" />
+                      <CreationIcon data-icon="inline-start" aria-hidden="true" />
                       {label}
                     </Button>
                   ))}
@@ -2870,7 +2872,10 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
             onClose={() => setVideoEditIds(null)}
           />
         ) : null}
-        <div className="workspace-narrow-warning">{t("canvas.workspace.viewportHint")}</div>
+        <div className="workspace-narrow-warning">
+          <Info aria-hidden="true" size={16} />
+          <span>{t("canvas.workspace.viewportHint")}</span>
+        </div>
       </main>
     </CanvasEditingContext.Provider>
   );

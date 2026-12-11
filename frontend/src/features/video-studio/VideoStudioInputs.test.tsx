@@ -231,9 +231,13 @@ it("keeps a named slot and its keyboard target when an image is added, replaced 
   const uploadName = t("media.runningHub.uploadNamed", { 0: field.label });
   const replaceName = t("media.upload.replaceTitle", { 0: field.label });
   const button = screen.getByRole("button", { name: uploadName });
+  expect(button.querySelector("svg.ui-placeholder-icon")).toHaveAttribute("aria-hidden", "true");
+  expect(button.querySelector("img")).not.toBeInTheDocument();
   const input = screen.getByLabelText(uploadName, { selector: "input" });
   await user.upload(input, new File(["synthetic"], "first.png", { type: "image/png" }));
   expect(screen.getByRole("button", { name: replaceName })).toBe(button);
+  expect(button.querySelector("svg.ui-placeholder-icon")).not.toBeInTheDocument();
+  expect(button.querySelector("img")).toHaveAttribute("src", expect.stringContaining("first.png/thumbnail"));
   expect(button).toHaveAccessibleDescription("640 × 480");
 
   const preview = screen.getByRole("img", { name: field.label });
@@ -241,17 +245,22 @@ it("keeps a named slot and its keyboard target when an image is added, replaced 
   fireEvent.error(preview);
   expect(preview).toHaveAttribute("src", expect.stringContaining("first.png/content"));
   fireEvent.error(preview);
-  expect(screen.getByRole("img", { name: `${field.label} · ${t("media.card.previewUnavailable")}` })).toBeVisible();
+  const unavailable = screen.getByRole("img", { name: `${field.label} · ${t("media.card.previewUnavailable")}` });
+  expect(unavailable).toBeVisible();
+  expect(unavailable.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
 
   await user.upload(input, new File(["synthetic"], "second.png", { type: "image/png" }));
-  expect(screen.getByRole("img", { name: field.label })).toHaveAttribute(
-    "src",
-    expect.stringContaining("second.png/thumbnail"),
-  );
+  const replacement = screen.getByRole("img", { name: field.label });
+  expect(replacement).toHaveAttribute("src", expect.stringContaining("second.png/thumbnail"));
+  expect(replacement).toHaveAttribute("aria-busy", "true");
+  fireEvent.load(replacement);
+  expect(replacement).toHaveAttribute("aria-busy", "false");
   const remove = screen.getByRole("button", { name: t("videoStudio.removeFrame", { 0: field.label }) });
   remove.focus();
   await user.keyboard("{Enter}");
   expect(screen.getByRole("button", { name: uploadName })).toBe(button);
+  expect(button.querySelector("svg.ui-placeholder-icon")).toHaveAttribute("aria-hidden", "true");
+  expect(button.querySelector("img")).not.toBeInTheDocument();
   expect(button).toHaveFocus();
   expect(screen.queryByRole("list", { name: t("common.mixedReference") })).not.toBeInTheDocument();
 });

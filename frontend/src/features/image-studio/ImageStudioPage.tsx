@@ -1,5 +1,7 @@
 import {
+  Archive,
   ArrowClockwise,
+  ArrowRight,
   CircleNotch,
   ClockCounterClockwise,
   ImageSquare,
@@ -11,6 +13,7 @@ import {
   Cube,
   Sparkle,
   Trash,
+  WarningCircle,
   X,
 } from "@/shared/ui/icons";
 import {
@@ -54,6 +57,8 @@ import { createCommandKey } from "../../shared/lib/clientId";
 import { BrandLogo } from "../../shared/ui/BrandLogo";
 import { LoadingState } from "../../shared/ui/LoadingState";
 import { EmptyState, Notice } from "../../shared/ui/PagePrimitives";
+import { TaskStatusIcon, taskStatusPhase } from "../../shared/ui/TaskStatusIcon";
+import { PlaceholderIcon } from "../../shared/ui/PlaceholderIcon";
 import { PageShell } from "../../shared/ui/PageShell";
 import { Select } from "../../shared/ui/Select";
 import { Button } from "../../shared/ui/primitives/button";
@@ -79,7 +84,7 @@ import {
 } from "./imageStudioDraft";
 import { StudioBatchResults, type StudioResultsView } from "./StudioBatchResults";
 import { StudioGalleryPreview } from "./StudioGalleryPreview";
-import { batchReference, batchStatus, studioGallery } from "./studioGallery";
+import { batchFeedback, batchReference, studioGallery } from "./studioGallery";
 import "./ImageStudioPage.css";
 
 const QUALITY_LABELS: Record<string, MessageKey> = {
@@ -469,7 +474,7 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
         // Detail polling can lead the history list. Use the same version as the hero.
         const row = batch?.id === snapshot.id ? batch : snapshot;
         const result = (row === batch ? gallery : studioGallery(row, draft.selectedVersions[row.id]))?.active?.result;
-        const status = batchStatus(row);
+        const { status, taskStatus } = batchFeedback(row);
         const date = formatDate(row.createdAt, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
         return (
           <div className="image-studio-history-row" key={row.id}>
@@ -487,11 +492,17 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
             >
               <span className="image-studio-history-thumb">
                 {result ? (
-                  <img src={assetThumbnailUrl(row.projectId, result.assetId)} alt="" loading="lazy" />
-                ) : imageStudioBatchActive(row) ? (
-                  <CircleNotch className="image-studio-spinner" size={24} aria-hidden="true" />
+                  <StudioThumbnail
+                    key={result.assetId}
+                    src={assetThumbnailUrl(row.projectId, result.assetId)}
+                    loading="lazy"
+                  />
+                ) : taskStatusPhase(taskStatus) ? (
+                  <TaskStatusIcon status={taskStatus} />
+                ) : status === "imageStudio.status.archiving" ? (
+                  <Archive className="ui-placeholder-icon" aria-hidden="true" />
                 ) : (
-                  <ClockCounterClockwise size={24} aria-hidden="true" />
+                  <StudioThumbnail />
                 )}
               </span>
               <span className="image-studio-history-caption">
@@ -595,11 +606,14 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
           ) : null}
           {!resultsView && !selected.error && !selected.isFetching && history.isSuccess ? (
             <div className="image-studio-empty">
-              <EmptyState
-                icon={<ImageSquare size={38} aria-hidden="true" />}
-                title={t("imageStudio.emptyTitle")}
-                description={t("imageStudio.emptyHint")}
-              />
+              <div className="image-studio-empty-frame">
+                <span className="ui-frame-corners" aria-hidden="true" />
+                <EmptyState
+                  placeholder="image"
+                  title={t("imageStudio.emptyTitle")}
+                  description={t("imageStudio.emptyHint")}
+                />
+              </div>
             </div>
           ) : null}
           {resultsView ? (
@@ -698,14 +712,14 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
             <div className="image-studio-reference-list">
               {draft.references.map((reference, index) => (
                 <div className="image-studio-reference" key={reference.versionId}>
-                  {reference.assetId && reference.projectId ? (
-                    <img
-                      alt={t("imageStudio.referenceLabel", { "0": index + 1 })}
-                      src={assetThumbnailUrl(reference.projectId, reference.assetId)}
-                    />
-                  ) : (
-                    <ImageSquare size={22} aria-hidden="true" />
-                  )}
+                  <StudioThumbnail
+                    alt={t("imageStudio.referenceLabel", { "0": index + 1 })}
+                    src={
+                      reference.assetId && reference.projectId
+                        ? assetThumbnailUrl(reference.projectId, reference.assetId)
+                        : undefined
+                    }
+                  />
 
                   <Button
                     variant="ghost"
@@ -950,9 +964,15 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
                 </>
               ) : null}
             </div>
-            <Button className="image-studio-generate" type="submit" disabled={!canGenerate} aria-busy={accepting}>
-              <Sparkle data-icon="inline-start" weight="fill" aria-hidden="true" />
+            <Button
+              className="image-studio-generate"
+              size="lg"
+              type="submit"
+              disabled={!canGenerate}
+              aria-busy={accepting}
+            >
               {accepting ? t("imageStudio.submitting") : t("imageStudio.generate")}
+              <ArrowRight data-icon="inline-end" aria-hidden="true" />
             </Button>
           </div>
         </fieldset>
@@ -1041,6 +1061,24 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+function StudioThumbnail({ src, alt = "", loading }: { src?: string; alt?: string; loading?: "lazy" }) {
+  const [unavailable, setUnavailable] = useState<string>();
+  const unavailableLabel = t("media.card.previewUnavailable");
+  return src && unavailable !== src ? (
+    <img src={src} alt={alt} loading={loading} onError={() => setUnavailable(src)} />
+  ) : (
+    <span
+      className="image-studio-thumbnail-placeholder"
+      role={alt ? "img" : undefined}
+      aria-label={alt ? `${alt} · ${unavailableLabel}` : undefined}
+      title={src ? unavailableLabel : undefined}
+    >
+      <PlaceholderIcon kind="image" />
+      {src ? <WarningCircle className="image-studio-thumbnail-warning" aria-hidden="true" /> : null}
+    </span>
   );
 }
 

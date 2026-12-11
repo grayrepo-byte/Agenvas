@@ -1,4 +1,5 @@
-import { Image as ImageIcon, MusicNotes, VideoCamera, X } from "@/shared/ui/icons";
+import { X } from "@/shared/ui/icons";
+import { MediaThumbnail } from "@/shared/ui/MediaThumbnail";
 import { cn } from "cn";
 import { Fragment, useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { creatorInputMapping, type CreatorInputDefinition, type CreatorInputField } from "../../shared/creatorInputs";
@@ -57,9 +58,13 @@ export type WorkflowParametersDialogProps = WorkflowValuesProps & {
 };
 
 function MediaPreview({ choice, kind }: { choice?: WorkflowMediaChoice; kind: CreatorInputField["type"] }) {
-  if (choice?.thumbnailUrl) return <img src={choice.thumbnailUrl} alt="" loading="lazy" />;
-  const Icon = kind === "IMAGE" ? ImageIcon : kind === "VIDEO" ? VideoCamera : MusicNotes;
-  return <Icon aria-hidden="true" />;
+  return (
+    <MediaThumbnail
+      kind={kind === "IMAGE" ? "image" : kind === "VIDEO" ? "video" : "audio"}
+      src={choice?.thumbnailUrl ?? undefined}
+      loading="lazy"
+    />
+  );
 }
 
 function WorkflowMediaSlot({

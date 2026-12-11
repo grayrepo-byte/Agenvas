@@ -42,6 +42,7 @@ let syntheticMedia;
 const compositions = [];
 const pending = new Map();
 const attempts = new Map();
+const heldFailureReads = new Map();
 const pause = () => new Promise(resolve => setTimeout(resolve, pollMs));
 
 function cdp(method, params = {}) {
@@ -309,6 +310,7 @@ async function respondToSyntheticFailure({ requestId, request }) {
   }
   const attempt = (attempts.get(pathname) ?? 0) + 1;
   attempts.set(pathname, attempt);
+  if (attempt === 1) await heldFailureReads.get(pathname);
   const isImage = pathname.endsWith(".png");
   const body =
     attempt === 1
@@ -389,6 +391,8 @@ try {
     else waiting.resolve(message.result);
   });
   await cdp("Page.enable");
+  // Chrome's native fullscreen requires the test tab to be active.
+  await cdp("Page.bringToFront");
   await cdp("Fetch.enable", {
     patterns: [
       { urlPattern: "*/e2e/retry-*", requestStage: "Request" },
@@ -638,26 +642,95 @@ try {
   }
   if (!editOnly)
     for (const kind of ["image", "video"]) {
-      await pointerClick(`#retry-${kind}-open`);
-      await waitFor(() => Boolean(document.querySelector(".media-preview-error[role='alert']")));
-      await pointerClick(".media-preview-retry");
-      await waitFor(
-        (selector, type) => {
-          const element = document.querySelector(selector);
-          return type === "image" ? element?.complete && element.naturalWidth > 0 : element?.readyState >= 2;
+      const path = `/e2e/retry-${kind}.${kind === "image" ? "png" : "webm"}`;
+      const { promise, resolve } = Promise.withResolvers();
+      heldFailureReads.set(path, promise);
+      const loading = `${dialog} .media-preview-state .canvas-loading-state[role='status']`;
+      const failure = `${dialog} .media-preview-error[role='alert']`;
+      const retry = `${failure} button.media-preview-retry`;
+      try {
+        await pointerClick(`#retry-${kind}-open`);
+        await waitFor(
+          (status, root) =>
+            document.querySelector(status) && getComputedStyle(document.querySelector(root)).opacity === "1",
+          loading,
+          dialog,
+        );
+        const feedback = await page(
+          (status, alert) => {
+            const element = document.querySelector(status);
+            const { width, height } = element.getBoundingClientRect();
+            return {
+              name: element.getAttribute("aria-label"),
+              visible: width > 0 && height > 0,
+              hasImage: Boolean(element.closest(".media-preview-state").querySelector("img")),
+              hasError: Boolean(document.querySelector(alert)),
+            };
+          },
+          loading,
+          failure,
+        );
+        assert.deepEqual(
+          feedback,
+          { name: "正在加载预览", visible: true, hasImage: false, hasError: false },
+          `The pending ${kind} shows named loading feedback`,
+        );
+        await screenshot(`loading-${kind}`);
+      } finally {
+        resolve();
+        heldFailureReads.delete(path);
+      }
+      await waitFor(selector => Boolean(document.querySelector(selector)), failure);
+      const feedback = await page(
+        (alert, status, action) => {
+          const element = document.querySelector(alert);
+          const warning = element.querySelector("p > svg");
+          const bounds = warning?.getBoundingClientRect();
+          return {
+            message: element.querySelector("p")?.textContent.trim(),
+            warningHidden: warning?.getAttribute("aria-hidden"),
+            warningVisible: Boolean(bounds?.width && bounds?.height),
+            retryLabel: document.querySelector(action)?.textContent.trim(),
+            hasImage: Boolean(element.querySelector("img")),
+            loading: Boolean(document.querySelector(status)),
+          };
         },
-        kind === "image" ? image : video,
+        failure,
+        loading,
+        retry,
+      );
+      assert.deepEqual(
+        feedback,
+        {
+          message: "媒体加载失败，请重试",
+          warningHidden: "true",
+          warningVisible: true,
+          retryLabel: "重试加载",
+          hasImage: false,
+          loading: false,
+        },
+        `The failed ${kind} offers a visible warning and retry`,
+      );
+      await screenshot(`failed-${kind}`);
+      await pointerClick(retry);
+      const media = kind === "image" ? image : video;
+      await waitFor(
+        (selector, type, status, alert) => {
+          const element = document.querySelector(selector);
+          const decoded = type === "image" ? element?.complete && element.naturalWidth > 0 : element?.readyState >= 2;
+          return decoded && !document.querySelector(status) && !document.querySelector(alert);
+        },
+        media,
         kind,
+        loading,
+        failure,
       );
       assert.equal(
-        await page(() => document.querySelector(".media-preview-error[role='alert']")),
-        null,
-        `Retry must recover the failed ${kind}`,
+        await page(selector => new URL(document.querySelector(selector).currentSrc).pathname, media),
+        path,
+        `Retry must decode the original ${kind}`,
       );
-      assert.ok(
-        attempts.get(`/e2e/retry-${kind}.${kind === "image" ? "png" : "webm"}`) >= 2,
-        "Retry must issue a new media request",
-      );
+      assert.ok(attempts.get(path) >= 2, "Retry must issue a new media request");
       await pointerClick(close);
       await closed(`#retry-${kind}-open`);
     }

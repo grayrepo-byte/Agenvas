@@ -1,5 +1,5 @@
-/* Blue-hour studio: cool ink surfaces leave media in focus, while the approved
-   logo blue identifies actions. All pages, canvas chrome and portals share this palette. */
+/* Cool ink surfaces give creative media a neutral frame. All pages, canvas chrome
+   and portals share the approved action blue. */
 :root {
   /* Modal surfaces sit above canvas NodeToolbars; portal order handles nested dialogs. */
   --ui-z-dialog: 2400;
@@ -9,23 +9,22 @@
   --ui-video-output-background: #000;
   --ui-video-subtitle-foreground: #fff;
   --ui-video-subtitle-outline: #000;
-  /* Immersive still-image workspace surfaces. */
-  --ui-photo-backdrop: #0e1014;
-  --ui-photo-composer: #191c22;
-  --ui-photo-action: #64b4f4;
-  --ui-photo-rule: #ffffff16;
-  --ui-bg: #11151c;
-  --ui-surface: #1a202b;
-  --ui-surface-raised: #222b38;
-  --ui-field: #141a24;
-  --ui-hover: #2a3545;
-  --ui-selected: #303e51;
-  --ui-border: #303b4b;
-  --ui-border-strong: #526176;
-  --ui-text: #edf2fa;
-  --ui-text-secondary: #c8d2e1;
-  --ui-text-muted: #a2afc2;
-  --ui-text-subtle: #8998ad;
+  /* 工作台沿用公共面板，在稍深的台面上对比实际媒体。 */
+  --ui-photo-backdrop: #111215;
+  --ui-photo-composer: var(--ui-surface);
+  --ui-photo-rule: var(--ui-border);
+  --ui-bg: #17181a;
+  --ui-surface: #1d1e21;
+  --ui-surface-raised: #25262a;
+  --ui-field: #141517;
+  --ui-hover: #2b2c30;
+  --ui-selected: #33353a;
+  --ui-border: #303236;
+  --ui-border-strong: #62666e;
+  --ui-text: #eff0f2;
+  --ui-text-secondary: #c5c7cc;
+  --ui-text-muted: #9da1aa;
+  --ui-text-subtle: var(--ui-text-muted);
   /* A 4px resting thumb inside a 10px native drag lane; hover expands only the paint. */
   --ui-scrollbar-size: 10px;
   --ui-scrollbar-inset: 3px;
@@ -45,7 +44,6 @@
   --ui-accent-text: color-mix(in srgb, var(--ui-accent) 72%, white);
   --ui-accent-subtle: color-mix(in srgb, var(--ui-accent) 13%, var(--ui-surface));
   --ui-accent-ring: color-mix(in srgb, var(--ui-accent) 30%, transparent);
-  --ui-accent-glow: color-mix(in srgb, var(--ui-accent) 24%, transparent);
   --ui-focus: var(--ui-accent-hover);
   /* Relation types retain separate visual identities; selection uses the brand focus. */
   --ui-relation-derivation: var(--ui-accent-text);
@@ -106,14 +104,15 @@
   --ui-action-border: color-mix(in srgb, var(--ui-border) 65%, transparent);
   --ui-duration: 150ms;
   /* Canvas surfaces and motion share one vocabulary; position/size never animate during drag. */
-  --ui-canvas-bg: #141a23;
-  --ui-canvas-dot: #354154;
-  --ui-canvas-card: #1d2633;
-  --ui-canvas-chrome: #202a38;
+  --ui-canvas-bg: var(--ui-bg);
+  --ui-canvas-dot-opacity: 0.3;
+  --ui-canvas-dot: color-mix(in srgb, var(--ui-text) calc(var(--ui-canvas-dot-opacity) * 100%), transparent);
+  --ui-canvas-card: var(--ui-surface);
+  --ui-canvas-chrome: var(--ui-surface-raised);
   --ui-canvas-glass: color-mix(in srgb, var(--ui-canvas-chrome) 68%, transparent);
   --ui-canvas-glass-border: color-mix(in srgb, var(--ui-text-secondary) 14%, transparent);
   --ui-canvas-glass-shadow: 0 6px 24px #0000001f, inset 0 1px 0 #ffffff08;
-  --ui-canvas-border: #a7c4eb1c;
+  --ui-canvas-border: var(--ui-border);
   --ui-canvas-shadow: 0 3px 10px #00000026, inset 0 1px 0 #ffffff04;
   --ui-canvas-shadow-raised: 0 8px 28px #0000003d, inset 0 1px 0 #ffffff08;
   --ui-canvas-selection-shadow: 0 0 0 1.5px var(--ui-accent), 0 4px 16px #00000020;
@@ -125,8 +124,8 @@
   --ui-canvas-editor-min-width: 36rem;
   --ui-canvas-editor-max-width: 48rem;
   --ui-canvas-editor-prompt-limit: 40dvh;
-  --ui-canvas-minimap-node: #53647d;
-  --ui-canvas-minimap-mask: #10161fb8;
+  --ui-canvas-minimap-node: var(--ui-border-strong);
+  --ui-canvas-minimap-mask: #111215b8;
   --ui-motion-enter: 220ms;
   --ui-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ui-ease-standard: cubic-bezier(0.2, 0, 0, 1);

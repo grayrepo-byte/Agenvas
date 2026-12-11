@@ -1,5 +1,5 @@
 import {
-  CaretRight,
+  BookOpen,
   Cube,
   FilmStrip,
   FolderSimple,
@@ -11,7 +11,7 @@ import {
   Robot,
   SidebarSimple,
   SignOut,
-  Sparkle,
+  SlidersHorizontal,
   TerminalWindow,
   UserCircle,
 } from "@/shared/ui/icons";
@@ -67,7 +67,7 @@ const NAVIGATION = [
     get label() {
       return t("skills.title");
     },
-    icon: Sparkle,
+    icon: BookOpen,
   },
   {
     to: "/settings/director",
@@ -95,7 +95,7 @@ const NAVIGATION = [
     get label() {
       return t("media.functions.title");
     },
-    icon: Sparkle,
+    icon: SlidersHorizontal,
   },
   {
     to: "/settings/storage",
@@ -251,7 +251,6 @@ export function PageShell({
     >
       <Icon size={18} aria-hidden />
       <span className="app-sidebar-copy">{label}</span>
-      {isStudio && activePath === to ? <CaretRight className="settings-nav-chevron" size={12} aria-hidden /> : null}
     </Link>
   );
   return (
@@ -322,22 +321,13 @@ export function PageShell({
       </aside>
       <main className="app-page-main" id="page-content" tabIndex={-1}>
         <header className="app-page-header">
-          {isStudio ? (
-            <div className="settings-page-heading">
-              <div className="settings-page-icon">
-                <PageIcon size={27} weight="duotone" aria-hidden />
-              </div>
-              <div>
-                <h1>{title}</h1>
-                {description ? <p className="app-page-description">{description}</p> : null}
-              </div>
-            </div>
-          ) : (
-            <div>
-              <h1>{title}</h1>
-              {description ? <p className="app-page-description">{description}</p> : null}
-            </div>
-          )}
+          <div>
+            <h1 className={isStudio ? "settings-page-heading" : undefined}>
+              {isStudio ? <PageIcon size={18} aria-hidden /> : null}
+              {title}
+            </h1>
+            {description ? <p className="app-page-description">{description}</p> : null}
+          </div>
           {actions ? <div className="ui-form-actions">{actions}</div> : null}
         </header>
         {session.isError ? sessionError : null}

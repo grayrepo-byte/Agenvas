@@ -34,6 +34,7 @@
   border-color: var(--ui-focus-border);
 }
 .video-input-symbol {
+  --ui-placeholder-size: 18px;
   display: grid;
   flex: none;
   place-items: center;

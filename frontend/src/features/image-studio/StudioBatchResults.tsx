@@ -1,12 +1,11 @@
 import {
-  Aperture,
   Archive,
   ArrowsOutSimple,
   CheckCircle,
+  CircleNotch,
   Clock,
   ClockCounterClockwise,
   DownloadSimple,
-  FilmStrip,
   MinusCircle,
   Question,
   WarningCircle,
@@ -15,15 +14,19 @@ import { useCallback, useEffect, useLayoutEffect, useState, type CSSProperties }
 import { assetContentUrl, assetThumbnailUrl } from "../../shared/api/client";
 import type { CreateImageStudioBatch, ImageStudioBatch } from "../../shared/api/imageStudio";
 import { t } from "../../shared/i18n";
+import { BrandLogo } from "../../shared/ui/BrandLogo";
 import { Notice } from "../../shared/ui/PagePrimitives";
+import { PlaceholderIcon } from "../../shared/ui/PlaceholderIcon";
+import { TaskStatusIcon, taskStatusPhase } from "../../shared/ui/TaskStatusIcon";
 import { Button } from "../../shared/ui/primitives/button";
 import {
   ARCHIVE_MISSING_CODE,
   ARCHIVE_RETRY_CODE,
+  batchFeedback,
   batchReference,
-  batchStatus,
   studioGallery,
-  taskStatus,
+  taskFeedback,
+  type StudioFeedback,
   type StudioPreview,
   type StudioSlot,
   type StudioStatus,
@@ -44,7 +47,7 @@ type FrameStatus = StudioStatus | "imageStudio.loadingPreview" | "media.card.pre
 function statusAppearance(status: FrameStatus) {
   switch (status) {
     case "imageStudio.status.ready":
-      return { tone: "working", Icon: Clock };
+      return { tone: "queued", Icon: Clock };
     case "imageStudio.status.archiving":
       return { tone: "working", Icon: Archive };
     case "imageStudio.acceptanceUncertain":
@@ -65,7 +68,7 @@ function statusAppearance(status: FrameStatus) {
     case "imageStudio.status.succeeded":
       return { tone: "complete", Icon: CheckCircle };
     default:
-      return { tone: "working", Icon: Aperture };
+      return { tone: "working", Icon: CircleNotch };
   }
 }
 
@@ -127,7 +130,7 @@ function BatchNotices({
             task.errorCode ? (
               <p className="image-studio-task" key={task.id}>
                 <strong>{t("imageStudio.taskLabel", { "0": index + 1 })}</strong>
-                <span>{t(taskStatus(task))}</span>
+                <span>{t(taskFeedback(task).status)}</span>
                 <code>{task.errorCode}</code>
               </p>
             ) : null,
@@ -140,31 +143,44 @@ function BatchNotices({
 
 function GenerationFrame({
   status,
+  taskStatus,
   prompt,
   format,
   onExit,
 }: {
   status: FrameStatus;
+  taskStatus?: StudioFeedback["taskStatus"];
   prompt: string;
   format: string;
   onExit?: () => void;
 }) {
   const { tone, Icon } = statusAppearance(status);
+  const phase = taskStatusPhase(taskStatus);
+  const generating = phase === "generating";
   return (
     <div
       className="image-studio-generation-frame"
       data-tone={tone}
+      data-generating={generating || undefined}
       data-exiting={onExit ? "" : undefined}
       aria-hidden={onExit ? true : undefined}
       onAnimationEnd={onExit}
     >
-      <span className="image-studio-frame-corners" aria-hidden="true" />
       <span className="image-studio-frame-format">{format}</span>
       <div className="image-studio-frame-content">
-        <span className="image-studio-iris" aria-hidden="true">
-          <Icon weight="duotone" />
-        </span>
-        <h2>{t(status)}</h2>
+        <h2>
+          {generating ? (
+            <span className="image-studio-loading-mark" data-task-phase={phase} aria-hidden="true">
+              <BrandLogo variant="square" decorative />
+            </span>
+          ) : phase ? (
+            <TaskStatusIcon status={taskStatus} />
+          ) : (
+            <Icon aria-hidden="true" />
+          )}
+          {t(status)}
+        </h2>
+        {generating ? <span className="image-studio-exposure" aria-hidden="true" /> : null}
         <p title={prompt}>{prompt}</p>
       </div>
     </div>
@@ -247,16 +263,15 @@ export function StudioBatchResults({
 }) {
   const batch = "batch" in view ? view.batch : undefined;
   const { parameters, prompt } = "batch" in view ? view.batch : view.request;
-  const status: StudioStatus =
+  const { status, taskStatus }: StudioFeedback =
     "batch" in view
-      ? batchStatus(view.batch)
-      : view.pending
-        ? "imageStudio.sendingRequest"
-        : "imageStudio.acceptanceUncertain";
+      ? batchFeedback(view.batch)
+      : { status: view.pending ? "imageStudio.sendingRequest" : "imageStudio.acceptanceUncertain" };
   const gallery = "gallery" in view ? view.gallery : undefined;
   const active = gallery?.active;
   const slots: StudioSlot[] =
     gallery?.slots ?? Array.from({ length: parameters.generationCount ?? 1 }, (_, i) => ({ key: String(i), status }));
+  const showSlotIcons = Boolean(active) || slots.some(slot => slot.status !== status);
   const [thumbnails, setThumbnails] = useState<ImageReads>({});
   const [originals, setOriginals] = useState<ImageReads>({});
   const [originalCandidate, setOriginalCandidate] = useState<string>();
@@ -348,7 +363,6 @@ export function StudioBatchResults({
             variant="ghost"
             type="button"
             data-version-id={photoVersion}
-            data-first-photo={firstPhoto ? "" : undefined}
             aria-label={t("imageStudio.previewImage", { "0": photo.index })}
             aria-hidden={waitingForImage || undefined}
             inert={waitingForImage || undefined}
@@ -373,6 +387,7 @@ export function StudioBatchResults({
         {!photo || waitingForImage || revealing ? (
           <GenerationFrame
             status={revealing ? "imageStudio.loadingPreview" : frameStatus}
+            taskStatus={!revealing && frameStatus === status ? taskStatus : undefined}
             prompt={prompt}
             format={format}
             onExit={revealing ? finishReveal : undefined}
@@ -404,7 +419,6 @@ export function StudioBatchResults({
       <div className="image-studio-gallery">
         <div className="image-studio-gallery-caption">
           <div className="image-studio-gallery-summary" role="status" aria-atomic="true">
-            <FilmStrip aria-hidden="true" />
             <strong>
               {gallery
                 ? t("imageStudio.readyCount", { "0": gallery.readyCount, "1": slots.length })
@@ -429,6 +443,7 @@ export function StudioBatchResults({
                 const label = t("imageStudio.chooseVariant", { "0": index + 1 });
                 const version = item.artifactVersionId;
                 const thumbnail = thumbnails[version];
+                const previewUnavailable = thumbnail?.outcome === "failed";
                 const setOutcome = (outcome: ImageOutcome) =>
                   setThumbnails(previous => ({ ...previous, [version]: { ...previous[version], outcome } }));
                 return (
@@ -440,30 +455,34 @@ export function StudioBatchResults({
                     data-version-id={version}
                     aria-pressed={!waitingForImage && version === photoVersion}
                     aria-label={label}
-                    title={label}
+                    title={previewUnavailable ? `${label} · ${t("media.card.previewUnavailable")}` : label}
                     onClick={() => {
                       finishReveal();
                       onChoose(batch.id, version);
                     }}
                   >
-                    <img
-                      key={thumbnail?.attempt}
-                      src={previewUrl(assetThumbnailUrl(batch.projectId, item.assetId), thumbnail?.attempt)}
-                      alt=""
-                      onLoad={() => setOutcome("ready")}
-                      onError={() => setOutcome("failed")}
-                    />
-                    <span
-                      className="image-studio-slot-number"
-                      data-first-reveal={revealing && version === photoVersion ? "" : undefined}
-                      aria-hidden="true"
-                    >
+                    {previewUnavailable ? (
+                      <span className="image-studio-thumbnail-placeholder" aria-hidden="true">
+                        <PlaceholderIcon kind="image" />
+                        <WarningCircle className="image-studio-thumbnail-warning" />
+                      </span>
+                    ) : (
+                      <img
+                        key={thumbnail?.attempt}
+                        src={previewUrl(assetThumbnailUrl(batch.projectId, item.assetId), thumbnail?.attempt)}
+                        alt=""
+                        onLoad={() => setOutcome("ready")}
+                        onError={() => setOutcome("failed")}
+                      />
+                    )}
+                    <span className="image-studio-slot-number" aria-hidden="true">
                       {number}
                     </span>
                   </Button>
                 );
               }
               const { tone: slotTone, Icon } = statusAppearance(slot.status);
+              const phase = taskStatusPhase(slot.taskStatus);
               const label = t("imageStudio.slotStatus", { "0": index + 1, "1": t(slot.status) });
               return (
                 <span
@@ -474,7 +493,7 @@ export function StudioBatchResults({
                   title={label}
                   data-tone={slotTone}
                 >
-                  <Icon aria-hidden="true" />
+                  {showSlotIcons && (phase ? <TaskStatusIcon status={slot.taskStatus} /> : <Icon aria-hidden="true" />)}
                   {active || slot.status !== status ? (
                     <span className="image-studio-slot-status" aria-hidden="true">
                       {t(slot.status)}

@@ -6,7 +6,7 @@ import { Notice } from "../../shared/ui/PagePrimitives";
 import { BrandLogo } from "../../shared/ui/BrandLogo";
 import "./AuthPages.css";
 import { LanguageSelect } from "../../shared/i18n/LanguageSelect";
-import { FilmStrip, ImageSquare, MusicNotes, ShieldCheck, Sparkle, TextT } from "../../shared/ui/icons";
+import { FilmStrip, ImageSquare, MusicNotes, TextT } from "../../shared/ui/icons";
 
 /** Public entry screens introduce the studio while keeping credentials in one compact panel. */
 export function AuthLayout({
@@ -29,46 +29,35 @@ export function AuthLayout({
       </header>
       <div className="auth-layout">
         <section className="auth-introduction" aria-labelledby="auth-introduction-title">
-          <span className="auth-eyebrow">
-            <span aria-hidden="true" />
-            AGENT CANVAS
-          </span>
           <h2 id="auth-introduction-title">{t("auth.shared.studioTitle")}</h2>
-          <p>{t("projects.emptyHint")}</p>
+          <p>{t("auth.shared.studioDescription")}</p>
           <ul className="auth-capabilities">
             <li>
-              <TextT size={21} weight="duotone" aria-hidden="true" />
-              <span>{t("common.text")}</span>
+              <TextT size={16} aria-hidden="true" />
+              {t("common.text")}
             </li>
             <li>
-              <ImageSquare size={21} weight="duotone" aria-hidden="true" />
-              <span>{t("common.image")}</span>
+              <ImageSquare size={16} aria-hidden="true" />
+              {t("common.image")}
             </li>
             <li>
-              <FilmStrip size={21} weight="duotone" aria-hidden="true" />
-              <span>{t("common.video")}</span>
+              <FilmStrip size={16} aria-hidden="true" />
+              {t("common.video")}
             </li>
             <li>
-              <MusicNotes size={21} weight="duotone" aria-hidden="true" />
-              <span>{t("common.audio")}</span>
+              <MusicNotes size={16} aria-hidden="true" />
+              {t("common.audio")}
             </li>
           </ul>
         </section>
         <section className="auth-card" aria-labelledby="auth-title">
           <header className="auth-card-heading">
-            <span className="auth-card-symbol" aria-hidden="true">
-              <Sparkle size={24} weight="duotone" />
-            </span>
             <h1 id="auth-title">{title}</h1>
             {description ? <p>{description}</p> : null}
           </header>
           {children}
         </section>
       </div>
-      <footer className="auth-footnote">
-        <ShieldCheck size={15} aria-hidden="true" />
-        <p>{t("auth.shared.selfHostedHint")}</p>
-      </footer>
     </main>
   );
 }

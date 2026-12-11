@@ -26,7 +26,7 @@ import {
 } from "../../shared/api/client";
 import { formatDate, t, useLocale } from "../../shared/i18n";
 import { LoadingState } from "../../shared/ui/LoadingState";
-import { EmptyState, Notice, Panel, StatusBadge } from "../../shared/ui/PagePrimitives";
+import { EmptyState, Notice, Panel } from "../../shared/ui/PagePrimitives";
 import { PageShell } from "../../shared/ui/PageShell";
 import { Button } from "../../shared/ui/primitives/button";
 import { Checkbox } from "../../shared/ui/primitives/checkbox";
@@ -41,7 +41,6 @@ import {
   DialogTrigger,
 } from "../../shared/ui/primitives/dialog";
 import { Select } from "../../shared/ui/Select";
-import { cn } from "../../shared/lib/utils";
 import "./ProjectsPage.css";
 
 const PROJECT_PAGE_SIZE = 100;
@@ -56,11 +55,6 @@ const ASPECT_LABELS: Record<Project["aspectRatio"], string> = {
   get SQUARE_1_1() {
     return t("projects.squareRatio");
   },
-};
-const ASPECT_RATIOS: Record<Project["aspectRatio"], string> = {
-  LANDSCAPE_16_9: "16:9",
-  PORTRAIT_9_16: "9:16",
-  SQUARE_1_1: "1:1",
 };
 
 /** Project discovery and commands remain scoped to the authenticated owner. */
@@ -110,7 +104,7 @@ export function ProjectsPage() {
     <PageShell
       title={t("common.project")}
       actions={
-        <Button variant="ghost" onClick={() => nameInput.current?.focus()} type="button">
+        <Button variant="outline" onClick={() => nameInput.current?.focus()} type="button">
           <Plus data-icon="inline-start" aria-hidden="true" />
           {t("projects.newProject")}
         </Button>
@@ -120,7 +114,7 @@ export function ProjectsPage() {
         <section className="projects-library" aria-label={t("projects.title")}>
           <div className="projects-list-heading">
             <h2>{t("projects.title")}</h2>
-            <StatusBadge>{t("projects.loadedCount", { "0": loadedProjects.length })}</StatusBadge>
+            <span>{t("projects.loadedCount", { "0": loadedProjects.length })}</span>
             {query ? (
               <span className="ui-muted">{t("projects.matchCount", { "0": visibleProjects.length })}</span>
             ) : null}
@@ -178,7 +172,6 @@ export function ProjectsPage() {
             <EmptyState
               icon={<Folder size={28} aria-hidden="true" />}
               title={t("projects.emptyTitle")}
-              description={t("projects.emptyHint")}
               action={
                 <Button variant="outline" onClick={() => nameInput.current?.focus()} type="button">
                   <Plus size={15} aria-hidden="true" />
@@ -217,15 +210,7 @@ export function ProjectsPage() {
             </div>
           ) : null}
         </section>
-        <Panel
-          className="projects-create"
-          title={t("projects.newProject")}
-          actions={
-            <span className="projects-create-symbol" aria-hidden="true">
-              <Plus size={19} />
-            </span>
-          }
-        >
+        <Panel className="projects-create" title={t("projects.newProject")}>
           <div className="projects-create-preview">
             <ProjectFrame aspectRatio={aspectRatio} />
             <span>{ASPECT_LABELS[aspectRatio]}</span>
@@ -330,19 +315,14 @@ function ProjectCard({ project }: { project: Project }) {
   }
 
   return (
-    <article className={cn("project-card", archived && "project-card--archived")} aria-label={project.name}>
-      <header className="project-card-cover" aria-hidden="true">
-        <span className="project-card-folder">
-          <Folder size={17} />
-        </span>
+    <article className="project-card" aria-label={project.name}>
+      <div className="project-card-cover" aria-hidden="true">
         <ProjectFrame aspectRatio={project.aspectRatio} />
-      </header>
+      </div>
       <div className="project-card-body">
         <div className="project-card-status">
           <span>{ASPECT_LABELS[project.aspectRatio]}</span>
-          <StatusBadge tone={archived ? "neutral" : "success"}>
-            {archived ? t("projects.archived") : t("projects.active")}
-          </StatusBadge>
+          <span>{archived ? t("projects.archived") : t("projects.active")}</span>
         </div>
         {editing ? (
           <form className="ui-form project-rename" onSubmit={submit} aria-busy={rename.isPending}>
@@ -495,13 +475,12 @@ function ProjectCard({ project }: { project: Project }) {
   );
 }
 
-/** A neutral frame study communicates the saved format without inventing project artwork. */
+/** 按已保存或选定的比例显示画幅。 */
 function ProjectFrame({ aspectRatio }: { aspectRatio: Project["aspectRatio"] }) {
   return (
-    <div className="project-frame-study" data-aspect={aspectRatio} aria-hidden="true">
-      <div className="project-frame-outline">
-        <span className="project-frame-center" />
-        <span className="project-frame-ratio">{ASPECT_RATIOS[aspectRatio]}</span>
+    <div className="project-frame-study" aria-hidden="true">
+      <div className="project-frame-outline" data-aspect={aspectRatio}>
+        <span className="ui-frame-corners" />
       </div>
     </div>
   );

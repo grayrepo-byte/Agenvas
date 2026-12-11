@@ -100,7 +100,7 @@ export function CanvasViewportControls({
         </ViewportHint>
         <ViewportHint label={t("canvas.workspace.minimap")}>
           <Button
-            variant={overviewOpen ? "secondary" : "ghost"}
+            variant="ghost"
             size="icon-sm"
             aria-label={t("canvas.workspace.minimap")}
             aria-pressed={overviewOpen}

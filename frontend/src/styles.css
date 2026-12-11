@@ -88,6 +88,16 @@
   --accent: var(--ui-accent);
 }
 
+:root:lang(zh) {
+  font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  line-break: strict;
+}
+
+:root:lang(ja) {
+  font-family: "Noto Sans JP", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif;
+  line-break: strict;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -652,10 +662,6 @@ button:disabled {
   gap: 18px;
   height: 100%;
   padding: 18px;
-}
-.media-empty-icon {
-  color: var(--ui-text-subtle);
-  opacity: 0.55;
 }
 .media-upload-button {
   gap: 6px;
@@ -1648,39 +1654,6 @@ button:disabled {
 
 .node-action-danger {
   color: var(--ui-danger);
-}
-
-.workspace-narrow-warning {
-  display: none;
-}
-
-@media (max-width: 1023px) {
-  .workspace-canvas {
-    pointer-events: none;
-  }
-
-  .workspace-canvas > .react-flow {
-    opacity: 0.58;
-  }
-
-  .workspace-narrow-warning {
-    position: fixed;
-    z-index: 20;
-    right: 1rem;
-    bottom: 5rem;
-    display: block;
-    max-width: 22rem;
-    border: 1px solid var(--ui-warning-border);
-    border-radius: 1rem;
-    background: var(--ui-warning-bg);
-    padding: 0.9rem 1rem;
-    color: var(--ui-warning);
-    font-size: 0.85rem;
-  }
-
-  .workspace-shell:has(.agent-chat-dock-panel:not([hidden])) .workspace-narrow-warning {
-    display: none;
-  }
 }
 
 .status {

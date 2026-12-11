@@ -1,4 +1,5 @@
 import { CopySimple, LinkSimple, LockSimple, PencilSimple, Stack, TextT, X } from "@/shared/ui/icons";
+import { PlaceholderIcon } from "@/shared/ui/PlaceholderIcon";
 import type { MouseEvent, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import type { Artifact, CanvasItem } from "../../shared/api/client";
@@ -142,7 +143,7 @@ export function ContentCanvasCard({
           </div>
           {emptyText ? (
             <div className="content-card-empty nowheel" onDoubleClick={beginEditing}>
-              <TextT size={44} aria-hidden />
+              <PlaceholderIcon kind="text" />
               <span>{t("text.card.emptyHint")}</span>
             </div>
           ) : (

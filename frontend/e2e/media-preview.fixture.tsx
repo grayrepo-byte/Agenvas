@@ -149,7 +149,7 @@ function Fixture() {
           kind={isVideo ? "video" : "image"}
           title={isVideo ? "Synthetic video" : "Synthetic image"}
           sourceUrl={sourceUrl}
-          posterSrc={isVideo ? imageUrl : undefined}
+          posterSrc={preview === "video" ? imageUrl : undefined}
           contentType={isVideo ? "video/webm" : preview === "gif" ? "image/gif" : "image/png"}
           width={preview === "gif" ? 8 : isVideo ? VIDEO_WIDTH : isPortrait ? IMAGE_HEIGHT : IMAGE_WIDTH}
           height={preview === "gif" ? 8 : isVideo ? VIDEO_HEIGHT : isPortrait ? IMAGE_WIDTH : IMAGE_HEIGHT}

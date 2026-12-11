@@ -27,6 +27,7 @@ import {
   type VideoCompositionRequest,
 } from "../../shared/api/client";
 import { t, useLocale } from "../../shared/i18n";
+import { MediaThumbnail } from "../../shared/ui/MediaThumbnail";
 import { Select } from "../../shared/ui/Select";
 import { Button } from "../../shared/ui/primitives/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "../../shared/ui/primitives/dialog";
@@ -64,15 +65,6 @@ type EditShot = {
 };
 const CAPTIONS_PER_PAGE = 50;
 type Caption = { id: string; text: string; startMs: number; endMs: number };
-
-function ClipThumbnail({ src }: { src?: string }) {
-  const [failed, setFailed] = useState(false);
-  return src && !failed ? (
-    <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} />
-  ) : (
-    <FilmStrip aria-hidden="true" />
-  );
-}
 
 function IconAction({
   label,
@@ -604,8 +596,8 @@ export function VideoEditDialog({
                           aria-label={t("video.edit.selectClip", { "0": index + 1, "1": source?.title ?? "" })}
                         >
                           <span className="video-edit-clip-thumb">
-                            <ClipThumbnail key={thumbnail(shot)} src={thumbnail(shot)} />
-                            <span>{String(index + 1).padStart(2, "0")}</span>
+                            <MediaThumbnail kind="video" src={thumbnail(shot)} loading="lazy" />
+                            <span className="video-edit-clip-index">{String(index + 1).padStart(2, "0")}</span>
                           </span>
                           <span className="video-edit-clip-copy">
                             <strong>{source?.title ?? t("video.edit.source")}</strong>

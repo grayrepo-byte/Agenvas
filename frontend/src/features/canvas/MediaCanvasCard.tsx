@@ -21,6 +21,8 @@ import {
   UploadSimple,
   VideoCamera,
 } from "@/shared/ui/icons";
+import { TaskStatusIcon } from "@/shared/ui/TaskStatusIcon";
+import { PlaceholderIcon } from "@/shared/ui/PlaceholderIcon";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -40,7 +42,6 @@ import {
 } from "../../shared/api/client";
 import { t, useLocale } from "../../shared/i18n";
 import { MEDIA_FILE_ACCEPT } from "../../shared/mediaFiles";
-import { LoadingState as CanvasLoadingState } from "../../shared/ui/LoadingState";
 import { Button } from "../../shared/ui/primitives/button";
 import {
   DropdownMenu,
@@ -61,6 +62,7 @@ import { AudioPlayer } from "./AudioPlayer";
 import { AudioTrimDialog } from "./AudioTrimDialog";
 import { BrushMarkupEditor } from "./BrushMarkupEditor";
 import { DirectorWorkbench } from "./DirectorWorkbench";
+import { EditorFeedbackRow } from "./EditorFeedbackRow";
 import { ImageOperationPanel } from "./ImageOperationPanel";
 import { THREE_VIEW_OPTIONS, type ThreeViewType } from "./imageOperationOptions";
 import { ImageResizePanel } from "./ImageResizePanel";
@@ -294,6 +296,9 @@ export function MediaCanvasCard({
   const latest = latestMediaTask(tasks.data);
   const showSavedResults = hasResults || latest?.status === "SUCCEEDED" || item.selectedVersionId !== null;
   const busy = showDraft && latest && isMediaTaskRunning(latest);
+  // 草稿和历史读取完成后，才能确认节点处于空闲状态。
+  const showIdlePlaceholder =
+    !showSavedResults && !latest && !uploadFile && draft.isSuccess && history.isSuccess && tasks.isSuccess;
   const status =
     showDraft && latest
       ? latest.status === "SUCCEEDED" && item.selectedVersionId
@@ -988,17 +993,29 @@ export function MediaCanvasCard({
         </>
       ) : (
         <div className="media-card-empty">
-          {busy ? (
-            <CanvasLoadingState label={status ?? t("media.card.generating")} />
+          {busy && !uploadFile && latest.status !== "READY" ? (
+            <EditorFeedbackRow tone="loading" ariaLabel={status}>
+              {status}
+            </EditorFeedbackRow>
+          ) : busy ? (
+            <div className="media-card-state media-card-task-activity" role="status" aria-label={status}>
+              {!uploadFile ? (
+                <span className="media-card-task-mark" aria-hidden="true">
+                  <span className="ui-frame-corners" />
+                  <TaskStatusIcon status={latest.status} />
+                  <span className="media-card-task-dots">
+                    <span />
+                    <span />
+                    <span />
+                  </span>
+                </span>
+              ) : null}
+              {status}
+            </div>
           ) : (
             <>
-              {isImage ? (
-                <ImageIcon className="media-empty-icon" size={44} />
-              ) : isAudio ? (
-                <MusicNotes className="media-empty-icon" size={44} />
-              ) : (
-                <VideoCamera className="media-empty-icon" size={44} />
-              )}
+              {showDraft && latest && !uploadFile ? <TaskStatusIcon status={latest.status} /> : null}
+              {showIdlePlaceholder ? <PlaceholderIcon kind={isImage ? "image" : isAudio ? "audio" : "video"} /> : null}
               {status ? (
                 <div className="media-card-state" role="status">
                   {status}
@@ -1029,7 +1046,7 @@ export function MediaCanvasCard({
                 </Button>
               ) : showSavedResults ? null : (
                 <Button
-                  variant="ghost"
+                  variant="outline"
                   className="media-upload-button nodrag"
                   type="button"
                   onPointerDown={event => event.stopPropagation()}
@@ -1140,8 +1157,8 @@ function MediaPreview({
           src={assetContentUrl(artifact.projectId, assetId)}
         />
       ) : (
-        <div className="media-card-empty">
-          <ImageIcon size={36} />
+        <div className="media-card-empty media-card-preview-unavailable">
+          <PlaceholderIcon kind="image" />
           <span>{t("media.card.previewUnavailable")}</span>
           <Button variant="ghost" className="media-upload-button nodrag" type="button" onClick={() => setFailed(false)}>
             {t("media.card.retryPreview")}

@@ -24,6 +24,10 @@
   grid-template-columns: repeat(12, minmax(0, 1fr));
   align-items: end;
   gap: var(--ui-space-3);
+  padding: var(--ui-space-4);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-surface);
 }
 .reference-filters > [data-slot="field"] {
   min-width: 0;
@@ -64,6 +68,9 @@
   }
 }
 @container reference-catalog (max-width: 560px) {
+  .reference-filters {
+    padding: var(--ui-space-3);
+  }
   .reference-filters > [data-slot="field"] {
     grid-column: span 6;
   }
@@ -77,12 +84,16 @@
   grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
   gap: var(--ui-space-3);
 }
-.reference-card {
+.reference-grid .reference-card[data-ui-button] {
   display: flex;
   flex-direction: column;
   align-items: stretch;
+  justify-content: flex-start;
   height: auto;
-  padding: var(--ui-space-2);
+  padding: 0 0 var(--ui-space-3);
+  overflow: hidden;
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-surface);
   white-space: normal;
   text-align: start;
   gap: var(--ui-space-2);
@@ -94,10 +105,13 @@
   align-items: center;
   justify-content: center;
   aspect-ratio: 1;
-  background: var(--ui-surface-raised);
-  border-radius: var(--ui-radius-md);
+  padding: var(--ui-space-2);
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-field);
   overflow: hidden;
   color: var(--ui-text-muted);
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 .reference-card-image img {
   width: 100%;
@@ -105,16 +119,34 @@
   object-fit: contain;
 }
 .reference-card strong,
-.reference-tags {
+.reference-card > span:not(.reference-card-image) {
+  margin-inline: var(--ui-space-3);
   overflow-wrap: anywhere;
 }
-.reference-tags,
+.reference-card > .reference-tags:empty {
+  display: none;
+}
 .reference-hint,
 .reference-facet,
 .reference-empty,
 .reference-card > span:not(.reference-card-image) {
   font-size: var(--ui-text-sm);
+  font-weight: 400;
   color: var(--ui-text-muted);
+}
+.reference-empty {
+  display: grid;
+  place-items: center;
+  min-height: 180px;
+  margin: 0;
+  padding: var(--ui-space-4);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-surface);
+  text-align: center;
+}
+.reference-grid:empty {
+  display: none;
 }
 .reference-preview-dialog {
   --ui-dialog-width: 860px;
