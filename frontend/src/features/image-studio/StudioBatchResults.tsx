@@ -1,5 +1,4 @@
 import {
-  Aperture,
   Archive,
   ArrowsOutSimple,
   CheckCircle,
@@ -15,6 +14,7 @@ import { useCallback, useEffect, useLayoutEffect, useState, type CSSProperties }
 import { assetContentUrl, assetThumbnailUrl } from "../../shared/api/client";
 import type { CreateImageStudioBatch, ImageStudioBatch } from "../../shared/api/imageStudio";
 import { t } from "../../shared/i18n";
+import { BrandLogo } from "../../shared/ui/BrandLogo";
 import { Notice } from "../../shared/ui/PagePrimitives";
 import { PlaceholderIcon } from "../../shared/ui/PlaceholderIcon";
 import { TaskStatusIcon, taskStatusPhase } from "../../shared/ui/TaskStatusIcon";
@@ -170,8 +170,8 @@ function GenerationFrame({
       <div className="image-studio-frame-content">
         <h2>
           {generating ? (
-            <span className="image-studio-aperture" data-task-phase={phase} aria-hidden="true">
-              <Aperture />
+            <span className="image-studio-loading-mark" data-task-phase={phase} aria-hidden="true">
+              <BrandLogo variant="square" decorative />
             </span>
           ) : phase ? (
             <TaskStatusIcon status={taskStatus} />

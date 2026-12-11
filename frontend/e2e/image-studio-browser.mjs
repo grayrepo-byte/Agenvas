@@ -491,20 +491,24 @@ try {
     await waitFor(() => document.querySelector(".image-studio-generation-frame h2")?.textContent === "排队中");
     await page(() => window.__imageStudio.startGeneration());
     await waitFor(() => document.querySelector(".image-studio-generation-frame h2")?.textContent === "生成中");
-    assert.deepEqual(await waitingMotion(), [], "Reduced motion keeps the underline highlight still during generation");
+    assert.deepEqual(await waitingMotion(), [], "Reduced motion keeps the brand mark and underline highlights still");
     assert.ok(
       await page(() => {
         const exposure = document.querySelector(".image-studio-exposure");
-        const frame = exposure.closest(".image-studio-generation-frame").getBoundingClientRect();
+        const frame = exposure.closest(".image-studio-generation-frame");
+        const bounds = frame.getBoundingClientRect();
         const content = exposure.parentElement.getBoundingClientRect();
+        const markHighlight = getComputedStyle(frame.querySelector(".image-studio-loading-mark"), "::after");
         const highlight = getComputedStyle(exposure, "::after");
         return (
-          content.top >= frame.top &&
-          content.bottom <= frame.bottom &&
-          content.left >= frame.left &&
-          content.right <= frame.right &&
+          content.top >= bounds.top &&
+          content.bottom <= bounds.bottom &&
+          content.left >= bounds.left &&
+          content.right <= bounds.right &&
+          markHighlight.backgroundPositionX === "50%" &&
+          markHighlight.maskImage !== "none" &&
           highlight.animationName === "none" &&
-          highlight.transform === "none" &&
+          highlight.backgroundPositionX === "50%" &&
           highlight.backgroundImage.startsWith("linear-gradient")
         );
       }),
@@ -634,7 +638,7 @@ try {
     await page(() => window.__imageStudio.acknowledge());
     await waitFor(() => document.querySelector(".image-studio-generation-frame h2")?.textContent === "排队中");
     assert.deepEqual(await waitingMotion(), [], "The queued state uses a static viewfinder and slot icons");
-    assert.equal(await page(() => Boolean(document.querySelector(".image-studio-aperture"))), false);
+    assert.equal(await page(() => Boolean(document.querySelector(".image-studio-loading-mark"))), false);
     assert.equal(await page(() => Boolean(document.querySelector(".image-studio-exposure"))), false);
     assert.ok(
       await page(() => Boolean(document.querySelector('.image-studio-generation-frame h2 [data-task-phase="queued"]'))),
@@ -642,24 +646,46 @@ try {
     );
     await page(() => window.__imageStudio.startGeneration());
     await waitFor(() => document.querySelector(".image-studio-generation-frame h2")?.textContent === "生成中");
-    assert.deepEqual(await waitingMotion(), ["image-studio-exposure-sweep"], "Only the underline highlight moves");
+    assert.deepEqual(
+      await waitingMotion(),
+      ["image-studio-exposure-sweep", "image-studio-exposure-sweep"],
+      "The brand mark and underline share the same looping sweep",
+    );
     assert.deepEqual(
       await page(() => {
-        const aperture = document.querySelector('.image-studio-generation-frame h2 [data-task-phase="generating"]');
+        const mark = document.querySelector('.image-studio-loading-mark[data-task-phase="generating"]');
+        const image = mark.querySelector("img");
         const exposure = document.querySelector(".image-studio-exposure");
-        const title = aperture.closest("h2").getBoundingClientRect();
+        const title = mark.closest("h2").getBoundingClientRect();
         const line = exposure.getBoundingClientRect();
+        const [markAnimation] = mark.getAnimations({ subtree: true });
+        const [lineAnimation] = exposure.getAnimations({ subtree: true });
         return {
-          lensWidth: aperture.getBoundingClientRect().width,
-          lensAnimations: aperture.getAnimations({ subtree: true }).length,
+          markWidth: mark.getBoundingClientRect().width,
+          headerLogo: image.src === document.querySelector(".image-studio-brand img").src,
+          maskUsesLogo: getComputedStyle(mark, "::after").maskImage.includes(new URL(image.src).pathname),
+          sweepMs: markAnimation?.effect.getTiming().duration,
+          synchronized:
+            markAnimation?.startTime === lineAnimation?.startTime &&
+            markAnimation?.effect.getTiming().duration === lineAnimation?.effect.getTiming().duration,
           lineWidth: line.width,
           lineHeight: line.height,
           lineBelowTitle: line.top > title.bottom,
           lineDecorative: exposure.getAttribute("aria-hidden"),
         };
       }),
-      { lensWidth: 44, lensAnimations: 0, lineWidth: 84, lineHeight: 3, lineBelowTitle: true, lineDecorative: "true" },
-      "The status uses a static lens and a decorative underline below the label",
+      {
+        markWidth: 40,
+        headerLogo: true,
+        maskUsesLogo: true,
+        sweepMs: 2600,
+        synchronized: true,
+        lineWidth: 76,
+        lineHeight: 2,
+        lineBelowTitle: true,
+        lineDecorative: "true",
+      },
+      "The silhouette uses the header brand asset and sweeps in sync with the underline",
     );
     assert.equal(
       await page(() => document.querySelectorAll(".image-studio-slot .task-status-icon").length),
@@ -668,12 +694,17 @@ try {
     );
     if (screenshots) {
       await page(() => {
-        const [highlight] = document.querySelector(".image-studio-exposure").getAnimations({ subtree: true });
-        highlight.pause();
-        highlight.currentTime = 1300;
+        const frame = document.querySelector(".image-studio-generation-frame");
+        for (const animation of frame.getAnimations({ subtree: true })) {
+          animation.pause();
+          animation.currentTime = 1300;
+        }
       });
       await capture(`studio-${shape}-generating.png`);
-      await page(() => document.querySelector(".image-studio-exposure").getAnimations({ subtree: true })[0].play());
+      await page(() => {
+        const frame = document.querySelector(".image-studio-generation-frame");
+        for (const animation of frame.getAnimations({ subtree: true })) animation.play();
+      });
     }
     const showThumbnail = holdMedia(`${syntheticMedia}${shape}-103/thumbnail`);
     const showOriginal = holdMedia(`${syntheticMedia}${shape}-103/content`);
@@ -684,7 +715,7 @@ try {
       /已出图 1 \/ 4/,
     );
     assert.deepEqual(await waitingMotion(), [], "The viewfinder stays still while reading the archived image");
-    assert.equal(await page(() => Boolean(document.querySelector(".image-studio-aperture"))), false);
+    assert.equal(await page(() => Boolean(document.querySelector(".image-studio-loading-mark"))), false);
     assert.equal(await page(() => Boolean(document.querySelector(".image-studio-exposure"))), false);
     assert.equal(await page(() => document.querySelector(".image-studio-image-button").matches("[inert]")), true);
     await capture(`studio-${shape}-waiting.png`);
