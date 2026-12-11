@@ -1,4 +1,5 @@
 import {
+  Archive,
   ArrowClockwise,
   ArrowRight,
   CircleNotch,
@@ -498,8 +499,8 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
                   />
                 ) : taskStatusPhase(taskStatus) ? (
                   <TaskStatusIcon status={taskStatus} />
-                ) : imageStudioBatchActive(row) ? (
-                  <CircleNotch className="image-studio-spinner" size={24} aria-hidden="true" />
+                ) : status === "imageStudio.status.archiving" ? (
+                  <Archive className="ui-placeholder-icon" aria-hidden="true" />
                 ) : (
                   <StudioThumbnail />
                 )}

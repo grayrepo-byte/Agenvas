@@ -491,6 +491,25 @@ try {
     await waitFor(() => document.querySelector(".image-studio-generation-frame h2")?.textContent === "排队中");
     await page(() => window.__imageStudio.startGeneration());
     await waitFor(() => document.querySelector(".image-studio-generation-frame h2")?.textContent === "生成中");
+    assert.deepEqual(await waitingMotion(), [], "Reduced motion keeps the underline highlight still during generation");
+    assert.ok(
+      await page(() => {
+        const exposure = document.querySelector(".image-studio-exposure");
+        const frame = exposure.closest(".image-studio-generation-frame").getBoundingClientRect();
+        const content = exposure.parentElement.getBoundingClientRect();
+        const highlight = getComputedStyle(exposure, "::after");
+        return (
+          content.top >= frame.top &&
+          content.bottom <= frame.bottom &&
+          content.left >= frame.left &&
+          content.right <= frame.right &&
+          highlight.animationName === "none" &&
+          highlight.transform === "none" &&
+          highlight.backgroundImage.startsWith("linear-gradient")
+        );
+      }),
+      "Reduced motion retains a centered static highlight, and the status group fits the frame",
+    );
     await observeReveal();
     await page(() => window.__imageStudio.finishNextOutput());
     await imageReady(1);
@@ -615,6 +634,47 @@ try {
     await page(() => window.__imageStudio.acknowledge());
     await waitFor(() => document.querySelector(".image-studio-generation-frame h2")?.textContent === "排队中");
     assert.deepEqual(await waitingMotion(), [], "The queued state uses a static viewfinder and slot icons");
+    assert.equal(await page(() => Boolean(document.querySelector(".image-studio-aperture"))), false);
+    assert.equal(await page(() => Boolean(document.querySelector(".image-studio-exposure"))), false);
+    assert.ok(
+      await page(() => Boolean(document.querySelector('.image-studio-generation-frame h2 [data-task-phase="queued"]'))),
+      "The queued status retains a distinct icon alongside its label",
+    );
+    await page(() => window.__imageStudio.startGeneration());
+    await waitFor(() => document.querySelector(".image-studio-generation-frame h2")?.textContent === "生成中");
+    assert.deepEqual(await waitingMotion(), ["image-studio-exposure-sweep"], "Only the underline highlight moves");
+    assert.deepEqual(
+      await page(() => {
+        const aperture = document.querySelector('.image-studio-generation-frame h2 [data-task-phase="generating"]');
+        const exposure = document.querySelector(".image-studio-exposure");
+        const title = aperture.closest("h2").getBoundingClientRect();
+        const line = exposure.getBoundingClientRect();
+        return {
+          lensWidth: aperture.getBoundingClientRect().width,
+          lensAnimations: aperture.getAnimations({ subtree: true }).length,
+          lineWidth: line.width,
+          lineHeight: line.height,
+          lineBelowTitle: line.top > title.bottom,
+          lineDecorative: exposure.getAttribute("aria-hidden"),
+        };
+      }),
+      { lensWidth: 44, lensAnimations: 0, lineWidth: 84, lineHeight: 3, lineBelowTitle: true, lineDecorative: "true" },
+      "The status uses a static lens and a decorative underline below the label",
+    );
+    assert.equal(
+      await page(() => document.querySelectorAll(".image-studio-slot .task-status-icon").length),
+      0,
+      "Slots sharing the main status do not duplicate its icon",
+    );
+    if (screenshots) {
+      await page(() => {
+        const [highlight] = document.querySelector(".image-studio-exposure").getAnimations({ subtree: true });
+        highlight.pause();
+        highlight.currentTime = 1300;
+      });
+      await capture(`studio-${shape}-generating.png`);
+      await page(() => document.querySelector(".image-studio-exposure").getAnimations({ subtree: true })[0].play());
+    }
     const showThumbnail = holdMedia(`${syntheticMedia}${shape}-103/thumbnail`);
     const showOriginal = holdMedia(`${syntheticMedia}${shape}-103/content`);
     await page(() => window.__imageStudio.finishNextOutput());
@@ -624,6 +684,8 @@ try {
       /已出图 1 \/ 4/,
     );
     assert.deepEqual(await waitingMotion(), [], "The viewfinder stays still while reading the archived image");
+    assert.equal(await page(() => Boolean(document.querySelector(".image-studio-aperture"))), false);
+    assert.equal(await page(() => Boolean(document.querySelector(".image-studio-exposure"))), false);
     assert.equal(await page(() => document.querySelector(".image-studio-image-button").matches("[inert]")), true);
     await capture(`studio-${shape}-waiting.png`);
     showThumbnail();

@@ -591,7 +591,10 @@ it("shows distinct status icons for each persisted task in the same batch", asyn
     expect(icon).toHaveAttribute("data-task-phase", phase);
     expect(icon).toHaveAttribute("aria-hidden", "true");
   }
-  expect(frame?.querySelector("svg.task-status-icon")).toHaveAttribute("data-task-phase", "generating");
+  const aperture = frame?.querySelector(".image-studio-aperture");
+  expect(aperture).toHaveAttribute("data-task-phase", "generating");
+  expect(aperture).toHaveAttribute("aria-hidden", "true");
+  expect(frame?.querySelector(".image-studio-exposure")).toHaveAttribute("aria-hidden", "true");
   const historyButton = screen.getByRole("button", { name: /清晨的海边小屋/ });
   expect(historyButton.querySelector("svg.task-status-icon")).toHaveAttribute("data-task-phase", "generating");
 });

@@ -1,8 +1,9 @@
 import {
-  CircleNotch,
+  Aperture,
   Archive,
   ArrowsOutSimple,
   CheckCircle,
+  CircleNotch,
   Clock,
   ClockCounterClockwise,
   DownloadSimple,
@@ -154,19 +155,32 @@ function GenerationFrame({
   onExit?: () => void;
 }) {
   const { tone, Icon } = statusAppearance(status);
+  const phase = taskStatusPhase(taskStatus);
+  const generating = phase === "generating";
   return (
     <div
       className="image-studio-generation-frame"
       data-tone={tone}
+      data-generating={generating || undefined}
       data-exiting={onExit ? "" : undefined}
       aria-hidden={onExit ? true : undefined}
       onAnimationEnd={onExit}
     >
-      <span className="ui-frame-corners" aria-hidden="true" />
       <span className="image-studio-frame-format">{format}</span>
       <div className="image-studio-frame-content">
-        {taskStatusPhase(taskStatus) ? <TaskStatusIcon status={taskStatus} /> : <Icon aria-hidden="true" />}
-        <h2>{t(status)}</h2>
+        <h2>
+          {generating ? (
+            <span className="image-studio-aperture" data-task-phase={phase} aria-hidden="true">
+              <Aperture />
+            </span>
+          ) : phase ? (
+            <TaskStatusIcon status={taskStatus} />
+          ) : (
+            <Icon aria-hidden="true" />
+          )}
+          {t(status)}
+        </h2>
+        {generating ? <span className="image-studio-exposure" aria-hidden="true" /> : null}
         <p title={prompt}>{prompt}</p>
       </div>
     </div>
@@ -257,6 +271,7 @@ export function StudioBatchResults({
   const active = gallery?.active;
   const slots: StudioSlot[] =
     gallery?.slots ?? Array.from({ length: parameters.generationCount ?? 1 }, (_, i) => ({ key: String(i), status }));
+  const showSlotIcons = Boolean(active) || slots.some(slot => slot.status !== status);
   const [thumbnails, setThumbnails] = useState<ImageReads>({});
   const [originals, setOriginals] = useState<ImageReads>({});
   const [originalCandidate, setOriginalCandidate] = useState<string>();
@@ -478,7 +493,7 @@ export function StudioBatchResults({
                   title={label}
                   data-tone={slotTone}
                 >
-                  {phase ? <TaskStatusIcon status={slot.taskStatus} /> : <Icon aria-hidden="true" />}
+                  {showSlotIcons && (phase ? <TaskStatusIcon status={slot.taskStatus} /> : <Icon aria-hidden="true" />)}
                   {active || slot.status !== status ? (
                     <span className="image-studio-slot-status" aria-hidden="true">
                       {t(slot.status)}
