@@ -2730,7 +2730,9 @@ export function MediaDraftEditor({
                         {chosenCapability?.id === capability.id ? <Check size={16} /> : null}
                       </DropdownMenuItem>
                     ))}
-                    {settings.isPending ? <p role="status">{t("media.editor.availableModelsLoading")}</p> : null}
+                    {settings.isPending ? (
+                      <CanvasLoadingState compact label={t("media.editor.availableModelsLoading")} />
+                    ) : null}
                     {settings.error ? (
                       <div role="alert">
                         {t("media.editor.modelsFailed")}
@@ -3319,6 +3321,7 @@ export function MediaDraftEditor({
         ["READY", "RUNNING", "SUBMITTING"].includes(latestTask.status) ? (
           <EditorFeedbackRow
             tone="neutral"
+            taskStatus={latestTask.cancelRequested ? undefined : latestTask.status}
             action={
               <Button
                 variant="ghost"
@@ -3343,6 +3346,7 @@ export function MediaDraftEditor({
         {!localProcessing && latestTask?.status === "READY" && latestTask.runId === null ? (
           <EditorFeedbackRow
             tone={queue.error ? "warning" : "neutral"}
+            taskStatus={queue.error ? undefined : latestTask.status}
             action={
               <Button
                 variant="ghost"

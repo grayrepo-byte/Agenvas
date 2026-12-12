@@ -468,10 +468,6 @@ body:has(.app-shell--settings) .comfy-capability-dialog .ui-dialog-body {
 .app-shell--settings .media-settings-page {
   gap: 18px;
 }
-.app-shell--settings:has(.media-settings-page) .app-page-header {
-  padding: 18px 0;
-  margin-bottom: 0;
-}
 .app-shell--settings .media-defaults-section {
   padding: 0;
   border: 0;
@@ -495,15 +491,32 @@ body:has(.app-shell--settings) .comfy-capability-dialog .ui-dialog-body {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
 }
+.media-settings-page [data-kind="IMAGE_GENERATION"] {
+  --media-ink: var(--ui-kind-image);
+}
+.media-settings-page [data-kind="VIDEO_GENERATION"] {
+  --media-ink: var(--ui-kind-video);
+}
+.media-settings-page [data-kind="AUDIO_GENERATION"] {
+  --media-ink: var(--ui-kind-audio);
+}
 .media-default-card {
   position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: 10px 48px 10px 14px;
+  padding: 12px 48px 12px 16px;
   border: 1px solid var(--ui-border);
-  border-radius: 12px;
-  background: transparent;
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-panel-shadow);
+  transition:
+    border-color var(--ui-duration),
+    background-color var(--ui-duration);
+}
+.media-default-card:has(.media-default-action:is(:hover, :focus-visible)) {
+  border-color: var(--ui-focus-border);
+  background: var(--ui-surface-raised);
 }
 .media-default-card[data-state="empty"] {
   border-style: dashed;
@@ -523,11 +536,11 @@ body:has(.app-shell--settings) .comfy-capability-dialog .ui-dialog-body {
 .media-default-icon {
   display: grid;
   place-items: center;
-  color: var(--ui-accent-text);
+  color: var(--media-ink);
 }
 .media-default-icon > svg {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
 }
 .media-default-card-name {
   display: block;
@@ -587,7 +600,7 @@ body:has(.app-shell--settings) .comfy-capability-dialog .ui-dialog-body {
 }
 .media-catalog-topline {
   align-items: center;
-  padding: 0 22px;
+  padding: 0 18px;
   border-bottom: 1px solid var(--ui-border);
 }
 .app-shell--settings .media-catalog .media-catalog-topline [data-slot="tabs-list"] {
@@ -720,8 +733,8 @@ body:has(.app-shell--settings) .comfy-capability-dialog .ui-dialog-body {
 }
 .app-shell--settings .media-settings-table th {
   padding: 7px 12px;
-  font-size: 11px;
-  background: color-mix(in srgb, var(--ui-field) 45%, transparent);
+  font-size: var(--ui-text-xs);
+  background: var(--ui-field);
 }
 .app-shell--settings .media-settings-table td {
   padding: 8px 12px;
@@ -756,9 +769,9 @@ body:has(.app-shell--settings) .comfy-capability-dialog .ui-dialog-body {
   padding: 5px;
   width: 16px;
   height: 16px;
-  border-radius: 10px;
-  color: var(--ui-accent-text);
-  background: var(--ui-accent-subtle);
+  border-radius: var(--ui-radius-md);
+  color: var(--media-ink, var(--ui-accent-text));
+  background: color-mix(in srgb, currentColor 10%, transparent);
   border-color: transparent;
 }
 .app-shell--settings .media-table-badges {

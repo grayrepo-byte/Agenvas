@@ -323,6 +323,8 @@
   "auth.setup.statusFailed": "无法读取初始化状态，请稍后重试。",
   "auth.setup.statusLoading": "正在读取初始化状态…",
   "auth.setup.username": "管理员登录名",
+  "auth.shared.hidePassword": "隐藏密码",
+  "auth.shared.showPassword": "显示密码",
   "auth.shared.requestFailed": "请求未完成，请稍后重试。",
   "auth.shared.studioDescription": "在项目中整理素材、编写提示词和查看生成结果。",
   "auth.shared.studioTitle": "媒体创作画布",

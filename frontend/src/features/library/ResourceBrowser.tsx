@@ -92,7 +92,8 @@ export function ResourceBrowser() {
         <LibraryFilterActions
           onClear={hasFilters ? clearFilters : undefined}
           onRefresh={() => void list.refetch()}
-          refreshing={list.isFetching}
+          refreshing={list.isRefetching}
+          refreshDisabled={list.isFetching}
           refreshLabel={t("resources.refresh")}
         />
       </FieldGroup>
@@ -176,6 +177,7 @@ export function ResourceBrowser() {
           className="library-load-more"
           type="button"
           disabled={list.isFetching}
+          loading={list.isFetchingNextPage}
           onClick={() => void list.fetchNextPage()}
         >
           {list.isFetchingNextPage ? t("common.loading") : t("resources.loadMore")}

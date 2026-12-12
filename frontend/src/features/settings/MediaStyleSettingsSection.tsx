@@ -130,8 +130,8 @@ function MediaStyleForm({
           <Button variant="outline" type="button" disabled={busy} onClick={onClose}>
             {t("common.cancel")}
           </Button>
-          <Button type="submit" disabled={busy || conflict || forbidden}>
-            {busy ? t("common.savingProgress") : t("styles.save")}
+          <Button type="submit" loading={save.isPending} disabled={busy || conflict || forbidden}>
+            {save.isPending ? t("common.savingProgress") : t("styles.save")}
           </Button>
         </>
       }
@@ -145,7 +145,13 @@ function MediaStyleForm({
           <p>{stage.current === "thumbnail" && knownStyle ? t("styles.partialUpload") : error.message}</p>
           {stage.current === "thumbnail" && knownStyle ? <p>{error.message}</p> : null}
           {conflict && knownStyle ? (
-            <Button type="button" variant="outline" disabled={busy} onClick={() => refresh.mutate()}>
+            <Button
+              type="button"
+              variant="outline"
+              loading={refresh.isPending}
+              disabled={busy}
+              onClick={() => refresh.mutate()}
+            >
               {t("styles.refreshVersion")}
             </Button>
           ) : null}

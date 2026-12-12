@@ -70,10 +70,13 @@ describe("Comic drama activity", () => {
     expect(screen.getAllByRole("link")).toHaveLength(5);
     for (const name of ["新城 · 关键帧 · 1. 走出车站", "新城 · 视频 · 1. 走出车站", "新城 · 配音 · 安然 · 到了。"]) {
       const link = screen.getByRole("link", { name });
+      expect(link.querySelector('[data-task-phase="generating"]')).toBeVisible();
       expect(link).toHaveAttribute("href", `/?view=shots&episode=${other.id}&shot=${shot.id}`);
     }
     await user.click(screen.getByRole("button", { name: "下一页" }));
-    expect(screen.getByRole("link", { name: "新城 · 成片" })).toBeVisible();
+    const exportLink = screen.getByRole("link", { name: "新城 · 成片" });
+    expect(exportLink).toBeVisible();
+    expect(exportLink.querySelector('[data-task-phase="generating"]')).toBeNull();
     expect(screen.getAllByRole("link")).toHaveLength(1);
     await user.click(screen.getByRole("button", { name: "上一页" }));
     expect(screen.getAllByRole("link")).toHaveLength(5);

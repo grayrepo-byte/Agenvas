@@ -25,7 +25,7 @@ import { HTTP_STATUS, ApiError, getCurrentUser, logout } from "../api/client";
 import { t, useLocale } from "../i18n";
 import { LanguageSelect } from "../i18n/LanguageSelect";
 import { BrandLogo } from "./BrandLogo";
-import { LoadingState } from "./LoadingState";
+import { PageLoadingState } from "./LoadingState";
 import { Notice } from "./PagePrimitives";
 import "./PageShell.css";
 import { useNavigationStore } from "./navigationStore";
@@ -194,19 +194,14 @@ export function PageShell({
   if (session.error instanceof ApiError && session.error.status === HTTP_STATUS.UNAUTHORIZED) {
     return <Navigate to="/login" replace />;
   }
-  if (session.isPending)
-    return (
-      <main className="app-page app-page-loading">
-        <LoadingState label={t("ui.pageShell.sessionLoading")} />
-      </main>
-    );
+  if (session.isPending) return <PageLoadingState label={t("ui.pageShell.sessionLoading")} />;
   const sessionError = (
     <Notice
       tone="danger"
       title={session.data ? t("ui.pageShell.sessionRefreshFailed") : t("ui.pageShell.sessionUnavailable")}
     >
       <p>{session.data ? t("ui.pageShell.sessionRetryHint") : t("ui.pageShell.connectionRetryHint")}</p>
-      <Button variant="outline" type="button" disabled={session.isFetching} onClick={() => void session.refetch()}>
+      <Button variant="outline" type="button" loading={session.isFetching} onClick={() => void session.refetch()}>
         {session.isFetching ? t("common.retrying") : t("ui.pageShell.reconnect")}
       </Button>
     </Notice>
@@ -241,6 +236,7 @@ export function PageShell({
         className={cn("app-nav-item", navigationPath === to && "is-active")}
         aria-current={activePath === to ? "page" : navigationPath === to ? "location" : undefined}
         aria-label={label}
+        title={collapsed ? undefined : label}
       >
         <Icon size={18} weight={navigationPath === to ? "duotone" : "regular"} aria-hidden />
         <span className="app-sidebar-copy">{label}</span>
@@ -319,7 +315,7 @@ export function PageShell({
                   size="icon"
                   className="app-nav-item"
                   type="button"
-                  disabled={signOut.isPending}
+                  loading={signOut.isPending}
                   onClick={() => signOut.mutate()}
                   aria-label={signOutLabel}
                 >

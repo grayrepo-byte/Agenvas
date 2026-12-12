@@ -1,3 +1,4 @@
+import { LoadingState } from "@/shared/ui/LoadingState";
 import { mediaDisplayName } from "../../shared/mediaDisplayNames";
 import { X } from "@/shared/ui/icons";
 import { useQuery } from "@tanstack/react-query";
@@ -106,7 +107,7 @@ export function ImageFunctionConfiguration({
         </Button>
       </header>
       {functions.isPending || settings.isPending ? (
-        <p role="status">{t("app.pageLoading")}</p>
+        <LoadingState compact label={t("app.pageLoading")} />
       ) : functions.error || settings.error ? (
         <p role="alert">
           {(functions.error ?? settings.error)?.message}

@@ -29,8 +29,8 @@ export function CanvasToolMenu({
       <div className="workspace-tool-rail" role="group" aria-label={t("canvas.tools.title")}>
         <ToolHint label={t("canvas.tools.addCard")}>
           <Button
-            variant="ghost"
-            size="icon-sm"
+            variant="default"
+            size="icon"
             aria-label={t("canvas.tools.addCard")}
             className="workspace-add-button"
             aria-haspopup="listbox"

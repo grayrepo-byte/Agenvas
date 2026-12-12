@@ -1,3 +1,4 @@
+import { LoadingState } from "@/shared/ui/LoadingState";
 import { createClientId } from "../../shared/lib/clientId";
 import { FileText, ImageSquare, Images, MusicNotes, VideoCamera } from "@/shared/ui/icons";
 import { PlaceholderIcon } from "@/shared/ui/PlaceholderIcon";
@@ -174,7 +175,7 @@ export function ProjectResourceBrowser({
           />
         </Field>
       </FieldGroup>
-      {list.isPending ? <p role="status">{t("canvas.workspace.resourcesLoading")}</p> : null}
+      {list.isPending ? <LoadingState compact label={t("canvas.workspace.resourcesLoading")} /> : null}
       {list.error ? (
         <div role="alert">
           {list.error.message}

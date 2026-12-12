@@ -71,6 +71,7 @@ export function ThirdPartyPromptSyncControls() {
       <div className="ui-form-actions">
         <Button
           type="button"
+          loading={save.isPending}
           disabled={disabled || !draft || conflict || draft.enabled === settings.data?.enabled}
           onClick={() => {
             if (draft) save.mutate({ enabled: draft.enabled, expectedVersion: draft.version });
@@ -79,7 +80,13 @@ export function ThirdPartyPromptSyncControls() {
           {t("thirdParty.autoSyncSave")}
         </Button>
         {settings.isError || conflict ? (
-          <Button type="button" variant="outline" disabled={busy} onClick={() => void reload()}>
+          <Button
+            type="button"
+            variant="outline"
+            loading={settings.isRefetching}
+            disabled={busy}
+            onClick={() => void reload()}
+          >
             {t("thirdParty.autoSyncReload")}
           </Button>
         ) : null}

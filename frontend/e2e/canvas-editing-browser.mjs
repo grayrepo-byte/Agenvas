@@ -1138,12 +1138,18 @@ async function runTaskMotionRegression(baseUrl) {
           const row = surface.querySelector('.media-card-task-activity, .editor-feedback-row[data-tone="loading"]');
           const icon = row?.querySelector(".task-status-icon, .editor-feedback-icon");
           const iconStyle = icon && getComputedStyle(icon);
+          const animations = surface.getAnimations({ subtree: true });
           return {
             bounds: surface.getBoundingClientRect().toJSON(),
             row: row?.getBoundingClientRect().toJSON() ?? null,
             phase: icon?.getAttribute("data-task-phase") ?? null,
             iconSize: iconStyle?.width ?? null,
-            animationCount: surface.getAnimations({ subtree: true }).length,
+            animationCount: animations.length,
+            onlyPlaneMoves: animations.every(animation =>
+              animation.effect?.target?.matches(".ui-activity--generation .ui-flight-plane"),
+            ),
+            iconColor: iconStyle?.color ?? null,
+            labelColor: row && getComputedStyle(row).color,
           };
         }),
       selectors,
@@ -1163,17 +1169,33 @@ async function runTaskMotionRegression(baseUrl) {
   console.log(`Canvas task state screenshot: ${screenshots}`);
 
   const initial = await readMotion();
-  assert.deepEqual(animationCounts(initial), [0, 0, 0], "Queued and generating cards remain still");
+  assert.deepEqual(animationCounts(initial), [0, 1, 1], "Only confirmed generation has one paper plane in flight");
+  assert.ok(
+    initial.every(sample => sample.onlyPlaneMoves),
+    "Task text and surfaces stay still",
+  );
   assert.deepEqual(
     initial.map(sample => sample.phase),
     ["queued", "generating", "generating"],
   );
   for (const sample of initial) {
     assertRowFits(sample);
-    assert.equal(sample.iconSize, "14px");
+    assert.equal(sample.iconSize, sample.phase === "queued" ? "20px" : "40px");
+    assert.notEqual(sample.labelColor, "rgba(0, 0, 0, 0)");
   }
 
+  await page(() => window.__agenvasCanvasEditingFixture.setTaskStatus("synthetic-card-0", "READY"));
   await click(`${card("synthetic-card-0")} .content-card-body`);
+  await waitFor(
+    (selector, text) => document.querySelector(`${selector} [data-tone="loading"]`)?.textContent.trim() === text,
+    textEditor,
+    queued,
+  );
+  await waitForStableViewport();
+  const [queuedText] = await readMotion([textEditor]);
+  assert.equal(queuedText.phase, "queued");
+  assert.equal(queuedText.animationCount, 0, "Text tasks wait without simulating generation");
+  await page(() => window.__agenvasCanvasEditingFixture.setTaskStatus("synthetic-card-0", "RUNNING"));
   await waitFor(
     (selector, text) => document.querySelector(`${selector} [data-tone="loading"]`)?.textContent.trim() === text,
     textEditor,
@@ -1184,7 +1206,11 @@ async function runTaskMotionRegression(baseUrl) {
   await page(image => window.__agenvasCanvasEditingFixture.setTaskStatus(image, "SUBMITTING"), ids[0]);
   await waitForLabels(generating, generating, generating);
   const [text, ...media] = await readMotion([textEditor, ...cards]);
-  assert.deepEqual(animationCounts([text, ...media]), [1, 0, 0, 0]);
+  assert.deepEqual(animationCounts([text, ...media]), [1, 1, 1, 1]);
+  assert.ok([text, ...media].every(sample => sample.onlyPlaneMoves && sample.phase === "generating"));
+  assert.equal(text.row.height, queuedText.row.height, "Text feedback keeps its line height");
+  assert.equal(new Set(media.map(sample => sample.iconColor)).size, 3, "Each media kind has a distinct wing colour");
+  await screenshot("canvas-task-generating");
   for (const [index, sample] of media.entries()) {
     assertRowFits(sample);
     assert.deepEqual(sample.bounds, beforeQueue[index].bounds, "Leaving the queue keeps the card geometry");
@@ -1196,7 +1222,7 @@ async function runTaskMotionRegression(baseUrl) {
   await waitForLabels(generating, generating, generating);
   await screenshot("canvas-task-generating-reduced-motion");
   await setMotionPreference("no-preference");
-  assert.deepEqual(animationCounts(await readMotion([textEditor, ...cards])), [1, 0, 0, 0]);
+  assert.deepEqual(animationCounts(await readMotion([textEditor, ...cards])), [1, 1, 1, 1]);
 
   await clickNamed("button", "canvas.workspace.closeEditor");
   await waitFor(selector => !document.querySelector(selector), textEditor);
@@ -1206,13 +1232,20 @@ async function runTaskMotionRegression(baseUrl) {
   await waitFor(() => Boolean(document.querySelector(".workspace-editor-content .media-draft-editor")));
   await waitForStableViewport();
   const selected = await readMotion();
-  assert.deepEqual(animationCounts(selected), [0, 0, 0], "Selected cards retain the same steady indicators");
+  assert.deepEqual(animationCounts(selected), [1, 1, 1], "Selecting media keeps a single indicator per node");
+  assert.equal(
+    await page(
+      () => document.querySelectorAll(".media-draft-editor .ui-activity--generation[data-animated=true]").length,
+    ),
+    0,
+    "The editor does not repeat a card's generation animation",
+  );
   assertRowFits(selected[0]);
   await setMotionPreference("reduce");
   assert.deepEqual(animationCounts(await readMotion()), [0, 0, 0]);
   await waitForLabels(generating, generating, generating);
   await setMotionPreference("no-preference");
-  assert.deepEqual(animationCounts(await readMotion()), [0, 0, 0]);
+  assert.deepEqual(animationCounts(await readMotion()), [1, 1, 1]);
 
   await page(([, video, audio]) => {
     window.__agenvasCanvasEditingFixture.setTaskStatus(video, "FAILED");
@@ -1220,7 +1253,7 @@ async function runTaskMotionRegression(baseUrl) {
   }, ids);
   await waitForLabels(generating, message("media.card.generationFailed"), message("common.canceled"));
   const afterTerminal = await readMotion();
-  assert.deepEqual(animationCounts(afterTerminal), [0, 0, 0]);
+  assert.deepEqual(animationCounts(afterTerminal), [1, 0, 0]);
   assert.ok(afterTerminal.slice(1).every(sample => sample.row === null));
   await page(image => window.__agenvasCanvasEditingFixture.setTaskStatus(image, "UNKNOWN"), ids[0]);
   await waitForLabels(
@@ -1231,6 +1264,7 @@ async function runTaskMotionRegression(baseUrl) {
   const terminal = await readMotion();
   assert.deepEqual(animationCounts(terminal), [0, 0, 0]);
   assert.ok(terminal.every(sample => sample.row === null));
+  await screenshot("canvas-task-terminal");
   const fixture = await evidence();
   assert.deepEqual(
     fixture.requests.filter(request => request.method !== "GET"),

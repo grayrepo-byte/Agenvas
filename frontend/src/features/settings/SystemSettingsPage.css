@@ -37,6 +37,34 @@
 .app-shell--settings .system-settings-tab > svg {
   margin-top: 0;
 }
+.app-shell--settings .system-settings-tab[data-state="active"] > svg {
+  color: var(--ui-accent-text);
+}
+.app-shell--settings #local-asr .ui-stack > p {
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-text-md);
+  line-height: 1.65;
+}
+.app-shell--settings #local-asr .ui-stack > .ui-muted {
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.app-shell--settings #local-asr .ui-stack > p a {
+  color: var(--ui-accent-text);
+  text-underline-offset: 3px;
+}
+.app-shell--settings #local-asr .ui-stack > p a:is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+.app-shell--settings #local-asr .ui-form-actions:has([role="switch"]) {
+  padding-block: var(--ui-space-3);
+  border-block: 1px solid var(--settings-rule);
+  font-size: var(--ui-text-md);
+}
+.app-shell--settings #local-asr .ui-form-actions:has([role="switch"]) [data-ui-button] {
+  margin-inline-start: auto;
+}
 .app-shell--settings .system-settings-tab > span {
   min-width: 0;
   overflow-wrap: anywhere;

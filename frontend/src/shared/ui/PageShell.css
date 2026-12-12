@@ -2,7 +2,7 @@
   --sidebar-width: var(--ui-sidebar-width);
   display: grid;
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
-  transition: grid-template-columns 280ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: grid-template-columns var(--ui-motion-enter) var(--ui-ease-out);
 }
 .app-shell--collapsed {
   --sidebar-width: var(--ui-sidebar-width-collapsed);
@@ -115,7 +115,7 @@
   position: absolute;
   left: 0;
   width: 3px;
-  height: 16px;
+  height: 18px;
   border-radius: 2px;
   background: var(--ui-accent);
 }
@@ -221,12 +221,6 @@
 }
 .app-page-main > .ui-notice {
   margin-bottom: var(--ui-space-5);
-}
-.app-page-loading {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--ui-space-8);
 }
 .app-skip-link {
   position: fixed;

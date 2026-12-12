@@ -1,3 +1,4 @@
+import { EditorFeedbackRow } from "./EditorFeedbackRow";
 import { createClientId } from "../../shared/lib/clientId";
 import { ArrowsOutSimple, MagicWand, Translate } from "@/shared/ui/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -298,10 +299,12 @@ function PromptToolDialog({
       {generated && !available ? <p>{t("audio.promptTools.modelSetupHint")}</p> : null}
       {run.error ? <p role="alert">{t("audio.promptTools.submitFailed", { "0": run.error.message })}</p> : null}
       {tasks.error || versions.error ? <p role="alert">{t("audio.promptTools.resultUnavailable")}</p> : null}
-      {task && task.status !== "SUCCEEDED" ? (
-        <p role="status">
-          {isMediaTaskRunning(task) ? t("audio.promptTools.generatingHint") : taskErrorDetail(task.errorCode)}
-        </p>
+      {task && isMediaTaskRunning(task) ? (
+        <EditorFeedbackRow tone="loading" taskStatus={task.status}>
+          {task.status === "READY" ? t("tasks.status.queued") : t("audio.promptTools.generatingHint")}
+        </EditorFeedbackRow>
+      ) : task && task.status !== "SUCCEEDED" ? (
+        <p role="status">{taskErrorDetail(task.errorCode)}</p>
       ) : null}
       {output ? (
         <label>

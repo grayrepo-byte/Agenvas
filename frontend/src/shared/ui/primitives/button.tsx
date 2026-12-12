@@ -2,6 +2,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import { Slot } from "radix-ui";
 import * as React from "react";
+import { ActivityIndicator } from "../ActivityIndicator";
 import { pressFeedback } from "../pressFeedback";
 
 const buttonVariants = cva(
@@ -44,15 +45,21 @@ function Button({
   variant = "default",
   size = "default",
   asChild = false,
+  loading = false,
+  children,
   ripple = variant !== "media-overlay" && variant !== "link" && size !== "content",
   ...props
 }: React.ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & {
     asChild?: boolean;
+    /** For native button requests. Keep the caller's label, replacing its decorative icon. */
+    loading?: boolean;
     /** Content and media controls keep their own feedback unless explicitly opted in. */
     ripple?: boolean;
   }) {
   const Comp = asChild ? Slot.Root : "button";
+  // Radix slots must receive exactly their original child, including its own handlers.
+  const busy = loading && !asChild;
 
   return (
     <Comp
@@ -63,7 +70,17 @@ function Button({
       data-size={size}
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
-    />
+      {...(busy && { disabled: true, "aria-busy": true, "data-loading": "" })}
+    >
+      {busy ? (
+        <>
+          <ActivityIndicator />
+          {children}
+        </>
+      ) : (
+        children
+      )}
+    </Comp>
   );
 }
 

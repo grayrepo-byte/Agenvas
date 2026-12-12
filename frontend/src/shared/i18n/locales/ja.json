@@ -323,6 +323,8 @@
   "auth.setup.statusFailed": "初期設定の状態を確認できません。しばらくしてから再試行してください。",
   "auth.setup.statusLoading": "初期設定の状態を確認中…",
   "auth.setup.username": "管理者のユーザー名",
+  "auth.shared.hidePassword": "パスワードを非表示",
+  "auth.shared.showPassword": "パスワードを表示",
   "auth.shared.requestFailed": "リクエストを完了できませんでした。しばらくしてから再試行してください。",
   "auth.shared.studioDescription": "プロジェクトで素材を整理し、プロンプトを書いて生成結果を確認できます。",
   "auth.shared.studioTitle": "メディア制作キャンバス",

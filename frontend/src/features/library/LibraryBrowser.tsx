@@ -228,7 +228,8 @@ export function LibraryBrowser({
             <LibraryFilterActions
               onClear={hasFilters ? clearFilters : undefined}
               onRefresh={() => void list.refetch()}
-              refreshing={list.isFetching}
+              refreshing={list.isRefetching}
+              refreshDisabled={list.isFetching}
               refreshLabel={t("library.browser.refresh")}
             >
               <Toggle
@@ -276,13 +277,9 @@ export function LibraryBrowser({
         )
       ) : null}
       {list.isPending ? (
-        page ? (
-          <div className="library-loading">
-            <LoadingState compact label={t("library.browser.loading")} />
-          </div>
-        ) : (
-          <p>{t("library.browser.loading")}</p>
-        )
+        <div className={page ? "library-loading" : undefined}>
+          <LoadingState compact label={t("library.browser.loading")} />
+        </div>
       ) : null}
       {list.error ? (
         page ? (
@@ -432,6 +429,7 @@ export function LibraryBrowser({
           className={page ? "library-load-more" : undefined}
           type="button"
           disabled={list.isFetching}
+          loading={list.isFetchingNextPage}
           onClick={() => void list.fetchNextPage()}
         >
           {list.isFetchingNextPage ? t("common.loading") : t("library.browser.loadMore")}

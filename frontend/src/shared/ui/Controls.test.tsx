@@ -9,6 +9,27 @@ import { Input } from "./primitives/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./primitives/tabs";
 
 describe("shared controls", () => {
+  it("keeps a pending button named, blocks repeat clicks and restores the original control", async () => {
+    const click = vi.fn();
+    const { rerender } = render(
+      <Button loading onClick={click}>
+        Saving
+      </Button>,
+    );
+    const user = userEvent.setup();
+    const button = screen.getByRole("button", { name: "Saving" });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("aria-busy", "true");
+    expect(button.querySelector(".ui-activity")).toHaveAttribute("aria-hidden", "true");
+    await user.click(button);
+    expect(click).not.toHaveBeenCalled();
+    rerender(<Button onClick={click}>Save</Button>);
+    expect(button).not.toHaveAttribute("aria-busy");
+    expect(button.querySelector(".ui-activity")).toBeNull();
+    await user.click(button);
+    expect(click).toHaveBeenCalledTimes(1);
+  });
+
   describe("press feedback", () => {
     afterEach(() => {
       vi.unstubAllGlobals();

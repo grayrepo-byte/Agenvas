@@ -15,6 +15,7 @@ import {
   type PreviewCharacterBindings,
 } from "../../shared/api/client";
 import { t, useLocale, type MessageKey } from "../../shared/i18n";
+import { LoadingState } from "../../shared/ui/LoadingState";
 import { Dialog } from "../../shared/ui/Dialog";
 import { Select } from "../../shared/ui/Select";
 import { Alert, AlertDescription } from "../../shared/ui/primitives/alert";
@@ -310,7 +311,7 @@ export function CharacterBindingsDialog({
         <Button type="button" variant="outline" onClick={() => setManagerOpen(true)}>
           {t("character.manage")}
         </Button>
-        {index.isPending ? <p role="status">{t("common.loading")}</p> : null}
+        {index.isPending ? <LoadingState compact label={t("common.loading")} /> : null}
         {index.error ? (
           <Alert variant="destructive">
             <AlertDescription>

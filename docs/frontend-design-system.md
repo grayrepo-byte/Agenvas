@@ -4,15 +4,23 @@
 
 ## 全系统视觉
 
-登录与初始化在桌面使用产品说明和凭证表单双栏，窄屏采用单列布局。项目、漫剧、资产、Skill 和设置页共用分组导航。折叠后，悬停或键盘聚焦可显示入口名称。漫剧工作台将项目标为所属位置，页头显示当前项目名。手机顶部第一行保留标识、语言、账号与退出，第二行横向滚动到当前入口。项目页把「新建项目」和「新建漫剧」并列放在页头，浏览区使用侧栏外的全部宽度。项目画幅和生图取景框共享两处角标。简体中文与日语按页面 `lang` 使用相应的本机字体栈与严格断行规则。
+登录与初始化在桌面使用产品说明和凭证表单双栏，窄屏采用单列布局。项目、漫剧、资产、Skill 和设置页共用分组导航。折叠后，悬停或键盘聚焦可显示入口名称。漫剧工作台将项目标为所属位置，页头显示当前项目名。手机顶部第一行保留标识、语言、账号与退出，第二行横向滚动到当前入口。项目页把「新建项目」和「新建漫剧」并列放在页头，浏览区使用侧栏外的全部宽度。项目画幅由比例图标标明，生图与视频工作台用取景框标明草稿画幅。简体中文与日语按页面 `lang` 使用相应的本机字体栈与严格断行规则。
 
-项目默认以网格呈现。点阵预览区按项目实际画幅绘制取景框与三分线，项目名、画幅和更新时间下置。波形的线条与配色由项目 ID 在本地确定，改名、排序和筛选不改变图案。归档时图案转为灰色。波形仅用于视觉识别，不读取项目素材，也不充当媒体预览。列表以小画幅、名称、比例、时间和操作横向排列，窄屏收起小画幅。活动项目的标题链接覆盖卡片或整行，重命名与归档独立响应。归档项目显示状态和删除入口。切换网格与列表只改变布局，沿用同一组卡片与编辑状态。
+登录与初始化共用水豚导演插画，窄屏将语言按钮放在插画右上角，手机横屏压缩为横幅。凭证和项目搜索使用 shadcn `InputGroup`，输入框与两侧的图标和按钮共享边框。密码默认隐藏，按下显隐按钮可保留输入光标。焦点移出密码组、窗口失焦或提交表单时恢复隐藏。初始化安全提示始终位于凭证之前。
+
+项目默认以网格呈现。2:1 的封面完整展示插画，项目名、比例图标、画幅和更新时间放在下方。归档后插画转为灰色。列表用小型插画保留视觉线索。标题链接覆盖活动项目的整张卡片或整行，重命名与归档独立响应。归档项目显示状态和删除入口。首次使用的项目空态复用导演插画。
+
+封面从两张本地图集的 16 幅场景中选取，仅作识别。项目 ID 决定起始位置，按接口返回顺序避开前六个已用场景。搜索、改名、切换视图和追加分页保留已有配图。项目增删或归档改变相邻顺序时，发生冲突的配图可能调整。选图不读取项目名称、私有媒体或提示词。
+
+搜索框内的清除按钮和 Esc 都能清空搜索并保留输入焦点。切换显示方式、筛除再找回项目时保留改名草稿及版本。开始改名时选中原名，冲突后继续编辑保留已输入的文字，按 Esc 取消后焦点回到该项目的重命名按钮。输入法组合期间不接管 Esc。
 
 两个创建入口复用公共表单弹窗，打开时聚焦项目名称。普通项目用 `ToggleGroup` 并排展示三个画幅，选中项着色并显示勾选图标，指针停留时仍保留选中颜色。小屏把图形下的标签缩为比例数字，保留完整的可访问名称。漫剧只读展示竖屏 9:16 与创建后的去向。提交中禁用关闭和重复提交，失败后保留输入。
 
 画布空态将文字、图片、音频和视频集中在一排。左下角的缩略图、快捷键与缩放栏共用一个浮层。矮屏打开概览后，左侧工具栏在概览上方独立滚动。窄屏画布提供只读预览、提示和导演入口。图片工作台在中轴展示图片、取景框和结果缩略图，视频工作台使用实际封面与播放器。素材、参考图库和模板将筛选、缩略图及元数据分区。
 
-生图和视频工作台共用草稿取景框，已知比例时随选择变化，比例未知时仅保留媒体图标。取景框与波形不参与交互，真实媒体和任务状态优先显示。触屏下的参考素材移除操作始终可见，历史抽屉关闭后立即恢复焦点。
+画布创建菜单、节点标题、工作台、资产与媒体配置沿用统一的类型色。文字、图片、音频、视频各用蓝、青绿、紫、暖橙色的图标，并保留名称或可访问标签。空画布中央打开的创建菜单居中，工具栏入口打开的菜单靠近加号，按 Esc 返回原入口。
+
+生图和视频工作台共用页头、创作面板与草稿取景框，已知比例时随选择变化，比例未知时仅保留媒体图标。四角和中点刻度不参与交互，真实媒体和任务状态优先显示。触屏下的参考素材移除操作始终可见，历史抽屉关闭后立即恢复焦点。
 
 ### 按压与弹层反馈
 
@@ -22,7 +30,9 @@
 
 ### 品牌素材
 
-`frontend/src/assets/brand` 内的 `agenvas-mark.webp` 和 `agenvas-favicon-v2.png` 随前端构建分发。横版标识由应用排版，功能图标通过公共 Phosphor 入口引入。
+`frontend/src/assets/brand` 内的 `agenvas-mark.webp`、`agenvas-favicon-v2.png`、`director-at-dusk.webp`、`project-landscapes.webp`、`project-journeys.webp`、`night-flight.webp` 和 `night-flight-portrait.webp` 随前端构建分发。横版标识由应用排版，功能图标通过公共 Phosphor 入口引入。导演插画、项目图集和夜空背景由内置 GPT Image 生成，转为本地 WebP，页面展示无需外部图像服务。纸飞机、星光和轨迹由 SVG 与 CSS 绘制。
+
+品牌插画使用统一的饱和度和亮度。悬停或键盘聚焦网格封面时，在允许动效的系统中恢复原色。夜空的上部融入石墨灰面板，天际线保留灰蓝和少量暖光。调色仅限内置装饰插画，实际素材和生成结果始终保留原色。
 
 <details>
 <summary>GPT Image 生成提示词</summary>
@@ -31,11 +41,56 @@
 
 Design a production-ready refreshed app icon for Agenvas, a self-hosted AI creative filmmaking canvas. The attached image is the existing brand mark and the visual edit target. Keep it recognizably the same friendly right-facing capybara silhouette, including the broad blunt nose, two small rounded ears, small single dark eye, and warm understated cheek. Refine the curves for a balanced strong silhouette and superb 16-pixel favicon recognition. Graphic treatment: very flat ink and ice-blue screenprint, a limited palette of pale glacier cornflower blue #9db9ff and sapphire-blue #6293ee, deep ink #101622 for the face details, a small clean off-white chin only if needed, optional restrained tonal transition within the face with no photographic detail. The animal mark itself is the only object. Fill 88–92% of a centered square with equal optical margins on a truly transparent canvas. Hard clean antialiased edges. No bounding tile, no border, no halo, no lighting outside the silhouette, no shadow, no type, no logo sheet, no extra symbols. One single isolated square logo.
 
+**水豚导演插画**（`director-at-dusk.webp`）
+
+A single extraordinary original hand-painted cinematic illustration for Agenvas, an artist's AI creative studio. Generate square 1:1 full bleed ART ONLY, ZERO typography. A small warm caramel-brown capybara film director with a striking vivid vermilion long scarf fluttering left in the wind, a little old-fashioned black twin-reel movie camera on a tripod beside it, both on the crest of a windswept dark blue grassy coastal bluff observing a distant dreamlike luminous island city in the clouds at blue hour. A few tiny birds and a paper airplane float past. Aim for a memorable, serene, high-end Japanese animated movie keyframe, super art-directed original production design, immense sweeping sky, big masses of extravagant billowing cumulus lit at the edges pale icy cyan, apricot and shell pink by the last light, a slender crescent high in the ultramarine sky, a few stars, cinematic depth, hand-drawn expressive details, lush gouache brush texture, rich dramatic shadows, layered cobalt headlands and glittering reflections on a vast ocean. Captivating luminous blues, decisive and uncluttered. The capybara and movie camera are the unmistakeable main storytelling silhouette in left-facing or right-facing profile, placed near the image center at x46%, y54% with their feet at y63%, about 20 percent of image height, rim-lit and charming with a blunt rectangular snout and small rounded ears, no hat, no humans. The capybara is behind the camera like a director filming the view. Important elements in central 60% so it crops equally well in portrait and landscape. Top left deep blue and quiet, bottom 28% mostly dark midnight navy meadow sloping away in foreground, minimal detail, designed for future white title overlay. Do not add any text, letters, logos, film frame, margins, interface, watermarks or borders. Not photoreal or 3D.
+
+**自然风景图集**（`project-landscapes.webp`）
+
+Generate ONE production illustration sprite atlas for a premium filmmaker's application. A square canvas. EXACTLY EIGHT separate, beautifully art-directed, widescreen background paintings laid out in a precise even 2 columns × 4 rows contact sheet, all the way to the edge. Each rectangle exactly half the full canvas width and one quarter of the full canvas height, each panel 2:1 landscape. Zero margins, NO gutters, NO divider lines, NO frame or borders. The image content in adjacent tiles touches at the edges. No type, no text anywhere in image. Never let scenery cross between panels.
+
+Style: each panel could be a tiny collectible art print. Original cinematic Japanese animation art direction meets mid-century illustrated travel posters, stylized gouache on textured paper with restrained fine grain, soft painterly edge work and very decisive graphic silhouettes. A single clear focal point with plenty of beautiful negative space per composition. Sophisticated controlled colors, rich dark navy shadows and luminous highlights. Emotive, atmospheric, restrained. Different compositions for each individual panel. A recurring touch of vermilion or apricot somewhere in each image. NO generic stock render, NO 3D, NO typography, NO artificial wavy abstract patterns. Every panel must read at thumbnail size. Keep subjects away from the edges.
+
+Top row LEFT: A tall ivory lighthouse with a small red lantern room on a dramatic ink blue coastal cliff to the right, glowing windows, luminous pale gold clouds low in a vast blue hour sky, a few gulls, calm sea at dusk. Top row RIGHT: A single big pale lemon-yellow paper airplane flying in a sunbeam across a very simple warm terracotta and deep burgundy architectural courtyard with sculptural arches, strong diagonal late-afternoon shadows, very graphic and minimal.
+Second row LEFT: atmospheric nocturnal rooftops of a Japanese city with a bright apricot observation tower at right and lights in a few windows, muted plum and midnight blue sky, a small thin luminous crescent. Second row RIGHT: a tiny classic red single-car passenger train on a high viaduct crossing a sunlit mint green valley with tall forested hills layered in mist and distant mountains.
+Third row LEFT: a lone scarlet hot air balloon above a landscape of snow-capped pale blue alpine peaks and glacier mist with clean icy morning sky. Third row RIGHT: a tiny dark silhouette of a cyclist in a light shirt on a country road among sunny golden ginkgo trees, falling yellow leaves, intense amber autumn afternoon, enchanting sunlight and lavender shadows.
+Bottom row LEFT: a tiny white observatory dome on a quiet ridge seen from far away under a spectacular midnight cobalt starfield with a single bright diagonal comet and a peach glow right at the horizon. Bottom row RIGHT: a vermilion canoe holding one small distant paddler on a still jade lake, luminous peach sunlight reflecting softly off the smooth water and a silhouette of dark pines reflected near the edge, calm and elegant.
+
+EIGHT equal full-bleed panels in 2 columns and 4 rows. Grid divisions at x = 50%, y = 25%, 50%, 75%. No labels or borders.
+
+**旅途场景图集**（`project-journeys.webp`，参考自然风景图集）
+
+Create a SECOND sprite atlas for the same collection of premium animated-film art prints as the supplied sheet. Preserve the precise layout and lovely simplified painterly style of the reference, with eight all-new scenes. ONE square canvas, EXACTLY EIGHT different original very wide background paintings in a perfect 2-column x 4-row grid just like the input. Each rectangular 2:1 composition fills its own half-width, quarter-height area, all the way to the edge of its cell. NO margins, gutters, frame, grid lines, lettering, typography or labels. Adjacent pictures meet precisely at halfway across the canvas horizontally, and at 25%, 50%, 75% of canvas height vertically.
+Use the reference for illustration style and layout ONLY; NEW SCENES throughout. Restrained and very beautiful Japanese animated film background paintings, gouache and matte silkscreen illustration, controlled luminous colors with sophisticated navy shadows, atmospheric perspective, grain on paper, strong graphic silhouettes and wonderfully spare compositions that read beautifully at thumbnail size. Single focal point, simple background, elegant negative space. Aim for visual variety across the sheet. Precise architectural detail where needed but no visual clutter.
+Top left: a vintage ivory 1960s roadster photographed in perfect side profile parked in the shadow of a tall palm, a flat Mediterranean turquoise seafront with tiny distant boats, warm limestone wall on the right, summer breeze.
+Top right: interior, a single white cat sitting on the wooden windowsill looking out at a rosy peach city sunset, navy silhouette of a potted plant and dark blue curtains framing both edges. Painterly and intimate.
+Second row left: a red and cream vintage biplane seen from slightly above in three quarter profile suspended near the center, in a clean sky of deep ultramarine with big soaring luminous white cumulus formations in the lower half, a few thin handpainted wisps.
+Second row right: a solitary elegant gold ginkgo tree turning yellow in an ancient walled sage-green courtyard with a large circular moon gate, geometric composition with slanting shafts of sunlight, a few tiny falling leaves caught in the light.
+Third row left: still life of a single orange fruit with two green leaves on the stem, on an ivory plate beside a carafe of water on a lapis blue table. Bold long diagonal shadow on a pale lemon background. Late-afternoon light and caustics. Minimal bold graphic composition.
+Third row right: exterior dark green corner florist's shop on a rainy night, one big warm amber lit window full of potted plants & flowers casting cinematic reflections across the wet pavement, an abandoned bicycle, slate blue shadows, no people, no signage.
+Bottom row left: a single white egret with outstretched wings gliding leftwards over an expanse of atmospheric coral pink and deep burgundy mountains fading into mist at dawn, particularly minimal and serene composition.
+Bottom row right: a tiny illuminated red-roofed A-frame cabin surrounded by snow-laden evergreens in white snow, blue hour, snowflakes, deep cobalt ink-blue sky and a small silver moon.
+No words ANYWHERE, no 3D graphics, no waves, no mockups, no borders. 2 columns x 4 rows, eight EXACTLY EQUAL SIZED full bleed wide art prints.
+
+**夜航横幅**（`night-flight.webp`）
+
+Create one exquisite ultra-wide LANDSCAPE 2.25:1 original hand-painted panoramic animation background. This is an atmospheric night sky plate, full-bleed, ART ONLY. Very spare and beautifully understated with a vast, very dark clean midnight blue sky and an ocean of softly billowing moonlit clouds at the bottom. A cinematic high altitude night flight above the clouds looking out into the infinite night sky. Sophisticated hand-painted Japanese animated film gouache cel background, immense atmospheric depth, tiny fine brush texture and subtle paper grain, delicate rim light like a screenprint, crisp cloud silhouettes with layered shadows in the foreground. Rich restrained blues: nearly black ink navy across the top and center, descending to gentle cobalt and luminous cornflower just above the very low horizon. Dramatic dark indigo foreground cumulus cloud banks frame only the lower left and lower right corners, with a few very delicate warm apricot and pale icy blue edges kissed by the last sunlight, giving way to a very distant fine warm glow on the low horizon at the bottom center. The entire upper 70 percent of the picture is empty, beautiful negative space in deep almost-black indigo with ONLY a restrained scattering of tiny pinprick ivory stars, no central subjects. All clouds hug the bottom edge. Night. Minimal, refined, breathtaking, quiet and expansive. The central open region must be particularly dark and uncluttered. NO moon, no sun, no streaks or shooting stars, no galaxies, no giant stars, no aurora, no mountains, no ground, no buildings, no characters or animals, no aircraft, no birds, no plane, no lettering, no text, no borders, no signs, no interface or graphic marks.
+
+**夜航竖幅**（`night-flight-portrait.webp`，参考夜航横幅）
+
+Produce a PORTRAIT 9:16 companion background to this landscape-format painting, re-composed for a tall mobile screen. Match the exact restrained hand-painted quality, colours, textures and lighting of this reference artwork. Extend the midnight ink-blue tiny-star sky upward to create abundant negative space. Keep the center deep dark blue. Repaint the lower cloud banks as magnificent billowing clouds at their natural round proportions along the lower left and lower right edges; keep the warm narrow vanishing point of the horizon at bottom center. Clouds only in the BOTTOM 23% of the canvas. The upper 77 percent should be spacious dark navy with a few scattered pinprick starlights, just as the reference, quiet and uncluttered. Only a subtle luminous cobalt glow at the very low horizon. The subject is sky above cloud tops at night. No moon, no planet, no shooting stars, no aurora, no bird or plane, no people, no objects, no physical ground, no lettering or interface or border, no text, no bands or panels. A single full-bleed tall atmospheric film background.
+
 </details>
 
 主色上的文字使用深色 `--ui-accent-foreground`。危险操作使用 `--ui-danger-fill` 和 `--ui-danger-foreground`。可见的键盘焦点沿用公共焦点变量，媒体选择使用细描边。颜色同样适用于 body Portal。
 
-公共 `LoadingState` 用于页面、弹窗等读取反馈，展示状态文字、像素动画和可选耗时，并尊重减少动态效果偏好。导演对话的运行与工具状态保留常亮文字。图片工作台在原尺寸预览区内用小图标和文字说明等待状态。新批次的首张图片可显示时执行一次 240ms 原位淡入，减少动态效果时直接切换。
+### 加载与等待
+
+页面尚不可操作时，`PageLoadingState` 居中呈现夜航插画、Agenvas 字标和当前状态。允许动态效果时等待 180ms 再淡入，快速导航可直接显示内容。项目列表首次读取时使用与当前视图同宽的静态骨架，工具栏显示一个读取提示。刷新和翻页保留已有项目，仅在对应操作处显示忙碌状态。
+
+`LoadingState` 在面板、弹窗和内联读取提示中显示三片折纸。有可靠起始时间时才显示耗时。`Button` 的 `loading` 属性禁用原生按钮并报告 `aria-busy`。图标只作装饰，按钮保留可访问名称。模板上传、移除、关闭清理与保存分别反馈，Skill 发布触发的保存不重复显示动画。
+
+`ActivityIndicator` 用三片依次亮起的折纸表现短时读取与提交，周期 1.35 秒。已确认的生成用纸飞机，4.8 秒完成一次滑行起伏。启动页与主预览的星光、尾迹和流星只在插画区域活动。图标以外的文字、历史行和批次缩略图保持静止。系统偏好减少动态效果时保留静态图形与文字。
 
 ### 空态与媒体占位图标
 
@@ -52,13 +107,13 @@ Design a production-ready refreshed app icon for Agenvas, a self-hosted AI creat
 | 状态 | 任务状态值 | `TaskStatusIcon` 图标 |
 | --- | --- | --- |
 | 排队 | `READY` | 时钟 |
-| 生成中 | `SUBMITTING`、`RUNNING`、`WAITING_PROVIDER` | 开口圆环 |
+| 生成中 | `SUBMITTING`、`RUNNING`、`WAITING_PROVIDER` | 纸飞机 |
 | 失败 | `FAILED` | 警告圆 |
 | 取消 | `CANCELED` | 停止方块 |
 
-画布媒体节点在结果区居中显示 14px 静态时钟或开口圆环，状态文字与图标同行。
+画布媒体节点在排队时并排显示静态时钟与文字。开始生成后，在较暗的云层上显示 40px 纸飞机，机翼沿用媒体类别色，状态文字位于下方。每个节点仅纸飞机本身轻微移动，底部编辑器不重复播放同一媒体任务的动效。
 
-生图主预览在已确认的生成阶段通过 `BrandLogo` 显示 Agenvas 的蓝色水豚标识。常规画幅的 40px 标识位于状态文字上方，矮画幅内缩至 32px 并与文字同行。柔和的斜向高光限定在标识轮廓内，与状态文字下方 76×2px 的细线同步，每 2.6 秒扫过一次。减少动态效果时两处高光均静止。动效只表达活动，完成数量仍按已归档结果计数。批次胶片槽均未产出、状态与主预览一致时，仅显示编号，辅助技术仍可读取每个槽的状态。混合状态或已有部分媒体时保留各槽位的独立反馈。
+生图与视频工作台的主预览在确认生成后展示夜空、折纸飞机、状态文字与本次提示词。常规图标使用 80px，窄屏缩至 56px，矮屏缩至 48px。横竖背景由容器比例决定。完成数量按已归档结果计数。批次胶片槽均未产出、状态与主预览一致时仅显示编号，辅助技术仍可读取每个槽的状态。混合状态或已有部分媒体时保留各槽位的独立反馈。新批次首张图片可显示时执行一次 240ms 原位淡入，减少动态效果时直接切换。
 
 客户端提交和回执待确认、未知、阻断、归档恢复以及媒体读取失败继续显示各自的文案和操作。
 
@@ -79,7 +134,8 @@ Design a production-ready refreshed app icon for Agenvas, a self-hosted AI creat
 | 输入框、搜索组合、按钮、复选框、开关、Tab、选项组与字段的公共外观 | `frontend/src/shared/ui/Controls.css`，由 `styles.css` 全局加载，覆盖页面、画布与 Portal |
 | Phosphor 图标与图标类型 | `frontend/src/shared/ui/icons.ts`，按实际使用的 CSR 图标逐个导出 |
 | 空态图标 | `shared/ui/PlaceholderIcon.tsx`，通用空态通过 `EmptyState` 的 `placeholder` 参数引用 |
-| 本地波形与工作台取景框 | `shared/ui/StudioWave.tsx`、`StudioViewfinder.tsx`、`StudioWorkspace.css` |
+| 项目配图与工作台取景框 | `features/projects/ProjectsPage.tsx`、`shared/ui/StudioViewfinder.tsx` 和 `StudioWorkspace.css` |
+| 加载与生成反馈 | `shared/ui/ActivityIndicator.tsx`、`LoadingState.tsx` 和对应的 CSS |
 | 公共按压反馈 | `shared/ui/pressFeedback.ts`、`Controls.css` 和 `design-tokens.css` |
 | 画幅角标 | `PageTheme.css` 的 `ui-frame-corners`，画幅比例由各页面提供 |
 | 参考缩略图与缺失反馈 | `shared/ui/MediaThumbnail.tsx` 与 `MediaThumbnail.css`，编辑器控制缩略图的外部尺寸 |

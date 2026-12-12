@@ -228,7 +228,7 @@ export function ThirdPartyPromptCatalog({
                 {invalid ? <Notice tone="warning">{invalid}</Notice> : null}
                 {error ? <Notice tone="danger">{error.message}</Notice> : null}
                 <div className="ui-form-actions">
-                  <Button type="button" disabled={busy || Boolean(invalid)} onClick={() => void apply()}>
+                  <Button type="button" loading={busy} disabled={busy || Boolean(invalid)} onClick={() => void apply()}>
                     {busy ? t("templates.applying") : t("templates.use")}
                   </Button>
                 </div>
@@ -360,14 +360,19 @@ function ThirdPartyPromptSources({ kind }: { kind: MediaTemplateKind }) {
   const id = useId();
   const client = useQueryClient();
   const query = useQuery({ queryKey: ["third-party-sources"], queryFn: listThirdPartyPromptSources });
-  const [busy, setBusy] = useState(false);
+  const [operation, setOperation] = useState<{ type: "create" } | { type: "sync" | "toggle"; sourceId: string } | null>(
+    null,
+  );
+  const busy = operation !== null;
+  const syncing = (source: ThirdPartyPromptSource) =>
+    source.syncing || (operation?.type === "sync" && operation.sourceId === source.id);
   const [error, setError] = useState<Error | null>(null);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [sourceId, setSourceId] = useState("");
   const [url, setUrl] = useState("");
   async function mutate(source: ThirdPartyPromptSource, sync: boolean) {
-    setBusy(true);
+    setOperation({ type: sync ? "sync" : "toggle", sourceId: source.id });
     setError(null);
     try {
       if (sync) {
@@ -379,11 +384,11 @@ function ThirdPartyPromptSources({ kind }: { kind: MediaTemplateKind }) {
     } finally {
       await client.invalidateQueries({ queryKey: ["third-party-sources"] });
       await client.invalidateQueries({ queryKey: ["third-party-prompts"] });
-      setBusy(false);
+      setOperation(null);
     }
   }
   async function create() {
-    setBusy(true);
+    setOperation({ type: "create" });
     setError(null);
     try {
       await createThirdPartyPromptSource({ id: sourceId, name, url, targetKind: kind });
@@ -395,7 +400,7 @@ function ThirdPartyPromptSources({ kind }: { kind: MediaTemplateKind }) {
     } catch (failure) {
       setError(failure instanceof Error ? failure : new Error(t("thirdParty.invalid")));
     } finally {
-      setBusy(false);
+      setOperation(null);
     }
   }
   return (
@@ -419,12 +424,19 @@ function ThirdPartyPromptSources({ kind }: { kind: MediaTemplateKind }) {
               <Button
                 type="button"
                 variant="outline"
+                loading={syncing(source)}
                 disabled={busy || !source.enabled || source.syncing}
                 onClick={() => void mutate(source, true)}
               >
-                {source.syncing ? t("thirdParty.syncing") : t("thirdParty.sync")}
+                {syncing(source) ? t("thirdParty.syncing") : t("thirdParty.sync")}
               </Button>
-              <Button type="button" variant="outline" disabled={busy} onClick={() => void mutate(source, false)}>
+              <Button
+                type="button"
+                variant="outline"
+                loading={operation?.type === "toggle" && operation.sourceId === source.id}
+                disabled={busy}
+                onClick={() => void mutate(source, false)}
+              >
                 {source.enabled ? t("thirdParty.disable") : t("thirdParty.enable")}
               </Button>
             </div>
@@ -461,7 +473,7 @@ function ThirdPartyPromptSources({ kind }: { kind: MediaTemplateKind }) {
               <Button type="button" variant="outline" disabled={busy} onClick={() => setCreating(false)}>
                 {t("common.cancel")}
               </Button>
-              <Button type="submit" disabled={busy}>
+              <Button type="submit" loading={operation?.type === "create"} disabled={busy}>
                 {t("thirdParty.addSource")}
               </Button>
             </>

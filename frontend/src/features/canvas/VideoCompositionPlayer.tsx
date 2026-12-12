@@ -1,5 +1,6 @@
+import { ActivityIndicator } from "@/shared/ui/ActivityIndicator";
 import { Range } from "../../shared/ui/Range";
-import { CaretLeft, CaretRight, CircleNotch, Pause, Play, SpeakerHigh, SpeakerSlash } from "@/shared/ui/icons";
+import { CaretLeft, CaretRight, Pause, Play, SpeakerHigh, SpeakerSlash } from "@/shared/ui/icons";
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { t, useLocale } from "../../shared/i18n";
 import { Alert, AlertDescription } from "../../shared/ui/primitives/alert";
@@ -98,7 +99,7 @@ export function VideoCompositionPlayer({
           </div>
           {state.buffering ? (
             <div className="video-composition-buffering" role="status">
-              <CircleNotch className="video-edit-spinner" />
+              <ActivityIndicator />
               {t("video.edit.buffering")}
             </div>
           ) : null}

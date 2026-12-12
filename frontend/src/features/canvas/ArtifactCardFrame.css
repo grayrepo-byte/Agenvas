@@ -30,9 +30,6 @@
 .artifact-canvas-card:hover:not(.is-selected) .artifact-card-title {
   color: var(--ui-text);
 }
-.artifact-canvas-card:hover:not(.is-selected) .artifact-card-title-icon {
-  color: var(--ui-text-secondary);
-}
 .artifact-canvas-card.is-selected {
   box-shadow: var(--ui-canvas-selection-shadow);
 }
@@ -59,7 +56,7 @@
 .artifact-card-title-icon {
   display: flex;
   flex: none;
-  color: var(--ui-text-subtle);
+  color: var(--kind-ink, var(--ui-text-subtle));
 }
 .artifact-card-title-icon > svg {
   width: var(--artifact-title-icon-size);

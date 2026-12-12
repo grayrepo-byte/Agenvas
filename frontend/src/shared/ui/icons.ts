@@ -41,6 +41,8 @@ export { DotsNine } from "@phosphor-icons/react/dist/csr/DotsNine";
 export { DotsThree } from "@phosphor-icons/react/dist/csr/DotsThree";
 export { DownloadSimple } from "@phosphor-icons/react/dist/csr/DownloadSimple";
 export { Eraser } from "@phosphor-icons/react/dist/csr/Eraser";
+export { Eye } from "@phosphor-icons/react/dist/csr/Eye";
+export { EyeSlash } from "@phosphor-icons/react/dist/csr/EyeSlash";
 export { FileText } from "@phosphor-icons/react/dist/csr/FileText";
 export { FilmStrip } from "@phosphor-icons/react/dist/csr/FilmStrip";
 export { FloppyDisk } from "@phosphor-icons/react/dist/csr/FloppyDisk";

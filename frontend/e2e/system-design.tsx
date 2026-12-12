@@ -17,6 +17,7 @@ import "../src/styles.css";
  *
  * /e2e/system-design.html?route=/login|/setup|/projects
  * Add &empty for an empty project library or &initialized for completed setup.
+ * Add &slow to review loading, list placeholders and pending actions locally.
  * Canvas and settings have their own fixtures; this preview covers only these three routes.
  */
 setLocale("zh");
@@ -87,6 +88,9 @@ window.fetch = async (input, init) => {
   const url = new URL(input instanceof Request ? input.url : String(input), window.location.href);
   const path = url.pathname;
   const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+  if (parameters.has("slow") && path !== "/api/v1/auth/csrf") {
+    await new Promise(resolve => window.setTimeout(resolve, 1800));
+  }
   let body: Record<string, unknown>;
   try {
     body = await requestBody(input, init);

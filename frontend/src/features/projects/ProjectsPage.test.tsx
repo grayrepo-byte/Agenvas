@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { Link, MemoryRouter, Route, Routes, useParams } from "react-router";
@@ -45,6 +45,12 @@ function WorkspaceStub({ comicDrama = false }: { comicDrama?: boolean }) {
     </>
   );
 }
+function coverScene(card: HTMLElement) {
+  const art = card.querySelector<HTMLElement>(".project-cover-art");
+  expect(art?.dataset.collection).toBeTruthy();
+  expect(art?.style.backgroundPosition).toBeTruthy();
+  return `${art?.dataset.collection}/${art?.style.backgroundPosition}`;
+}
 async function openCreation(user: ReturnType<typeof userEvent.setup>, name: "新建项目" | "新建漫剧") {
   const trigger = await screen.findByRole("button", { name });
   await user.click(trigger);
@@ -70,6 +76,95 @@ beforeEach(() => {
 });
 
 describe("ProjectsPage", () => {
+  it("reserves the first grid without fake rows and leaves the real projects readable on refresh", async () => {
+    const releases: (() => void)[] = [];
+    server.use(
+      http.get("/api/v1/projects", async () => {
+        await new Promise<void>(resolve => {
+          releases.push(resolve);
+        });
+        return HttpResponse.json({ items: [project], nextCursor: null });
+      }),
+    );
+    showPage();
+    const user = userEvent.setup();
+    const status = await screen.findByRole("status", { name: "正在读取项目…" });
+    expect(status.querySelector(".ui-activity")).toBeInTheDocument();
+    expect(screen.queryByRole("article")).toBeNull();
+    expect(screen.queryByText("0 个已加载")).toBeNull();
+    expect(document.querySelector(".project-placeholder")).toHaveAttribute("aria-hidden", "true");
+    await waitFor(() => expect(releases).toHaveLength(1));
+    releases.shift()?.();
+    const card = await screen.findByRole("article", { name: "森林漫游" });
+    const refresh = screen.getByRole("button", { name: "刷新项目" });
+    await user.click(refresh);
+    await waitFor(() => expect(releases).toHaveLength(1));
+    try {
+      expect(refresh).toHaveAttribute("aria-busy", "true");
+      expect(document.querySelector(".project-placeholder")).toBeNull();
+      expect(card).toBeVisible();
+    } finally {
+      releases.shift()?.();
+    }
+    await waitFor(() => expect(refresh).toBeEnabled());
+  });
+
+  it("keeps nearby covers distinct and stable across filtering, view changes and pagination", async () => {
+    const cards = Array.from({ length: 22 }, (_, index) => ({
+      ...project,
+      id: "project-" + index,
+      name: "片场 · " + index,
+    }));
+    server.use(
+      http.get("/api/v1/projects", ({ request }) =>
+        HttpResponse.json(
+          new URL(request.url).searchParams.get("cursor")
+            ? { items: cards.slice(7), nextCursor: null }
+            : { items: cards.slice(0, 7), nextCursor: "page-2" },
+        ),
+      ),
+    );
+    showPage();
+    const user = userEvent.setup();
+    const first = (await screen.findAllByRole("article")).map(coverScene);
+    expect(new Set(first).size).toBe(7);
+    await user.type(screen.getByRole("searchbox"), "片场 · 6");
+    await user.click(screen.getByRole("radio", { name: "列表视图" }));
+    expect(coverScene(screen.getByRole("article"))).toBe(first[6]);
+    await user.click(screen.getByRole("button", { name: "清除搜索" }));
+    await user.click(screen.getByRole("button", { name: "加载更多项目" }));
+    await screen.findByRole("article", { name: "片场 · 21" });
+    const all = screen.getAllByRole("article").map(coverScene);
+    expect(all.slice(0, 7)).toEqual(first);
+    for (let i = 7; i < cards.length; i++) expect(all.slice(i - 6, i)).not.toContain(all[i]);
+  });
+
+  it("retains rename drafts while filtering and returns focus on clear and cancellation", async () => {
+    showPage();
+    const user = userEvent.setup();
+    const rename = { name: "重命名 森林漫游" };
+    await user.click(await screen.findByRole("button", rename));
+    await user.keyboard("未提交的名称");
+    const search = screen.getByRole("searchbox");
+    await user.type(search, "城市");
+    expect(screen.getByText("没有匹配的项目")).toBeVisible();
+    fireEvent.keyDown(search, { key: "Escape", isComposing: true });
+    expect(search).toHaveValue("城市");
+    await user.click(screen.getByRole("button", { name: "清除搜索" }));
+    expect(search).toHaveFocus();
+    expect(search).toHaveValue("");
+    await user.keyboard("森林{Escape}");
+    expect(search).toHaveValue("");
+    expect(search).toHaveFocus();
+    const input = screen.getByRole("textbox", { name: "项目新名称" });
+    expect(input).toHaveValue("未提交的名称");
+    await user.click(input);
+    fireEvent.keyDown(input, { key: "Escape", isComposing: true });
+    expect(input).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("button", rename)).toHaveFocus();
+  });
+
   it("searches loaded projects and loads the next server cursor", async () => {
     const cursors: (string | null)[] = [];
     server.use(
@@ -235,10 +330,8 @@ describe("ProjectsPage", () => {
     showPage();
     const user = userEvent.setup();
     const card = await screen.findByRole("article", { name: "森林漫游" });
-    const cover = card.querySelector(".ui-studio-wave");
-    expect(cover).toHaveAttribute("aria-hidden", "true");
-    const original = cover?.querySelector("path")?.getAttribute("d");
-    expect(original).toBeTruthy();
+    expect(card.querySelector(".project-card-cover")).toHaveAttribute("aria-hidden", "true");
+    const original = coverScene(card);
     await user.click(await screen.findByRole("button", { name: "重命名 森林漫游" }));
     const input = screen.getByRole("textbox", { name: "项目新名称" });
     await user.clear(input);
@@ -248,10 +341,7 @@ describe("ProjectsPage", () => {
     expect(input).toHaveValue("森林新章");
     await user.click(screen.getByRole("button", { name: "保存名称" }));
     expect(await screen.findByRole("heading", { name: "森林新章" })).toBeInTheDocument();
-    expect(screen.getByRole("article", { name: "森林新章" }).querySelector(".ui-studio-wave path")).toHaveAttribute(
-      "d",
-      original,
-    );
+    expect(coverScene(screen.getByRole("article", { name: "森林新章" }))).toBe(original);
     expect(screen.queryByRole("textbox", { name: "项目新名称" })).not.toBeInTheDocument();
     expect(submitted).toEqual([
       { expectedVersion: 2, name: "森林新章" },
@@ -304,6 +394,9 @@ describe("ProjectsPage", () => {
     expect(input).toHaveValue("我的修改");
     expect(screen.getByRole("button", { name: "保存名称" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "保留输入，继续编辑" }));
+    await user.keyboard("中");
+    expect(input).toHaveValue("我的修改中");
+    await user.keyboard("{Backspace}");
     expect(input).toHaveFocus();
     expect(input).toHaveValue("我的修改");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();

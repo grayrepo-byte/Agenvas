@@ -5,7 +5,6 @@ import {
   ArrowUpRight,
   CheckCircle,
   FilmStrip,
-  Folder,
   MagnifyingGlass,
   PencilSimple,
   Plus,
@@ -15,7 +14,7 @@ import {
   X,
 } from "@/shared/ui/icons";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useId, useRef, useState } from "react";
+import { type FormEvent, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import {
   ApiError,
@@ -35,10 +34,12 @@ import { Dialog as FormDialog } from "../../shared/ui/Dialog";
 import { EmptyState, Notice } from "../../shared/ui/PagePrimitives";
 import { useNavigationStore } from "../../shared/ui/navigationStore";
 import { PageShell } from "../../shared/ui/PageShell";
-import { StudioWave } from "../../shared/ui/StudioWave";
+import directorArt from "../../assets/brand/director-at-dusk.webp";
 import { Button } from "../../shared/ui/primitives/button";
 import { Checkbox } from "../../shared/ui/primitives/checkbox";
 import { Input } from "../../shared/ui/primitives/input";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "../../shared/ui/primitives/input-group";
+import { Skeleton } from "../../shared/ui/primitives/skeleton";
 import {
   Dialog,
   DialogContent,
@@ -62,12 +63,33 @@ const ASPECTS = {
 } as const;
 const ASPECT_OPTIONS = Object.keys(ASPECTS) as Project["aspectRatio"][];
 
+const SCENES_PER_SHEET = 8;
+const SCENE_COUNT = SCENES_PER_SHEET * 2;
+const RECENT_SCENES = 6;
+
+/** Pick from two local 2×4 sheets, without reading a project's name or private media.
+ * Resolve nearby collisions in creation order before searching. Appending another
+ * page or filtering the grid leaves the existing covers in place. */
+function projectCards(projects: Project[]) {
+  const recent: number[] = [];
+  return projects.map(project => {
+    let hash = 2166136261;
+    for (const char of project.id) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+    let scene = (hash >>> 5) % SCENE_COUNT;
+    while (recent.includes(scene)) scene = (scene + 1) % SCENE_COUNT;
+    recent.push(scene);
+    if (recent.length > RECENT_SCENES) recent.shift();
+    return { project, scene };
+  });
+}
+
 /** Project discovery and commands remain scoped to the authenticated owner. */
 export function ProjectsPage() {
   useLocale();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const searchScopeId = useId();
+  const searchInput = useRef<HTMLInputElement>(null);
   const view = useNavigationStore(state => state.projectView);
   const setView = useNavigationStore(state => state.setProjectView);
   const [mode, setMode] = useState<CreationMode | null>(null);
@@ -95,9 +117,14 @@ export function ProjectsPage() {
       navigate(`/projects/${project.id}${mode === "COMIC_DRAMA" ? "/comic-drama" : ""}`);
     },
   });
-  const loadedProjects = projects.data?.pages.flatMap(page => page.items) ?? [];
+  const loadedProjects = useMemo(
+    () => projectCards(projects.data?.pages.flatMap(page => page.items) ?? []),
+    [projects.data],
+  );
   const query = search.trim().toLocaleLowerCase();
-  const visibleProjects = loadedProjects.filter(project => project.name.toLocaleLowerCase().includes(query));
+  const visibleProjects = new Set(
+    loadedProjects.filter(({ project }) => project.name.toLocaleLowerCase().includes(query)),
+  );
   const searchScope = projects.hasNextPage
     ? t("projects.searchMoreHint", { "0": loadedProjects.length })
     : t("projects.searchCompleteHint", { "0": loadedProjects.length });
@@ -109,6 +136,11 @@ export function ProjectsPage() {
       mode,
       input: { name: name.trim(), aspectRatio: mode === "COMIC_DRAMA" ? COMIC_ASPECT : aspectRatio },
     });
+  }
+
+  function clearSearch() {
+    setSearch("");
+    searchInput.current?.focus();
   }
 
   function closeCreation() {
@@ -135,21 +167,48 @@ export function ProjectsPage() {
     >
       <section className="projects-library" aria-label={t("projects.title")}>
         <div className="projects-toolbar">
-          <label className="projects-search ui-search-field">
-            <MagnifyingGlass size={17} aria-hidden="true" />
-            <Input
-              variant="ghost"
+          <InputGroup className="projects-search">
+            <InputGroupAddon aria-hidden>
+              <MagnifyingGlass />
+            </InputGroupAddon>
+            <InputGroupInput
+              ref={searchInput}
               aria-label={t("projects.search")}
               aria-describedby={query && projects.data ? searchScopeId : undefined}
               placeholder={t("projects.searchPlaceholder")}
               type="search"
               value={search}
               onChange={event => setSearch(event.target.value)}
+              onKeyDown={event => {
+                if (event.key === "Escape" && !event.nativeEvent.isComposing && search) {
+                  event.preventDefault();
+                  clearSearch();
+                }
+              }}
             />
-          </label>
+            {search ? (
+              <InputGroupAddon align="inline-end">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t("projects.clearSearch")}
+                  onClick={clearSearch}
+                >
+                  <X aria-hidden />
+                </Button>
+              </InputGroupAddon>
+            ) : null}
+          </InputGroup>
           <div className="projects-count">
-            <span>{t("projects.loadedCount", { "0": loadedProjects.length })}</span>
-            {query ? <span>{t("projects.matchCount", { "0": visibleProjects.length })}</span> : null}
+            {projects.isPending ? (
+              <LoadingState compact label={t("common.projectLoading")} />
+            ) : projects.data ? (
+              <>
+                <span>{t("projects.loadedCount", { "0": loadedProjects.length })}</span>
+                {query ? <span>{t("projects.matchCount", { "0": visibleProjects.size })}</span> : null}
+              </>
+            ) : null}
           </div>
           <div className="projects-filter-actions">
             <label className="projects-archive-filter">
@@ -162,7 +221,7 @@ export function ProjectsPage() {
               aria-label={t("projects.refresh")}
               title={t("projects.refresh")}
               disabled={projects.isFetching}
-              aria-busy={projects.isFetching}
+              loading={projects.isRefetching && !projects.error}
               onClick={() => void projects.refetch()}
               type="button"
             >
@@ -192,14 +251,13 @@ export function ProjectsPage() {
             {searchScope}
           </p>
         ) : null}
-        {projects.isPending ? <LoadingState label={t("common.projectLoading")} /> : null}
         {projects.error ? (
           <Notice title={t("projects.loadFailed")} tone="danger">
             <p>{errorMessage(projects.error)}</p>
             <Button
               variant="outline"
               disabled={projects.isFetching}
-              aria-busy={projects.isFetching}
+              loading={projects.isFetching}
               onClick={() => void (projects.isFetchNextPageError ? projects.fetchNextPage() : projects.refetch())}
               type="button"
             >
@@ -209,36 +267,32 @@ export function ProjectsPage() {
         ) : null}
         {projects.isSuccess && loadedProjects.length === 0 ? (
           <EmptyState
-            icon={
-              <span className="projects-empty-icon">
-                <StudioWave />
-                <Folder weight="duotone" size={32} aria-hidden="true" />
-              </span>
-            }
+            icon={<img src={directorArt} className="projects-empty-art" alt="" draggable={false} />}
             title={t("projects.emptyTitle")}
             action={
-              <Button variant="outline" onClick={() => setMode("CANVAS")} aria-haspopup="dialog" type="button">
-                <Plus size={15} aria-hidden="true" />
+              <Button onClick={() => setMode("CANVAS")} aria-haspopup="dialog" type="button">
+                <Plus data-icon="inline-start" aria-hidden />
                 {t("projects.newProject")}
               </Button>
             }
           />
         ) : null}
-        {loadedProjects.length > 0 && visibleProjects.length === 0 ? (
+        {loadedProjects.length > 0 && visibleProjects.size === 0 ? (
           <EmptyState
             icon={<MagnifyingGlass size={28} aria-hidden="true" />}
             title={projects.hasNextPage ? t("projects.emptyLoadedSearch") : t("projects.emptySearch")}
             description={projects.hasNextPage ? t("projects.searchLoadMoreHint") : t("projects.searchScopeHint")}
-            action={
-              <Button variant="outline" onClick={() => setSearch("")} type="button">
-                {t("projects.clearSearch")}
-              </Button>
-            }
           />
         ) : null}
         <div className="projects-grid" data-view={view}>
-          {visibleProjects.map(project => (
-            <ProjectCard key={project.id} project={project} />
+          {projects.isPending && <ProjectPlaceholders />}
+          {loadedProjects.map(card => (
+            <ProjectCard
+              key={card.project.id}
+              project={card.project}
+              scene={card.scene}
+              hidden={!visibleProjects.has(card)}
+            />
           ))}
         </div>
         {projects.hasNextPage ? (
@@ -246,7 +300,7 @@ export function ProjectsPage() {
             <Button
               variant="ghost"
               disabled={projects.isFetching}
-              aria-busy={projects.isFetching}
+              loading={projects.isFetchingNextPage && !projects.error}
               onClick={() => void projects.fetchNextPage()}
               type="button"
             >
@@ -267,7 +321,7 @@ export function ProjectsPage() {
               <Button variant="outline" type="button" disabled={create.isPending} onClick={closeCreation}>
                 {t("common.cancel")}
               </Button>
-              <Button disabled={create.isPending || !name.trim()} type="submit">
+              <Button loading={create.isPending} disabled={!name.trim()} type="submit">
                 {create.isPending
                   ? t("common.creating")
                   : mode === "COMIC_DRAMA"
@@ -336,10 +390,11 @@ export function ProjectsPage() {
 }
 
 /** Each card owns its command state, so concurrent errors stay beside their target. */
-function ProjectCard({ project }: { project: Project }) {
+function ProjectCard({ project, scene, hidden }: { project: Project; scene: number; hidden: boolean }) {
   useLocale();
   const queryClient = useQueryClient();
   const nameInput = useRef<HTMLInputElement>(null);
+  const restoreRenameFocus = useRef(false);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(project.name);
   const [editVersion, setEditVersion] = useState(project.version);
@@ -376,6 +431,22 @@ function ProjectCard({ project }: { project: Project }) {
   });
   const pending = rename.isPending || archive.isPending || remove.isPending;
 
+  useLayoutEffect(() => {
+    if (editing) {
+      nameInput.current?.focus();
+      nameInput.current?.select();
+    }
+  }, [editing]);
+
+  // Filtering should neither discard a failed draft nor steal focus when it reappears.
+  if (hidden) return null;
+
+  function cancelRename() {
+    if (pending) return;
+    restoreRenameFocus.current = true;
+    setEditing(false);
+  }
+
   function startEditing() {
     setName(project.name);
     setEditVersion(project.version);
@@ -392,13 +463,19 @@ function ProjectCard({ project }: { project: Project }) {
   return (
     <article className="project-card" aria-label={project.name} data-archived={archived}>
       <div className="project-card-cover" aria-hidden="true">
-        <ProjectFrame aspectRatio={project.aspectRatio} projectId={project.id} />
+        <span
+          className="project-cover-art"
+          data-collection={scene < SCENES_PER_SHEET ? "landscapes" : "journeys"}
+          style={{
+            backgroundPosition: `${(scene % 2) * 100}% ${(Math.floor((scene % SCENES_PER_SHEET) / 2) * 100) / 3}%`,
+          }}
+        />
         {!archived && !editing ? <ArrowUpRight className="project-open-cue" aria-hidden /> : null}
       </div>
       <div className="project-card-body">
         <div className="project-card-heading">
           {editing ? (
-            <span>{t(ASPECTS[project.aspectRatio].label)}</span>
+            <ProjectFormat aspectRatio={project.aspectRatio} />
           ) : (
             <h3>
               {archived ? (
@@ -419,7 +496,9 @@ function ProjectCard({ project }: { project: Project }) {
                 <span>{t("projects.newName")}</span>
                 <Input
                   ref={nameInput}
-                  autoFocus
+                  onKeyDown={event => {
+                    if (event.key === "Escape" && !event.nativeEvent.isComposing) cancelRename();
+                  }}
                   disabled={pending}
                   maxLength={PROJECT_NAME_MAX_LENGTH}
                   required
@@ -450,10 +529,14 @@ function ProjectCard({ project }: { project: Project }) {
               </Notice>
             ) : null}
             <div className="ui-form-actions">
-              <Button disabled={pending || archived || !name.trim() || project.version !== editVersion} type="submit">
+              <Button
+                loading={rename.isPending}
+                disabled={pending || archived || !name.trim() || project.version !== editVersion}
+                type="submit"
+              >
                 {rename.isPending ? t("common.savingProgress") : t("projects.saveName")}
               </Button>
-              <Button variant="ghost" disabled={pending} onClick={() => setEditing(false)} type="button">
+              <Button variant="ghost" disabled={pending} onClick={cancelRename} type="button">
                 <X data-icon="inline-start" aria-hidden="true" />
                 {t("common.cancel")}
               </Button>
@@ -461,7 +544,7 @@ function ProjectCard({ project }: { project: Project }) {
           </form>
         ) : (
           <p className="project-card-meta">
-            <span>{t(ASPECTS[project.aspectRatio].label)}</span>
+            <ProjectFormat aspectRatio={project.aspectRatio} />
             <time dateTime={project.updatedAt}>
               {t("projects.updated", { "0": formatDate(project.updatedAt, { month: "short", day: "numeric" }) })}
             </time>
@@ -475,6 +558,12 @@ function ProjectCard({ project }: { project: Project }) {
               aria-label={t("projects.renameNamed", { "0": project.name })}
               title={t("projects.renameNamed", { "0": project.name })}
               disabled={pending}
+              ref={button => {
+                if (button && restoreRenameFocus.current) {
+                  restoreRenameFocus.current = false;
+                  button.focus({ preventScroll: true });
+                }
+              }}
               onClick={startEditing}
               type="button"
             >
@@ -538,6 +627,7 @@ function ProjectCard({ project }: { project: Project }) {
                   <Button
                     variant="destructive"
                     disabled={pending || project.version !== deleteVersion}
+                    loading={remove.isPending}
                     onClick={() => {
                       if (!pending && project.version === deleteVersion) remove.mutate();
                     }}
@@ -557,11 +647,32 @@ function ProjectCard({ project }: { project: Project }) {
   );
 }
 
-/** 按已保存或选定的比例显示画幅。 */
-function ProjectFrame({ aspectRatio, projectId }: { aspectRatio: Project["aspectRatio"]; projectId?: string }) {
+/** Share the real grid tracks, but never expose fictitious projects to the accessibility tree. */
+function ProjectPlaceholders() {
+  return Array.from({ length: 6 }, (_, index) => (
+    <div key={index} aria-hidden="true" className="project-placeholder">
+      <Skeleton className="project-placeholder-cover" />
+      <div>
+        <Skeleton className="project-placeholder-title" />
+        <Skeleton className="project-placeholder-meta" />
+      </div>
+    </div>
+  ));
+}
+
+function ProjectFormat({ aspectRatio }: { aspectRatio: Project["aspectRatio"] }) {
+  return (
+    <span className="project-format">
+      <span className="project-frame-outline" aria-hidden="true" data-aspect={aspectRatio} />
+      {t(ASPECTS[aspectRatio].label)}
+    </span>
+  );
+}
+
+/** The creation dialog previews a selected format with composition guides. */
+function ProjectFrame({ aspectRatio }: { aspectRatio: Project["aspectRatio"] }) {
   return (
     <span className="project-frame-study" aria-hidden="true">
-      {projectId && <StudioWave identity={projectId} />}
       <span className="project-frame-outline" data-aspect={aspectRatio}>
         <span className="ui-frame-corners" />
       </span>

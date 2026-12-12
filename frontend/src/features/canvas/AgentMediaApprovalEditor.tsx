@@ -1,3 +1,4 @@
+import { LoadingState } from "@/shared/ui/LoadingState";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import {
@@ -53,7 +54,7 @@ export function AgentMediaApprovalEditor(props: ApprovalEditorProps) {
       {settings.error || draft.error ? (
         <p role="alert">{(settings.error ?? draft.error)?.message}</p>
       ) : (
-        <p role="status">{t("common.loading")}</p>
+        <LoadingState compact label={t("common.loading")} />
       )}
       {settings.error || draft.error ? (
         <Button

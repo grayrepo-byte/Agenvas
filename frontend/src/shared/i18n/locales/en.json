@@ -323,6 +323,8 @@
   "auth.setup.statusFailed": "Unable to load setup status. Please try again later.",
   "auth.setup.statusLoading": "Checking setup status…",
   "auth.setup.username": "Administrator username",
+  "auth.shared.hidePassword": "Hide password",
+  "auth.shared.showPassword": "Show password",
   "auth.shared.requestFailed": "The request was not completed, please try again later.",
   "auth.shared.studioDescription": "Organize assets, write prompts and review results in one project",
   "auth.shared.studioTitle": "Media creation canvas",

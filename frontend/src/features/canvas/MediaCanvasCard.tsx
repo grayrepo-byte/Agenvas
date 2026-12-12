@@ -21,7 +21,7 @@ import {
   UploadSimple,
   VideoCamera,
 } from "@/shared/ui/icons";
-import { TaskStatusIcon } from "@/shared/ui/TaskStatusIcon";
+import { TaskStatusIcon, taskStatusPhase } from "@/shared/ui/TaskStatusIcon";
 import { PlaceholderIcon } from "@/shared/ui/PlaceholderIcon";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -993,10 +993,16 @@ export function MediaCanvasCard({
           ) : null}
         </>
       ) : (
-        <div className="media-card-empty">
+        <div
+          className={
+            busy && !uploadFile && taskStatusPhase(latest.status) === "generating"
+              ? "media-card-empty is-generating ui-creation-sky ui-creation-sky--still"
+              : "media-card-empty"
+          }
+        >
           {busy ? (
             <div className="media-card-state media-card-task-activity" role="status" aria-label={status}>
-              {!uploadFile ? <TaskStatusIcon status={latest.status} /> : null}
+              {!uploadFile ? <TaskStatusIcon status={latest.status} animated /> : null}
               {status}
             </div>
           ) : (
@@ -1005,7 +1011,7 @@ export function MediaCanvasCard({
               {showIdlePlaceholder && !isAudio ? <span className="ui-frame-corners" aria-hidden="true" /> : null}
               {showIdlePlaceholder ? <PlaceholderIcon kind={isImage ? "image" : isAudio ? "audio" : "video"} /> : null}
               {status ? (
-                <div className="media-card-state" role="status">
+                <div className="media-card-state" role="status" data-task-status={latest?.status}>
                   {status}
                   {latest?.status === "SUCCEEDED" ? <small>{t("media.card.savedResultHint")}</small> : null}
                   {latest?.errorCode || latest?.output?.providerFailure ? (

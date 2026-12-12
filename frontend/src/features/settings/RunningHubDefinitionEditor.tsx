@@ -1556,13 +1556,14 @@ function RunningHubWorkbench({
           <Button
             variant="outline"
             type="button"
+            loading={imported.isPending && imported.variables}
             disabled={imported.isPending || !/^[0-9]{1,32}$/.test(definition.targetId)}
             onClick={() => {
               setLocalError("");
               imported.mutate(true);
             }}
           >
-            {imported.isPending
+            {imported.isPending && imported.variables
               ? t("settings.runningHub.importing")
               : source.trim()
                 ? t("settings.runningHub.importFields")
@@ -1572,6 +1573,7 @@ function RunningHubWorkbench({
             <Button
               variant="ghost"
               type="button"
+              loading={imported.isPending && !imported.variables}
               disabled={imported.isPending || !/^[0-9]{1,32}$/.test(definition.targetId)}
               onClick={() => {
                 setLocalError("");

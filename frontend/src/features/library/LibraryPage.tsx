@@ -65,7 +65,7 @@ export function LibraryPage() {
       <div className="library-page">
         <Tabs className="library-workspace" defaultValue="LIBRARY">
           <div className="library-navigation">
-            <TabsList size="sm" aria-label={t("resources.navigation")}>
+            <TabsList variant="line" aria-label={t("resources.navigation")}>
               <TabsTrigger value="LIBRARY">
                 <BookmarkSimple data-icon="inline-start" aria-hidden />
                 {t("library.title")}

@@ -42,7 +42,7 @@ const server = await createServer({
       },
     },
   ],
-  server: { host: "127.0.0.1", port: 0, open: false },
+  server: { host: "127.0.0.1", port: 0, open: false, hmr: false },
 });
 const viewports = [
   { width: 1487, height: 1058 },
@@ -182,14 +182,89 @@ try {
   }
   async function waitingMotion() {
     return page(() =>
-      [".image-studio-stage", ".image-studio-generate"].flatMap(selector =>
-        document
-          .querySelector(selector)
-          .getAnimations({ subtree: true })
-          .filter(animation => animation.effect.getTiming().iterations === Infinity)
-          .map(animation => animation.animationName),
+      [".image-studio-stage", ".image-studio-generate", ".image-studio-history-list"].flatMap(
+        selector =>
+          document
+            .querySelector(selector)
+            ?.getAnimations({ subtree: true })
+            .filter(animation => animation.effect.getTiming().iterations === Infinity)
+            .map(animation => animation.animationName) ?? [],
       ),
     );
+  }
+  async function statusAnchor() {
+    return page(() => {
+      const symbol = document.querySelector(".image-studio-frame-symbol").getBoundingClientRect();
+      const title = document.querySelector(".image-studio-generation-frame h2").getBoundingClientRect();
+      return [symbol.left + symbol.width / 2, symbol.top + symbol.height / 2, title.bottom];
+    });
+  }
+  async function verifyGenerationIndicator(reduced) {
+    const indicator = await page(async () => {
+      const frame = document.querySelector(".image-studio-generation-frame");
+      const mark = frame.querySelector('.ui-activity--generation[data-task-phase="generating"]');
+      const plane = mark.querySelector(".ui-flight-plane");
+      const bounds = frame.getBoundingClientRect();
+      const content = frame.querySelector(".image-studio-frame-content").getBoundingClientRect();
+      const markBox = mark.getBoundingClientRect();
+      const glide = plane.getAnimations().find(animation => animation.animationName === "ui-flight-glide");
+      const backdrop = new Image();
+      backdrop.src = getComputedStyle(frame, "::before").backgroundImage.match(/url\("([^"]+)"\)/)[1];
+      await backdrop.decode();
+      const sideMotion = [
+        ...document.querySelectorAll(".image-studio-history-list, .image-studio-gallery, .image-studio-generate"),
+      ].flatMap(element =>
+        element
+          .getAnimations({ subtree: true })
+          .filter(animation => animation.effect.getTiming().iterations === Infinity),
+      );
+      return {
+        size: markBox.width,
+        availableWidth: frame.clientWidth,
+        availableHeight: frame.clientHeight,
+        square: markBox.width === markBox.height,
+        centered: Math.abs(markBox.x + markBox.width / 2 - bounds.x - bounds.width / 2) < 1,
+        promptVisible:
+          frame.clientHeight <= 174 || frame.querySelector(".image-studio-frame-content p").clientHeight > 0,
+        contained:
+          content.top >= bounds.top &&
+          content.bottom <= bounds.bottom &&
+          content.left >= bounds.left &&
+          content.right <= bounds.right,
+        sky:
+          frame.matches(".ui-creation-sky.is-generating") &&
+          getComputedStyle(frame).isolation === "isolate" &&
+          getComputedStyle(frame).overflow === "hidden",
+        skyLayers:
+          backdrop.naturalWidth > 0 &&
+          !!mark.querySelector(".ui-flight-stars") &&
+          !!mark.querySelector(".ui-flight-trail"),
+        hidden: mark.getAttribute("aria-hidden"),
+        singleMark: frame.querySelectorAll("svg.ui-activity, img, progress, [role=progressbar]").length === 1,
+        noCorners: !frame.querySelector(".ui-studio-corners"),
+        flight: glide?.effect.getTiming().iterations === Infinity && glide?.effect.getTiming().duration > 0,
+        sideMotion: sideMotion.length,
+        decorative: !plane.closest("[role=progressbar]") && getComputedStyle(mark).pointerEvents === "none",
+      };
+    });
+    const { availableHeight, availableWidth } = indicator;
+    assert.deepEqual(indicator, {
+      size: availableHeight <= 150 ? 48 : availableWidth <= 420 || availableHeight <= 250 ? 56 : 80,
+      availableHeight,
+      availableWidth,
+      square: true,
+      centered: true,
+      promptVisible: true,
+      contained: true,
+      sky: true,
+      skyLayers: true,
+      hidden: "true",
+      singleMark: true,
+      noCorners: true,
+      flight: !reduced,
+      sideMotion: 0,
+      decorative: true,
+    });
   }
   async function capture(name) {
     if (!screenshots) return;
@@ -475,45 +550,23 @@ try {
         width: r.width,
         height: r.height,
         titleFits: title.left >= r.left && title.right <= r.right && title.top >= r.top && title.bottom <= r.bottom,
-        scan: getComputedStyle(frame, "::before").animationName,
+        hasSky: frame.classList.contains("ui-creation-sky"),
         overflow: document.documentElement.scrollWidth > innerWidth,
       };
     });
     assert.ok(frame.width >= 150 && frame.height >= 70 && frame.titleFits && !frame.overflow, JSON.stringify(frame));
+    assert.equal(frame.hasSky, false, "A pending request does not imply that generation has begun");
     assert.deepEqual(await waitingMotion(), [], "Submission keeps the viewfinder, slots and button still");
     await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
-    await waitFor(
-      () =>
-        getComputedStyle(document.querySelector(".image-studio-generation-frame"), "::before").animationName === "none",
-    );
+    await waitFor(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
     assert.deepEqual(await waitingMotion(), [], "Reduced motion also keeps the slots and submit button still");
     await page(() => window.__imageStudio.acknowledge());
     await waitFor(() => document.querySelector(".image-studio-generation-frame h2")?.textContent === "排队中");
     await page(() => window.__imageStudio.startGeneration());
     await waitFor(() => document.querySelector(".image-studio-generation-frame h2")?.textContent === "生成中");
-    assert.deepEqual(await waitingMotion(), [], "Reduced motion keeps the brand mark and underline highlights still");
-    assert.ok(
-      await page(() => {
-        const exposure = document.querySelector(".image-studio-exposure");
-        const frame = exposure.closest(".image-studio-generation-frame");
-        const bounds = frame.getBoundingClientRect();
-        const content = exposure.parentElement.getBoundingClientRect();
-        const markHighlight = getComputedStyle(frame.querySelector(".image-studio-loading-mark"), "::after");
-        const highlight = getComputedStyle(exposure, "::after");
-        return (
-          content.top >= bounds.top &&
-          content.bottom <= bounds.bottom &&
-          content.left >= bounds.left &&
-          content.right <= bounds.right &&
-          markHighlight.backgroundPositionX === "50%" &&
-          markHighlight.maskImage !== "none" &&
-          highlight.animationName === "none" &&
-          highlight.backgroundPositionX === "50%" &&
-          highlight.backgroundImage.startsWith("linear-gradient")
-        );
-      }),
-      "Reduced motion retains a centered static highlight, and the status group fits the frame",
-    );
+    assert.deepEqual(await waitingMotion(), [], "Reduced motion keeps the plane, sky, slots, history and button still");
+    await verifyGenerationIndicator(true);
+    await capture(`studio-${viewport.width}-reduced.png`);
     await observeReveal();
     await page(() => window.__imageStudio.finishNextOutput());
     await imageReady(1);
@@ -527,6 +580,12 @@ try {
     assert.equal((await page(() => window.__imageStudio.evidence())).writes.length, 1);
     await cdp("Emulation.setEmulatedMedia", { features: [] });
     assert.deepEqual(await page(() => window.__studioReveal.animations), []);
+    await navigate("generating");
+    await waitFor(() => document.querySelector(".image-studio-generation-frame h2")?.textContent === "生成中");
+    assert.equal(await page(() => document.querySelectorAll(".image-studio-slot").length), 4);
+    assert.equal((await page(() => window.__imageStudio.evidence())).writes.length, 0);
+    await verifyGenerationIndicator(false);
+    await capture(`studio-${viewport.width}-generating.png`);
     console.log(
       `Dark Studio viewport passed: ${viewport.width}×${viewport.height} × four languages, aspect ratios, submission motion and reduced motion`,
     );
@@ -638,55 +697,22 @@ try {
     await page(() => window.__imageStudio.acknowledge());
     await waitFor(() => document.querySelector(".image-studio-generation-frame h2")?.textContent === "排队中");
     assert.deepEqual(await waitingMotion(), [], "The queued state uses a static viewfinder and slot icons");
-    assert.equal(await page(() => Boolean(document.querySelector(".image-studio-loading-mark"))), false);
-    assert.equal(await page(() => Boolean(document.querySelector(".image-studio-exposure"))), false);
+    assert.equal(
+      await page(() =>
+        Boolean(document.querySelector(".image-studio-generation-frame .ui-activity, .ui-creation-sky")),
+      ),
+      false,
+    );
     assert.ok(
       await page(() => Boolean(document.querySelector('.image-studio-generation-frame h2 [data-task-phase="queued"]'))),
       "The queued status retains a distinct icon alongside its label",
     );
+    const queuedAnchor = await statusAnchor();
+    await capture(`studio-${shape}-queued.png`);
     await page(() => window.__imageStudio.startGeneration());
     await waitFor(() => document.querySelector(".image-studio-generation-frame h2")?.textContent === "生成中");
-    assert.deepEqual(
-      await waitingMotion(),
-      ["image-studio-exposure-sweep", "image-studio-exposure-sweep"],
-      "The brand mark and underline share the same looping sweep",
-    );
-    assert.deepEqual(
-      await page(() => {
-        const mark = document.querySelector('.image-studio-loading-mark[data-task-phase="generating"]');
-        const image = mark.querySelector("img");
-        const exposure = document.querySelector(".image-studio-exposure");
-        const title = mark.closest("h2").getBoundingClientRect();
-        const line = exposure.getBoundingClientRect();
-        const [markAnimation] = mark.getAnimations({ subtree: true });
-        const [lineAnimation] = exposure.getAnimations({ subtree: true });
-        return {
-          markWidth: mark.getBoundingClientRect().width,
-          headerLogo: image.src === document.querySelector(".image-studio-brand img").src,
-          maskUsesLogo: getComputedStyle(mark, "::after").maskImage.includes(new URL(image.src).pathname),
-          sweepMs: markAnimation?.effect.getTiming().duration,
-          synchronized:
-            markAnimation?.startTime === lineAnimation?.startTime &&
-            markAnimation?.effect.getTiming().duration === lineAnimation?.effect.getTiming().duration,
-          lineWidth: line.width,
-          lineHeight: line.height,
-          lineBelowTitle: line.top > title.bottom,
-          lineDecorative: exposure.getAttribute("aria-hidden"),
-        };
-      }),
-      {
-        markWidth: 40,
-        headerLogo: true,
-        maskUsesLogo: true,
-        sweepMs: 2600,
-        synchronized: true,
-        lineWidth: 76,
-        lineHeight: 2,
-        lineBelowTitle: true,
-        lineDecorative: "true",
-      },
-      "The silhouette uses the header brand asset and sweeps in sync with the underline",
-    );
+    assert.deepEqual(await statusAnchor(), queuedAnchor, "Starting generation keeps the icon and label anchored");
+    await verifyGenerationIndicator(false);
     assert.equal(
       await page(() => document.querySelectorAll(".image-studio-slot .task-status-icon").length),
       0,
@@ -697,7 +723,7 @@ try {
         const frame = document.querySelector(".image-studio-generation-frame");
         for (const animation of frame.getAnimations({ subtree: true })) {
           animation.pause();
-          animation.currentTime = 1300;
+          animation.currentTime = animation.effect.getTiming().duration / 4;
         }
       });
       await capture(`studio-${shape}-generating.png`);
@@ -715,8 +741,12 @@ try {
       /已出图 1 \/ 4/,
     );
     assert.deepEqual(await waitingMotion(), [], "The viewfinder stays still while reading the archived image");
-    assert.equal(await page(() => Boolean(document.querySelector(".image-studio-loading-mark"))), false);
-    assert.equal(await page(() => Boolean(document.querySelector(".image-studio-exposure"))), false);
+    assert.equal(
+      await page(() =>
+        Boolean(document.querySelector(".image-studio-generation-frame .ui-activity, .ui-creation-sky")),
+      ),
+      false,
+    );
     assert.equal(await page(() => document.querySelector(".image-studio-image-button").matches("[inert]")), true);
     await capture(`studio-${shape}-waiting.png`);
     showThumbnail();

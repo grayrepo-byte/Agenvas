@@ -6,7 +6,7 @@ import { useVideoStudioDraftStore } from "../features/video-studio/videoStudioDr
 import { useImageStudioDraftStore } from "../features/image-studio/imageStudioDraft";
 import { createQueryClient } from "./queryClient";
 import { PageErrorBoundary } from "./PageErrorBoundary";
-import { LoadingState } from "../shared/ui/LoadingState";
+import { PageLoadingState } from "../shared/ui/LoadingState";
 import "../shared/ui/PageTheme.css";
 
 /** Each route loads only its own screen; React Flow stays out of auth and list bundles. */
@@ -95,13 +95,7 @@ function AppRoutes() {
   const location = useLocation();
   return (
     <PageErrorBoundary resetKey={location.pathname}>
-      <Suspense
-        fallback={
-          <main className="app-page flex items-center justify-center">
-            <LoadingState label={t("app.pageLoading")} />
-          </main>
-        }
-      >
+      <Suspense fallback={<PageLoadingState label={t("app.pageLoading")} />}>
         <Routes>
           <Route path="/setup" element={<SetupPage />} />
           <Route path="/login" element={<LoginPage />} />

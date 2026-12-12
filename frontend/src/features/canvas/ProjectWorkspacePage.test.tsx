@@ -367,6 +367,9 @@ describe("ProjectWorkspacePage", () => {
     await act(async () => {
       await viewportProbe.instance?.setViewport({ x: 40, y: 20, zoom: 2 });
     });
+    fireEvent.click(add);
+    await user.keyboard("{Escape}");
+    expect(add).toHaveFocus();
     await user.click(add);
     const menu = screen.getByRole("listbox", { name: "添加卡片" }).closest(".workspace-create-menu");
     expect(menu).toHaveStyle({ left: "72px", top: "240px" });
@@ -535,9 +538,10 @@ describe("ProjectWorkspacePage", () => {
     );
     const add = await screen.findByRole("button", { name: "创建第一个节点" });
     measureCreationCanvas();
-    await user.click(add);
+    // Pointer activation need not focus a button first (notably in Safari).
+    fireEvent.click(add);
     const menu = screen.getByRole("listbox", { name: "添加卡片" });
-    expect(menu.closest(".workspace-create-menu")).toHaveStyle({ left: "500px", top: "350px" });
+    expect(menu.closest(".workspace-create-menu")).toHaveAttribute("data-centered", "true");
     expect(within(menu).getAllByRole("option")).toHaveLength(4);
     expect(writes).not.toHaveBeenCalled();
     await user.keyboard("{Escape}");

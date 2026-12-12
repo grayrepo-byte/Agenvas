@@ -608,7 +608,9 @@ describe("Comic drama media submission recovery", () => {
     );
     open();
     await user.click(await screen.findByRole("button", { name: "继续核对原任务" }));
-    expect(await screen.findByText("已受理镜头 · 关键帧 · 生成中")).toBeVisible();
+    const running = await screen.findByText("已受理镜头 · 关键帧 · 生成中");
+    expect(running).toBeVisible();
+    expect(running.parentElement?.querySelector('[data-task-phase="generating"]')).toBeVisible();
     expect(screen.queryByRole("button", { name: "继续核对原任务" })).toBeNull();
     expect(resumeRequests).toEqual([{ expectedTaskVersion: 12 }]);
     expect(records.get(accepted.id)?.taskId).toBe(accepted.taskId);

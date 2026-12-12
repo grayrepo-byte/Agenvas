@@ -2,19 +2,18 @@ import {
   Archive,
   ArrowsOutSimple,
   CheckCircle,
-  CircleNotch,
   Clock,
   ClockCounterClockwise,
   DownloadSimple,
   MinusCircle,
   Question,
+  UploadSimple,
   WarningCircle,
 } from "@/shared/ui/icons";
 import { useCallback, useEffect, useLayoutEffect, useState, type CSSProperties } from "react";
 import { assetContentUrl, assetThumbnailUrl } from "../../shared/api/client";
 import type { CreateImageStudioBatch, ImageStudioBatch } from "../../shared/api/imageStudio";
 import { t } from "../../shared/i18n";
-import { BrandLogo } from "../../shared/ui/BrandLogo";
 import { Notice } from "../../shared/ui/PagePrimitives";
 import { PlaceholderIcon } from "../../shared/ui/PlaceholderIcon";
 import { TaskStatusIcon, taskStatusPhase } from "../../shared/ui/TaskStatusIcon";
@@ -68,7 +67,7 @@ function statusAppearance(status: FrameStatus) {
     case "imageStudio.status.succeeded":
       return { tone: "complete", Icon: CheckCircle };
     default:
-      return { tone: "working", Icon: CircleNotch };
+      return { tone: "working", Icon: UploadSimple };
   }
 }
 
@@ -159,28 +158,21 @@ function GenerationFrame({
   const generating = phase === "generating";
   return (
     <div
-      className="image-studio-generation-frame"
+      className={`image-studio-generation-frame${generating ? " ui-creation-sky is-generating" : ""}`}
       data-tone={tone}
-      data-generating={generating || undefined}
       data-exiting={onExit ? "" : undefined}
       aria-hidden={onExit ? true : undefined}
       onAnimationEnd={onExit}
     >
+      {!generating ? <span className="ui-studio-corners" aria-hidden="true" /> : null}
       <span className="image-studio-frame-format">{format}</span>
       <div className="image-studio-frame-content">
         <h2>
-          {generating ? (
-            <span className="image-studio-loading-mark" data-task-phase={phase} aria-hidden="true">
-              <BrandLogo variant="square" decorative />
-            </span>
-          ) : phase ? (
-            <TaskStatusIcon status={taskStatus} />
-          ) : (
-            <Icon aria-hidden="true" />
-          )}
+          <span className="image-studio-frame-symbol" aria-hidden="true">
+            {phase ? <TaskStatusIcon status={taskStatus} animated illustrated /> : <Icon aria-hidden="true" />}
+          </span>
           {t(status)}
         </h2>
-        {generating ? <span className="image-studio-exposure" aria-hidden="true" /> : null}
         <p title={prompt}>{prompt}</p>
       </div>
     </div>

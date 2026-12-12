@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { listRunTasks } from "../../shared/api/client";
 import { t, useLocale } from "../../shared/i18n";
 import { Button } from "../../shared/ui/primitives/button";
+import { LoadingState } from "../../shared/ui/LoadingState";
 import "./AgentChatPanels.css";
 import { taskErrorDetail, taskErrorMessage } from "./taskErrorMessages";
 
@@ -64,7 +65,7 @@ export function BlockedRunNotice({
           <WarningCircle aria-hidden="true" />
           {noticeTitle}
         </p>
-        {tasks.isPending ? <p>{t("agent.blocked.reasonLoading")}</p> : null}
+        {tasks.isPending ? <LoadingState compact label={t("agent.blocked.reasonLoading")} /> : null}
         {tasks.error ? <p>{t("agent.blocked.reasonUnavailable")}</p> : null}
         {tasks.error ? (
           <Button

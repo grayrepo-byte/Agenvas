@@ -2301,6 +2301,8 @@ describe("MediaCanvasCard", () => {
         const icon = feedback.querySelector(".task-status-icon");
         expect(icon).toHaveAttribute("aria-hidden", "true");
         expect(icon).toHaveAttribute("data-task-phase", queued ? "queued" : "generating");
+        expect(feedback.querySelectorAll('[data-animated="true"]')).toHaveLength(queued ? 0 : 1);
+        expect(feedback.querySelector(".ui-activity--loading")).not.toBeInTheDocument();
         expect(
           container.querySelector(".media-card-empty :is(.canvas-loading-state, .ui-frame-corners, img)"),
         ).not.toBeInTheDocument();

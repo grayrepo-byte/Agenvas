@@ -323,6 +323,8 @@
   "auth.setup.statusFailed": "Не удалось проверить состояние начальной настройки. Повторите попытку позже.",
   "auth.setup.statusLoading": "Проверка состояния начальной настройки…",
   "auth.setup.username": "Имя пользователя администратора",
+  "auth.shared.hidePassword": "Скрыть пароль",
+  "auth.shared.showPassword": "Показать пароль",
   "auth.shared.requestFailed": "Не удалось выполнить запрос. Повторите попытку позже.",
   "auth.shared.studioDescription": "Управляйте материалами, пишите промпты и просматривайте результаты в проекте",
   "auth.shared.studioTitle": "Холст для создания медиа",

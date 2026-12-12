@@ -1,4 +1,4 @@
-import { CircleNotch, FilmStrip } from "@/shared/ui/icons";
+import { FilmStrip, WarningCircle } from "@/shared/ui/icons";
 import { memo, useEffect, useState } from "react";
 import type { FilmstripFrame } from "./compositionFilmstrip";
 import { CompositionFrameReader } from "./compositionFrameReader";
@@ -92,8 +92,8 @@ const FrameTile = memo(function FrameTile({
       style={{ left, width }}
       aria-busy={!current}
     >
-      {current?.url || poster ? <img src={current?.url ?? poster} alt="" draggable={false} /> : <FilmStrip />}
-      {!current ? <CircleNotch className="video-edit-spinner" /> : null}
+      {current?.url || poster ? <img src={current?.url ?? poster} alt="" draggable={false} /> : null}
+      {current?.failed ? <WarningCircle /> : !current && !poster ? <FilmStrip /> : null}
     </span>
   );
 });

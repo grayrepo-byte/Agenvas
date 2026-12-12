@@ -176,18 +176,21 @@ html:has(.app-shell--studio .library-page) {
 }
 .app-shell--studio .library-page .library-navigation {
   justify-content: space-between;
-  gap: var(--ui-space-2) var(--ui-space-4);
-  margin-bottom: var(--ui-space-4);
+  gap: var(--ui-space-1) var(--ui-space-4);
+  margin-bottom: var(--ui-space-5);
 }
 .app-shell--studio .library-page .library-workspace .library-navigation > [data-slot="tabs-list"] {
   width: auto;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: clamp(12px, 1.5vw, 24px);
   /* Leave room for a native scrollbar when translated labels exceed the available width. */
   height: auto;
   margin: 0;
 }
 .app-shell--studio .library-page .library-navigation [data-slot="tabs-trigger"] {
   flex: none;
-  min-height: 28px;
+  min-height: var(--ui-control-height);
 }
 .app-shell--studio .library-page :is(.library-browser--page, .library-browser--resources) {
   container: library / inline-size;
@@ -197,7 +200,7 @@ html:has(.app-shell--studio .library-page) {
   align-items: center;
   flex-wrap: wrap;
   gap: var(--ui-space-2) var(--ui-space-6);
-  margin-bottom: var(--ui-space-4);
+  margin-bottom: var(--ui-space-5);
 }
 .app-shell--studio .library-page .library-categories {
   flex: none;
@@ -231,17 +234,24 @@ html:has(.app-shell--studio .library-page) {
   margin-bottom: 14px;
 }
 .app-shell--studio .library-page .library-grid {
-  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(224px, 1fr));
   align-items: start;
-  gap: var(--ui-space-4);
+  gap: var(--ui-space-5);
 }
 .app-shell--studio .library-page .library-grid:empty {
   display: none;
 }
 .app-shell--studio .library-page .library-card {
-  border-color: var(--library-rule);
+  --library-ink: var(--ui-kind-image);
+  border-color: var(--ui-border);
   border-radius: var(--ui-radius-lg);
   background: var(--ui-surface);
+}
+.app-shell--studio .library-page .library-card[data-kind="AUDIO"] {
+  --library-ink: var(--ui-kind-audio);
+}
+.app-shell--studio .library-page .library-card[data-kind="VIDEO"] {
+  --library-ink: var(--ui-kind-video);
 }
 .app-shell--studio .library-page .library-card:has(> button:not(.library-favorite):hover:enabled) {
   border-color: var(--ui-border-hover);
@@ -269,14 +279,37 @@ html:has(.app-shell--studio .library-page) {
 }
 .app-shell--studio .library-page .library-card-preview {
   position: relative;
-  aspect-ratio: 4/3;
+  aspect-ratio: 3/2;
   margin-bottom: var(--ui-space-3);
   border-bottom: 1px solid var(--library-rule);
   background: var(--ui-photo-backdrop);
   color: var(--ui-text-subtle);
 }
+/* Tint only the empty matte. Photos and video stills keep their original colours and full frame. */
+.app-shell--studio .library-page .library-card-preview .media-thumbnail[data-placeholder] {
+  background: radial-gradient(
+    ellipse at center,
+    color-mix(in srgb, var(--library-ink) 13%, var(--ui-field)),
+    var(--ui-field)
+  );
+}
+.app-shell--studio .library-page .library-card[data-kind="AUDIO"] .media-thumbnail::before {
+  content: "";
+  position: absolute;
+  height: 82%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: repeating-radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--library-ink) 12%, transparent) 0 1px,
+    transparent 1px 6px
+  );
+  mask-image: radial-gradient(closest-side, transparent 48%, black 52%, transparent 100%);
+  pointer-events: none;
+}
 .app-shell--studio .library-page .library-card-preview .ui-placeholder-icon {
   --ui-placeholder-size: 32px;
+  color: var(--library-ink);
 }
 .app-shell--studio .library-page .library-card > button:is(:hover, :focus-visible):enabled .ui-placeholder-icon {
   color: var(--ui-text);
@@ -290,14 +323,15 @@ html:has(.app-shell--studio .library-page) {
   position: absolute;
   padding: 2px 6px;
   border-radius: var(--ui-radius-sm);
-  background: color-mix(in srgb, var(--ui-media-scrim) 68%, transparent);
+  background: color-mix(in srgb, var(--ui-media-scrim) 66%, transparent);
+  box-shadow: var(--ui-inset-highlight);
   color: var(--ui-media-overlay-foreground);
   font-size: var(--ui-text-xs);
   font-variant-numeric: tabular-nums;
   line-height: 16px;
 }
 .app-shell--studio .library-page .library-card-kind {
-  inset-inline-start: var(--ui-space-2);
+  inset-inline-start: var(--ui-space-3);
   inset-block-start: var(--ui-space-3);
   display: inline-flex;
   align-items: center;
@@ -306,6 +340,7 @@ html:has(.app-shell--studio .library-page) {
 .app-shell--studio .library-page .library-card-kind svg {
   width: 12px;
   height: 12px;
+  color: var(--library-ink);
 }
 .app-shell--studio .library-page .library-card-duration {
   inset-inline-end: var(--ui-space-2);
@@ -315,14 +350,13 @@ html:has(.app-shell--studio .library-page) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  padding-inline: var(--ui-space-3);
+  padding-inline: var(--ui-space-4);
   min-width: 0;
 }
 .app-shell--studio .library-page .library-card-copy > svg {
   margin-inline-start: var(--ui-space-2);
   opacity: 0;
-  color: var(--ui-text-secondary);
-  transform: translateY(2px);
+  color: var(--ui-accent-text);
 }
 .app-shell--studio .library-page button:is(:hover, :focus-visible):enabled .library-card-copy > svg {
   opacity: 1;
@@ -334,7 +368,7 @@ html:has(.app-shell--studio .library-page) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--ui-text-md);
+  font-size: 14px;
   font-weight: 550;
   line-height: 20px;
 }
@@ -347,6 +381,7 @@ html:has(.app-shell--studio .library-page) {
   margin-top: var(--ui-space-1);
   color: var(--ui-text-muted);
   font-size: var(--ui-text-sm);
+  font-weight: 400;
   line-height: 18px;
 }
 .app-shell--studio .library-page .library-card-meta > span {
@@ -496,7 +531,7 @@ body:has(.app-shell--studio .library-page) .library-detail-actions {
 body:has(.app-shell--studio .library-page) .library-detail-actions .ui-form-actions {
   gap: 6px;
 }
-body:has(.app-shell--studio .library-page) .library-detail-sidebar [role="status"] {
+body:has(.app-shell--studio .library-page) .library-detail-sidebar p[role="status"] {
   margin: 0;
   font-size: 12px;
   color: var(--ui-success);
@@ -550,7 +585,7 @@ body:has(.app-shell--studio .library-page) .library-upload-file input::file-sele
   font-size: 11px;
   cursor: pointer;
 }
-body:has(.app-shell--studio .library-page) .library-upload-dialog [role="status"] {
+body:has(.app-shell--studio .library-page) .library-upload-dialog p[role="status"] {
   margin: 14px 0 0;
   font-size: 12px;
   color: var(--ui-success);
@@ -598,16 +633,41 @@ body:has(.app-shell--studio .library-page) .library-upload-dialog [role="status"
   .app-shell--studio .library-page .library-grid {
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
     gap: var(--ui-space-3);
+    align-items: stretch;
+  }
+  .app-shell--studio .library-page .library-card > button:not(.library-favorite) {
+    height: 100%;
+    grid-template-rows: auto 1fr;
+  }
+  .app-shell--studio .library-page .library-card-copy {
+    grid-template-rows: 1fr auto;
+    align-items: start;
+    height: 100%;
+    padding-inline: var(--ui-space-3);
   }
   .app-shell--studio .library-page .library-navigation {
     align-items: flex-start;
     margin-bottom: var(--ui-space-2);
+  }
+  .app-shell--studio .library-page .library-controls {
+    margin-bottom: var(--ui-space-4);
   }
   .app-shell--studio .library-page .library-navigation > a {
     margin-left: auto;
   }
   .app-shell--studio .library-page .library-card-copy > svg {
     display: none;
+  }
+  .app-shell--studio .library-page .library-card-copy strong {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    text-wrap: balance;
+    font-size: var(--ui-text-md);
+  }
+  .app-shell--studio .library-page .library-card-preview {
+    aspect-ratio: 4/3;
   }
   body:has(.app-shell--studio .library-page)
     :is(.library-detail-dialog, .library-upload-dialog, .library-resource-dialog)
@@ -634,6 +694,7 @@ body:has(.app-shell--studio .library-page) .library-upload-dialog [role="status"
   }
   .app-shell--studio .library-page .library-card-kind {
     padding-inline: 4px;
+    inset-inline-start: var(--ui-space-2);
   }
   .app-shell--studio .library-page .library-card-kind svg {
     display: none;
@@ -648,8 +709,8 @@ body:has(.app-shell--studio .library-page) .library-upload-dialog [role="status"
     font-size: var(--ui-text-xs);
   }
   .app-shell--studio .library-page .library-navigation [data-slot="tabs-trigger"] {
-    padding-inline: 6px;
-    font-size: var(--ui-text-xs);
+    padding-inline: 2px;
+    font-size: var(--ui-text-sm);
   }
   body:has(.app-shell--studio .library-page) .library-upload-fields {
     grid-template-columns: minmax(0, 1fr);
@@ -659,11 +720,6 @@ body:has(.app-shell--studio .library-page) .library-upload-dialog [role="status"
     font-size: 11px;
   }
 }
-@keyframes refresh-library {
-  to {
-    transform: rotate(1turn);
-  }
-}
 @media (prefers-reduced-motion: no-preference) {
   .app-shell--studio .library-page .library-card {
     transition:
@@ -671,6 +727,7 @@ body:has(.app-shell--studio .library-page) .library-upload-dialog [role="status"
       background-color var(--ui-duration) var(--ui-ease-standard);
   }
   .app-shell--studio .library-page .library-card-copy > svg {
+    transform: translate(-2px, 2px);
     transition:
       opacity var(--ui-duration) var(--ui-ease-out),
       transform var(--ui-duration) var(--ui-ease-out);
@@ -678,8 +735,15 @@ body:has(.app-shell--studio .library-page) .library-upload-dialog [role="status"
   .app-shell--studio .library-page .library-card-preview .ui-placeholder-icon {
     transition: color var(--ui-duration) var(--ui-ease-standard);
   }
-  .app-shell--studio .library-page .library-filter-actions [aria-busy="true"] svg {
-    animation: refresh-library 900ms linear infinite;
+  .app-shell--studio .library-page .library-card[data-kind="AUDIO"] .media-thumbnail::before {
+    transition: transform var(--ui-motion-settle) var(--ui-ease-out);
+  }
+  .app-shell--studio
+    .library-page
+    .library-card[data-kind="AUDIO"]
+    > button:is(:hover, :focus-visible):enabled
+    .media-thumbnail::before {
+    transform: scale(1.16);
   }
 }
 

@@ -85,22 +85,32 @@
   height: calc(var(--ui-control-height-compact) + 2 * var(--ui-space-1) + 2px);
   border: 1px solid var(--ui-canvas-glass-border);
   border-radius: var(--ui-canvas-radius);
-  padding: 0 var(--ui-space-4) 0 var(--ui-space-3);
+  padding: 0 var(--ui-space-4) 0 var(--ui-space-2);
   gap: var(--ui-space-2);
   background: var(--ui-canvas-glass);
   -webkit-backdrop-filter: blur(20px) saturate(130%);
   backdrop-filter: blur(20px) saturate(130%);
-  color: var(--ui-text-secondary);
-  font-size: var(--ui-text-sm);
+  color: var(--ui-text);
+  font-size: var(--ui-text-md);
   font-weight: 500;
   box-shadow: var(--ui-canvas-glass-shadow);
 }
 .agent-chat-launcher-icon {
   display: grid;
   place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--ui-accent-subtle);
+  color: var(--ui-accent-text);
+}
+.agent-chat-launcher-icon svg {
   width: 20px;
   height: 20px;
-  color: var(--ui-accent-text);
+}
+.agent-chat-launcher:is(:hover, :focus-visible) .agent-chat-launcher-icon {
+  background: var(--ui-accent);
+  color: var(--ui-accent-foreground);
 }
 .agent-chat-launcher-status {
   width: 7px;
@@ -110,21 +120,23 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .agent-chat-launcher-icon {
-    transition: rotate var(--ui-motion-settle) var(--ui-ease-out);
+    transition:
+      rotate var(--ui-motion-settle) var(--ui-ease-out),
+      color var(--ui-duration) var(--ui-ease-out),
+      background-color var(--ui-duration) var(--ui-ease-out);
   }
   .agent-chat-launcher:is(:hover, :focus-visible) .agent-chat-launcher-icon {
     rotate: 30deg;
   }
-  .agent-chat-dock-panel:not([hidden]) {
-    transform-origin: bottom right;
+  /* The dock bounds feed canvas focus calculations. Fade in its contents only,
+     so a node selected on the first frame already sees the final panel edge. */
+  .agent-chat-dock-panel:not([hidden]) > .agent-chat-dock-agent {
     animation: director-enter var(--ui-motion-enter) var(--ui-ease-out);
   }
 }
 @keyframes director-enter {
   from {
-    opacity: 0;
-    scale: 0.985;
-    translate: 0 6px;
+    opacity: 0.65;
   }
 }
 @media (max-height: 600px) {

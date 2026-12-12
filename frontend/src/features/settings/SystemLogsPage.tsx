@@ -53,22 +53,13 @@ export function SystemLogsPage() {
     (currentUser.data?.role !== undefined && currentUser.data.role !== "ADMIN") ||
     (logs.error instanceof ApiError && logs.error.status === HTTP_STATUS.FORBIDDEN);
   const snapshot = logs.data;
-  const refreshState =
-    logs.isError || currentUser.isError
-      ? "error"
-      : !snapshot && logs.isPending
-        ? "loading"
-        : automatic
-          ? "running"
-          : "paused";
+  const refreshState = logs.isError || currentUser.isError ? "error" : automatic ? "running" : "paused";
   const refreshLabel =
-    logs.isError || currentUser.isError
+    refreshState === "error"
       ? t("settings.systemLogs.refreshStopped")
-      : !snapshot && logs.isPending
-        ? t("settings.systemLogs.loading")
-        : automatic
-          ? t("settings.systemLogs.autoRefreshing")
-          : t("settings.systemLogs.refreshPaused");
+      : automatic
+        ? t("settings.systemLogs.autoRefreshing")
+        : t("settings.systemLogs.refreshPaused");
   return (
     <PageShell title={t("settings.systemLogs.title")} description={t("settings.systemLogs.description")}>
       {currentUser.isError ? (
@@ -97,18 +88,15 @@ export function SystemLogsPage() {
             title={t("settings.systemLogs.consoleOutput")}
             description={t("settings.systemLogs.retentionHint")}
             actions={
-              <div
-                className="system-logs-state"
-                data-state={refreshState}
-                data-fetching={logs.isFetching || undefined}
-                role="status"
-              >
-                <StatusBadge
-                  tone={refreshState === "error" ? "danger" : refreshState === "running" ? "success" : "neutral"}
-                >
-                  {refreshLabel}
-                </StatusBadge>
-              </div>
+              !logs.isPending || currentUser.isError ? (
+                <div className="system-logs-state" data-state={refreshState} role="status">
+                  <StatusBadge
+                    tone={refreshState === "error" ? "danger" : refreshState === "running" ? "success" : "neutral"}
+                  >
+                    {refreshLabel}
+                  </StatusBadge>
+                </div>
+              ) : null
             }
           >
             <div className="system-logs-controls">
@@ -214,10 +202,11 @@ export function SystemLogsPage() {
                     size="sm"
                     type="button"
                     disabled={logs.isFetching || !currentUser.isSuccess || forbidden}
+                    loading={logs.isRefetching}
                     onClick={() => void logs.refetch()}
                   >
                     <ArrowsClockwise data-icon="inline-start" aria-hidden />
-                    {logs.isFetching ? t("common.refreshing") : t("logs.refresh")}
+                    {logs.isRefetching ? t("common.refreshing") : t("logs.refresh")}
                   </Button>
                 </div>
               </div>

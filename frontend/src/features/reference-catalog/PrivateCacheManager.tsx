@@ -7,6 +7,7 @@ import {
   type ReferenceSource,
 } from "../../shared/api/referenceCatalog";
 import { formatNumber, t, useLocale } from "../../shared/i18n";
+import { LoadingState } from "../../shared/ui/LoadingState";
 import { Dialog } from "../../shared/ui/Dialog";
 import { Notice } from "../../shared/ui/PagePrimitives";
 import { Button } from "../../shared/ui/primitives/button";
@@ -55,7 +56,7 @@ export function PrivateCacheManager({
         </Button>
       }
     >
-      {index.isPending ? <p role="status">{t("common.loading")}</p> : null}
+      {index.isPending ? <LoadingState compact label={t("common.loading")} /> : null}
       {index.error ? (
         <Notice tone="danger">
           <p>{index.error.message}</p>

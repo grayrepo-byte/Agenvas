@@ -5,7 +5,6 @@ body:has(.app-shell--studio) {
 }
 .app-shell--studio {
   --sidebar-width: var(--ui-sidebar-width);
-  transition: none;
   --ui-settings-aside-width: 360px;
   --settings-rule: color-mix(in srgb, var(--ui-border) 88%, transparent);
   --settings-surface: var(--ui-surface);
@@ -20,7 +19,7 @@ body:has(.app-shell--studio) {
   border-color: var(--settings-rule);
 }
 .app-shell--studio .app-sidebar-brand {
-  margin: 0 4px 24px;
+  margin: 0 4px 24px 8px;
 }
 .app-shell--studio .app-brand-horizontal {
   max-width: 148px;
@@ -37,9 +36,10 @@ body:has(.app-shell--studio) {
 .app-shell--studio .app-sidebar-section {
   margin: 0 12px 6px;
   font-size: var(--ui-text-xs);
-  font-weight: 500;
+  font-weight: 550;
   line-height: 16px;
-  letter-spacing: normal;
+  letter-spacing: 0.04em;
+  color: var(--ui-text-subtle);
 }
 .app-shell--studio .app-nav-item {
   min-height: 36px;
@@ -48,7 +48,8 @@ body:has(.app-shell--studio) {
   padding: 8px 12px;
   border-radius: var(--ui-radius-md);
   color: var(--ui-text-secondary);
-  font-size: var(--ui-text-md);
+  font-size: 14px;
+  font-weight: 450;
   line-height: 20px;
   transition:
     background-color var(--ui-duration) var(--ui-ease-out),
@@ -58,9 +59,10 @@ body:has(.app-shell--studio) {
   color: var(--ui-text);
 }
 .app-shell--studio .app-nav-item.is-active {
-  background: color-mix(in srgb, var(--ui-accent) 14%, var(--ui-photo-backdrop));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-accent) 13%, transparent);
-  font-weight: 500;
+  background: var(--ui-accent-subtle);
+  box-shadow: none;
+  color: var(--ui-accent-text);
+  font-weight: 600;
 }
 .app-shell--studio .app-nav-item > svg {
   color: var(--ui-text-muted);
@@ -84,7 +86,14 @@ body:has(.app-shell--studio) {
 }
 .app-shell--studio .app-sidebar-footer .ui-language-trigger {
   background: transparent;
-  border-color: var(--settings-rule);
+  border-color: transparent;
+  justify-content: flex-start;
+  padding-inline: 12px;
+  gap: 12px;
+}
+.app-shell--studio.app-shell--collapsed .app-sidebar-footer .ui-language-trigger {
+  justify-content: center;
+  padding-inline: 0;
 }
 .app-shell--studio .app-sidebar-footer .ui-language-trigger:hover {
   background: var(--ui-hover);
@@ -94,7 +103,7 @@ body:has(.app-shell--studio) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: 16px 4px;
+    gap: 10px 4px;
   }
   .app-shell--studio:not(.app-shell--collapsed) .app-sidebar-footer .language-select {
     grid-column: 1 / -1;
@@ -108,14 +117,18 @@ body:has(.app-shell--studio) {
     padding: 8px;
   }
   .app-shell--studio .app-user > svg {
-    width: 28px;
-    height: 28px;
-    color: var(--ui-text-secondary);
+    width: 32px;
+    height: 32px;
+    color: var(--ui-accent-text);
   }
 }
 .app-shell--studio .app-user {
   padding-inline: 12px;
   padding-bottom: 12px;
+}
+.app-shell--studio .app-user strong {
+  color: var(--ui-text);
+  font-weight: 550;
 }
 .app-shell--studio .app-user span {
   font-size: var(--ui-text-xs);
@@ -160,12 +173,14 @@ body:has(.app-shell--studio) {
 .settings-page-heading > svg {
   flex: none;
   color: var(--ui-accent-text);
+  width: 26px;
+  height: 26px;
 }
 .app-shell--studio .app-page-header h1 {
   font-size: clamp(24px, 2.1vw, 28px);
-  font-weight: 600;
+  font-weight: 650;
   line-height: 1.25;
-  letter-spacing: normal;
+  letter-spacing: -0.02em;
 }
 .app-shell--studio .app-page-description {
   max-width: 76ch;
@@ -603,6 +618,11 @@ body:has(.app-shell--studio) .ui-dialog-footer {
     margin: 0;
     flex: none;
   }
+  .app-shell--studio .app-sidebar-footer .ui-language-trigger,
+  .app-shell--studio.app-shell--collapsed .app-sidebar-footer .ui-language-trigger {
+    gap: 6px;
+    padding-inline: 6px;
+  }
   .app-shell--studio .app-user,
   .app-shell--studio.app-shell--collapsed .app-user {
     padding: 0;
@@ -716,7 +736,8 @@ body:has(.app-shell--studio) .ui-dialog-footer {
     margin-bottom: 12px;
   }
   .app-shell--studio .app-sidebar nav {
-    gap: 12px;
+    gap: 10px;
+    padding-bottom: 6px;
   }
   .app-shell--studio .app-sidebar-section {
     margin-bottom: 2px;
@@ -727,6 +748,18 @@ body:has(.app-shell--studio) .ui-dialog-footer {
   }
 }
 
+/* At laptop heights compress gaps before requiring a second scroll region. */
+@media (min-width: 641px) and (max-height: 745px) {
+  .app-shell--studio .settings-nav-group {
+    gap: 0;
+  }
+  .app-shell--studio .app-sidebar-footer {
+    padding-top: 6px;
+  }
+  .app-shell--studio .app-sidebar-section {
+    margin-bottom: 4px;
+  }
+}
 @media (min-width: 901px) {
   .app-shell--settings :where(tbody tr) {
     transition: background-color var(--ui-motion-quick) var(--ui-ease-standard);

@@ -15,6 +15,8 @@ import {
 import { formatDate, t } from "@/shared/i18n";
 import { createClientId } from "@/shared/lib/clientId";
 import { Notice, Panel, StatusBadge } from "@/shared/ui/PagePrimitives";
+import { LoadingState } from "@/shared/ui/LoadingState";
+import { TaskStatusIcon } from "@/shared/ui/TaskStatusIcon";
 import { Button } from "@/shared/ui/primitives/button";
 import { Checkbox } from "@/shared/ui/primitives/checkbox";
 import { FieldLegend, FieldSet } from "@/shared/ui/primitives/field";
@@ -436,6 +438,7 @@ function EpisodeMediaPanel({
           type="button"
           variant="outline"
           disabled={locked || !requests.length}
+          loading={preflight.isPending}
           onClick={() => {
             setFailures([]);
             preflight.mutate(requests);
@@ -444,6 +447,7 @@ function EpisodeMediaPanel({
           {t(preflight.isPending ? "storyboard.checking" : "comicDrama.mediaQuote")}
         </Button>
       </div>
+      {settings.isLoading || operations.isLoading ? <LoadingState compact label={t("common.loading")} /> : null}
       {!readOnly && settings.isSuccess && !model ? <Notice>{t("comicDrama.mediaNoModel")}</Notice> : null}
       {!readOnly && disabled && model ? <p className="ui-muted">{t("comicDrama.batchSaveFirst")}</p> : null}
       {rework ? <Notice>{t("comicDrama.screenPrepared", { 0: selected.length })}</Notice> : null}
@@ -455,6 +459,7 @@ function EpisodeMediaPanel({
             variant="outline"
             size="sm"
             disabled={locked || disabled || !items.length}
+            loading={quickSelect}
             onClick={() => {
               setFailures([]);
               setQuickSelect(true);
@@ -635,9 +640,12 @@ function EpisodeMediaPanel({
           const variants = operationResults(operation);
           return (
             <div key={operation.id} className="flex flex-wrap items-center gap-2">
-              <span className="min-w-0 wrap-anywhere">
-                {targetName ? `${targetName} · ` : null}
-                {t(NAME[operation.kind])} · {t(STATUS[operation.status])}
+              <span className="comic-drama-task-status">
+                <TaskStatusIcon status={operation.status} />
+                <span className="min-w-0 wrap-anywhere">
+                  {targetName ? `${targetName} · ` : null}
+                  {t(NAME[operation.kind])} · {t(STATUS[operation.status])}
+                </span>
               </span>
               <small className="ui-muted">
                 v{operation.basisVersion} · {formatDate(operation.createdAt)}

@@ -260,7 +260,7 @@ export function DirectorSettingsPage() {
                 {t("settings.director.saved")}
               </p>
             ) : null}
-            <Button type="submit" disabled={disabled || conflict || !dirty || !valid}>
+            <Button type="submit" loading={save.isPending} disabled={disabled || conflict || !dirty || !valid}>
               {save.isPending ? t("common.savingProgress") : t("settings.director.save")}
             </Button>
           </div>

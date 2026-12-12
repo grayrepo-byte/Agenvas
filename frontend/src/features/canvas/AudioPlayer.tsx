@@ -1,4 +1,5 @@
 import { Range } from "../../shared/ui/Range";
+import { LoadingState } from "../../shared/ui/LoadingState";
 import { ArrowClockwise, Pause, Play } from "@/shared/ui/icons";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -174,9 +175,12 @@ export function AudioPlayer({
           <p className="audio-player-title" title={description}>
             {description}
           </p>
-          <span className="audio-player-time">
-            {timeLabel(position)} / {timeLabel(duration)}
-          </span>
+          <div className="audio-player-meta">
+            <span className="audio-player-time">
+              {timeLabel(position)} / {timeLabel(duration)}
+            </span>
+            {waveform.isLoading ? <LoadingState compact label={t("audio.player.waveformLoading")} /> : null}
+          </div>
         </div>
       </div>
       <div className="audio-player-progress nodrag">
@@ -209,7 +213,6 @@ export function AudioPlayer({
           }}
         />
       </div>
-      {waveform.isFetching ? <small role="status">{t("audio.player.waveformLoading")}</small> : null}
       {waveform.error ? (
         <small>
           {t("audio.player.waveformUnavailable")}

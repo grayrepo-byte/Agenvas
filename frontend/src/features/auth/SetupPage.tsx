@@ -7,7 +7,7 @@ import { t, useLocale } from "../../shared/i18n";
 import { LoadingState } from "../../shared/ui/LoadingState";
 import { Notice } from "../../shared/ui/PagePrimitives";
 import { Button } from "../../shared/ui/primitives/button";
-import { Input } from "../../shared/ui/primitives/input";
+import { FieldGroup } from "../../shared/ui/primitives/field";
 import { AuthField, AuthLayout, FormError } from "./AuthLayout";
 
 const LOGIN_NAME_MIN_LENGTH = 3;
@@ -54,7 +54,7 @@ export function SetupPage() {
           </Notice>
           <Button
             variant="outline"
-            disabled={setupStatus.isFetching}
+            loading={setupStatus.isFetching}
             onClick={() => void setupStatus.refetch()}
             type="button"
           >
@@ -76,8 +76,9 @@ export function SetupPage() {
           <Notice title={t("auth.setup.networkWarningTitle")} tone="warning">
             {t("auth.setup.networkWarningBody")}
           </Notice>
-          <AuthField label={t("auth.setup.username")}>
-            <Input
+          <FieldGroup>
+            <AuthField
+              label={t("auth.setup.username")}
               autoComplete="username"
               disabled={setup.isPending}
               maxLength={LOGIN_NAME_MAX_LENGTH}
@@ -87,9 +88,9 @@ export function SetupPage() {
               value={loginName}
               onChange={event => setLoginName(event.target.value)}
             />
-          </AuthField>
-          <AuthField label={t("auth.setup.password")} hint={t("auth.setup.passwordHint")}>
-            <Input
+            <AuthField
+              label={t("auth.setup.password")}
+              hint={t("auth.setup.passwordHint")}
               autoComplete="new-password"
               disabled={setup.isPending}
               maxLength={PASSWORD_MAX_LENGTH}
@@ -99,9 +100,9 @@ export function SetupPage() {
               value={password}
               onChange={event => setPassword(event.target.value)}
             />
-          </AuthField>
+          </FieldGroup>
           {setup.error ? <FormError error={setup.error} /> : null}
-          <Button variant="default" size="content" ripple disabled={setup.isPending} type="submit">
+          <Button variant="default" size="content" ripple loading={setup.isPending} type="submit">
             {setup.isPending ? t("common.creating") : t("auth.setup.createAdmin")}
           </Button>
         </form>

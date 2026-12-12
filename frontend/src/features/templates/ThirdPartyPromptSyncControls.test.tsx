@@ -46,6 +46,10 @@ beforeEach(() => {
 
 describe("ThirdPartyPromptSyncControls", () => {
   it("starts off, waits for explicit Save, and reloads the persisted administrator choice", async () => {
+    let finishSave!: () => void;
+    const saving = new Promise<void>(resolve => {
+      finishSave = resolve;
+    });
     let persisted: ThirdPartyPromptSyncSettings = { enabled: false, deploymentEnabled: true, version: 17 };
     const writes: unknown[] = [];
     let reads = 0;
@@ -56,6 +60,7 @@ describe("ThirdPartyPromptSyncControls", () => {
       }),
       http.put(SETTINGS_URL, async ({ request }) => {
         writes.push(await request.json());
+        await saving;
         persisted = { enabled: true, deploymentEnabled: true, version: 18 };
         return HttpResponse.json(persisted);
       }),
@@ -72,7 +77,11 @@ describe("ThirdPartyPromptSyncControls", () => {
     expect(writes).toEqual([]);
     expect(screen.getByRole("button", { name: SAVE })).toBeEnabled();
     await user.click(screen.getByRole("button", { name: SAVE }));
+    expect(screen.getByRole("button", { name: SAVE, busy: true })).toBeDisabled();
+    expect(toggle).toBeDisabled();
+    finishSave();
     await waitFor(() => expect(writes).toEqual([{ enabled: true, expectedVersion: 17 }]));
+    await waitFor(() => expect(toggle).toBeEnabled());
     await waitFor(() => expect(screen.getByRole("button", { name: SAVE })).toBeDisabled());
     first.unmount();
     show();

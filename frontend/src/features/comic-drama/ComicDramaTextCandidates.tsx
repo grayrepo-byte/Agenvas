@@ -18,6 +18,7 @@ import { createClientId } from "@/shared/lib/clientId";
 import { Field, FieldLabel } from "@/shared/ui/primitives/field";
 import { Input } from "@/shared/ui/primitives/input";
 import { FilmStrip, LinkSimple } from "@/shared/ui/icons";
+import { TaskStatusIcon } from "@/shared/ui/TaskStatusIcon";
 import { Button } from "@/shared/ui/primitives/button";
 import { Checkbox } from "@/shared/ui/primitives/checkbox";
 import { Notice, Panel } from "@/shared/ui/PagePrimitives";
@@ -222,8 +223,8 @@ function TextCandidates({
     },
   });
   const active =
-    history.some(operation => !TERMINAL.has(operation.status)) ||
-    analyses.data?.some(operation => !TERMINAL.has(operation.status));
+    history.find(operation => !TERMINAL.has(operation.status)) ??
+    analyses.data?.find(operation => !TERMINAL.has(operation.status));
   const selectedOperation = history.find(operation => operation.id === expanded);
   const candidate = useQuery({
     queryKey: ["comic-drama-candidate", projectId, expanded],
@@ -376,9 +377,10 @@ function TextCandidates({
           disabled={
             readOnly ||
             submit.isPending ||
-            active ||
+            Boolean(active) ||
             (!attempt && (disabled || !workspace.version || (kind === "STORYBOARD" && !episode?.scenes.length)))
           }
+          loading={submit.isPending}
           onClick={generate}
         >
           {t(attempt ? "comicDrama.aiRetry" : kind === "STORYBOARD" ? "comicDrama.aiShots" : "comicDrama.aiGenerate")}
@@ -536,8 +538,9 @@ function TextCandidates({
         </details>
       ) : null}
       {active ? (
-        <p className="ui-muted mt-3" role="status">
-          {t("comicDrama.aiWorking")}
+        <p className="comic-drama-task-status ui-muted mt-3" role="status">
+          <TaskStatusIcon status={active.status} animated />
+          {t(active.status === "READY" ? STATUS.READY : "comicDrama.aiWorking")}
         </p>
       ) : null}
       {submit.error ? <Notice tone="danger">{submit.error.message}</Notice> : null}

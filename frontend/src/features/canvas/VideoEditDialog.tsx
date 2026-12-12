@@ -1,10 +1,10 @@
+import { ActivityIndicator } from "@/shared/ui/ActivityIndicator";
 import { createClientId } from "../../shared/lib/clientId";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CaretDown,
   CaretUp,
   CheckCircle,
-  CircleNotch,
   DownloadSimple,
   FilmStrip,
   Info,
@@ -699,6 +699,7 @@ export function VideoEditDialog({
                 )}
                 {voicePreview.pending ? (
                   <p className="video-edit-preview-note" role="status">
+                    <ActivityIndicator />
                     {t("video.edit.preparingPreview")}
                   </p>
                 ) : null}
@@ -1277,7 +1278,7 @@ export function VideoEditDialog({
           <DialogFooter className="video-edit-footer">
             <div className="video-edit-status" role="status" aria-live="polite">
               {metadataPending || submit.isPending ? (
-                <CircleNotch className="video-edit-spinner" aria-hidden="true" />
+                <ActivityIndicator />
               ) : invalid || metadataError || submit.error ? (
                 <Info aria-hidden="true" />
               ) : (
@@ -1298,13 +1299,10 @@ export function VideoEditDialog({
               <Button
                 type="button"
                 disabled={busy || metadataPending || invalid || metadataError}
+                aria-busy={submit.isPending}
                 onClick={() => void acceptComposition()}
               >
-                {submit.isPending ? (
-                  <CircleNotch data-icon="inline-start" className="video-edit-spinner" />
-                ) : (
-                  <DownloadSimple data-icon="inline-start" />
-                )}
+                <DownloadSimple data-icon="inline-start" />
                 {submit.isPending ? t("video.edit.submitting") : t("video.edit.submit")}
               </Button>
             </div>

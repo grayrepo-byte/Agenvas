@@ -1,3 +1,5 @@
+import { ActivityIndicator } from "@/shared/ui/ActivityIndicator";
+import { LoadingState } from "@/shared/ui/LoadingState";
 import { createClientId } from "../../shared/lib/clientId";
 import {
   CharacterCanvasCard,
@@ -23,7 +25,6 @@ import {
   CaretDown,
   CopySimple,
   CheckCircle,
-  CircleNotch,
   Cube,
   DownloadSimple,
   FilmStrip,
@@ -1168,8 +1169,9 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
       connectionSource?: ConnectionSource | null,
       fromRail = false,
     ) => {
-      const rect = canvasElement.current?.getBoundingClientRect();
-      if (!rect) return;
+      const canvas = canvasElement.current;
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
       const point = placement ??
         flow.current?.screenToFlowPosition({ x: clientX, y: clientY }) ?? {
           x: clientX - rect.left,
@@ -1183,13 +1185,19 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
         CREATION_MENU_MARGIN,
         Math.min(clientY - rect.top, rect.height - CREATION_MENU_HEIGHT - CREATION_MENU_MARGIN),
       );
-      creationMenuReturnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const centerAtPoint = placement !== undefined && placement.groupId === undefined;
+      // Some browsers activate a button without focusing it. Remember the actual
+      // creation trigger so Escape never returns to an unrelated control.
+      const trigger = centerAtPoint
+        ? canvas.querySelector(fromRail ? ".workspace-add-button" : ".canvas-empty-create")
+        : document.activeElement;
+      creationMenuReturnFocus.current = trigger instanceof HTMLElement ? trigger : null;
       setPaneMenu(null);
       setCreationMenu({
         x,
         y,
         point,
-        centerAtPoint: placement !== undefined && placement.groupId === undefined,
+        centerAtPoint,
         fromRail,
         connectionSource,
       });
@@ -1301,6 +1309,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
         return {
           id: item.id,
           type: "canvasCard",
+          className: item.artifact ? `canvas-kind-${item.artifact.kind}` : undefined,
           position: { x: draft?.x ?? item.x, y: draft?.y ?? item.y },
           // React Flow needs node dimensions, not only CSS sizes, before it will show a card.
           initialWidth: width,
@@ -1773,6 +1782,9 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
   );
   const editorOpen =
     !multiSelecting && draggingIds.length === 0 && selectedItems.length === 1 && Boolean(selectedItems[0]?.artifact);
+  // Only the empty-state chooser replaces the central controls. The rail and
+  // pointer menus stay anchored independently of where their nodes will land.
+  const centeredChooser = creationMenu?.centerAtPoint && !creationMenu.fromRail;
   const openCenteredCreationMenu = () => {
     const rect = canvasElement.current?.getBoundingClientRect();
     if (rect) openCreationMenu(rect.left + rect.width / 2, rect.top + rect.height / 2, canvasCenter());
@@ -1827,7 +1839,10 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
             <h1 className="workspace-project-name" title={project.data?.name}>
               {project.data?.name ?? t("common.projectLoading")}
             </h1>
-            <SaveBadge state={saveState} />
+            <SaveBadge
+              state={saveState}
+              animated={!organization.showPendingNotice && !uploadMedia.isPending && !addTextCard.isPending}
+            />
           </div>
           <div className="workspace-header-actions">
             <TooltipProvider delayDuration={350}>
@@ -2019,7 +2034,9 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
         >
           <div className="canvas-feedback">
             {snapshot.isPending || canvas.isPending ? (
-              <div className="canvas-message">{t("canvas.workspace.canvasRestoring")}</div>
+              <div className="canvas-message">
+                <LoadingState compact label={t("canvas.workspace.canvasRestoring")} />
+              </div>
             ) : null}
             {snapshot.error ? (
               <CanvasErrorNotice
@@ -2088,8 +2105,8 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
               </CanvasErrorNotice>
             ) : null}
             {organization.showPendingNotice ? (
-              <div className="canvas-message" role="status">
-                {t("canvas.edit.pending")}
+              <div className="canvas-message">
+                <LoadingState compact label={t("canvas.edit.pending")} />
               </div>
             ) : null}
             {canvas.error ? (
@@ -2115,8 +2132,8 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
               </CanvasErrorNotice>
             ) : null}
             {uploadMedia.isPending ? (
-              <div className="canvas-message" role="status">
-                {t("media.upload.uploading")}
+              <div className="canvas-message">
+                <LoadingState compact label={t("media.upload.uploading")} />
               </div>
             ) : null}
             {uploadMedia.error ? (
@@ -2139,8 +2156,8 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
               </CanvasErrorNotice>
             ) : null}
             {addTextCard.isPending ? (
-              <div className="canvas-message" role="status">
-                {t("canvas.workspace.creatingText")}
+              <div className="canvas-message">
+                <LoadingState compact label={t("canvas.workspace.creatingText")} />
               </div>
             ) : null}
             {addTextCard.error ? (
@@ -2538,6 +2555,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                   {CREATION_KINDS.map(({ kind, label, icon: CreationIcon }) => (
                     <Button
                       key={kind}
+                      className={`canvas-kind-${kind}`}
                       variant="ghost"
                       size="content"
                       ripple
@@ -2692,8 +2710,12 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
               shouldFilter={false}
               tabIndex={-1}
               className="workspace-create-menu h-auto"
+              data-centered={centeredChooser}
               ref={creationMenuElement}
-              style={{ left: creationMenu.x, top: creationMenu.y, width: CREATION_MENU_WIDTH }}
+              style={{
+                width: CREATION_MENU_WIDTH,
+                ...(centeredChooser ? {} : { left: creationMenu.x, top: creationMenu.y }),
+              }}
             >
               <CommandList label={t("canvas.tools.addCard")}>
                 <CommandGroup
@@ -2708,6 +2730,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                   {CREATION_KINDS.map(({ kind, label, icon: CreationIcon }) => (
                     <CommandItem
                       key={kind}
+                      className={`canvas-kind-${kind}`}
                       value={kind}
                       disabled={
                         creationMenu.connectionSource === null ||
@@ -2716,7 +2739,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                       }
                       onSelect={() => chooseCreationKind(kind, creationMenu?.point)}
                     >
-                      <CreationIcon size={20} aria-hidden="true" />
+                      <CreationIcon weight="duotone" aria-hidden="true" />
                       <span>{label}</span>
                     </CommandItem>
                   ))}
@@ -3045,7 +3068,7 @@ function isWorkspaceConnectionValid(items: CanvasItem[], connection: Connection 
 
 const nodeTypes = { canvasCard: CanvasCardNode, canvasGroup: CanvasGroupNode };
 
-function SaveBadge({ state }: { state: "saved" | "saving" | "failed" | "conflict" }) {
+function SaveBadge({ state, animated }: { state: "saved" | "saving" | "failed" | "conflict"; animated: boolean }) {
   useLocale();
   const labels = {
     saved: t("common.saved"),
@@ -3053,10 +3076,10 @@ function SaveBadge({ state }: { state: "saved" | "saving" | "failed" | "conflict
     failed: t("canvas.workspace.saveFailed"),
     conflict: t("canvas.workspace.contentConflict"),
   };
-  const StatusIcon = state === "saved" ? CheckCircle : state === "saving" ? CircleNotch : WarningCircle;
+  const StatusIcon = state === "saved" ? CheckCircle : WarningCircle;
   return (
     <span className={`save-badge save-badge-${state}`} aria-live="polite">
-      <StatusIcon aria-hidden />
+      {state === "saving" ? <ActivityIndicator animated={animated} /> : <StatusIcon aria-hidden />}
       {labels[state]}
     </span>
   );

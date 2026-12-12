@@ -1,3 +1,4 @@
+import { LoadingState } from "@/shared/ui/LoadingState";
 import { useRef, useState } from "react";
 import { t, useLocale } from "../../../shared/i18n";
 import { Button } from "../../../shared/ui/primitives/button";
@@ -5,6 +6,7 @@ import { Textarea } from "../../../shared/ui/primitives/textarea";
 import { Checkbox } from "../../../shared/ui/primitives/checkbox";
 import { Select } from "../../../shared/ui/Select";
 import { CreatorNumberInput } from "../../../shared/ui/CreatorNumberInput";
+import { EditorFeedbackRow } from "../EditorFeedbackRow";
 import { SUBTITLE_MAX_CUES } from "./subtitleExchange";
 import type { useSubtitleWorkbench } from "./useSubtitleWorkbench";
 import "./SubtitleEditor.css";
@@ -54,7 +56,7 @@ export function SubtitleEditor({
           </Select>
         </label>
       )}
-      {work.loading && <p role="status">{t("subtitle.loading")}</p>}
+      {work.loading && <LoadingState compact label={t("subtitle.loading")} />}
       {work.error && (
         <div role="alert">
           {work.error}
@@ -125,7 +127,11 @@ export function SubtitleEditor({
               </Button>
             )}
           </div>
-          {work.activeTask && <p role="status">{t("subtitle.recognizing")}</p>}
+          {work.activeTask && (
+            <EditorFeedbackRow tone="loading" taskStatus={work.task?.status}>
+              {work.task?.status === "READY" ? t("tasks.status.queued") : t("subtitle.recognizing")}
+            </EditorFeedbackRow>
+          )}
           {work.task && ["FAILED", "CANCELED", "UNKNOWN", "BLOCKED"].includes(work.task.status) && (
             <p role="status">
               {t("subtitle.recognitionFailed")} {work.task.errorCode}

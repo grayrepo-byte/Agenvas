@@ -10,22 +10,22 @@
   --ui-video-subtitle-foreground: #fff;
   --ui-video-subtitle-outline: #000;
   /* 工作台沿用公共面板，在稍深的台面上对比实际媒体。 */
-  --ui-photo-backdrop: #101115;
+  --ui-photo-backdrop: #0c0d10;
   --ui-photo-composer: var(--ui-surface);
   --ui-photo-rule: var(--ui-border);
-  --ui-bg: #15161a;
-  --ui-surface: #1d1f24;
-  --ui-surface-raised: #262930;
-  --ui-field: #131419;
-  --ui-hover: #2e3139;
-  --ui-selected: #353943;
-  --ui-border: #33363e;
-  --ui-border-strong: #777d8a;
+  --ui-bg: #101114;
+  --ui-surface: #191b20;
+  --ui-surface-raised: #23262e;
+  --ui-field: #141519;
+  --ui-hover: #2b2e36;
+  --ui-selected: #353944;
+  --ui-border: #30333b;
+  --ui-border-strong: #868d9c;
   --ui-border-hover: color-mix(in srgb, var(--ui-border) 50%, var(--ui-border-strong));
-  --ui-text: #f3f4f7;
-  --ui-text-secondary: #c8cbd3;
-  --ui-text-muted: #a1a7b4;
-  --ui-text-subtle: var(--ui-text-muted);
+  --ui-text: #f5f6f8;
+  --ui-text-secondary: #cdd1da;
+  --ui-text-muted: #9fa6b5;
+  --ui-text-subtle: #8c94a5;
   /* A 4px resting thumb inside a 10px native drag lane; hover expands only the paint. */
   --ui-scrollbar-size: 10px;
   --ui-scrollbar-inset: 3px;
@@ -46,12 +46,19 @@
   --ui-accent-subtle: color-mix(in srgb, var(--ui-accent) 13%, var(--ui-surface));
   --ui-accent-ring: color-mix(in srgb, var(--ui-accent) 30%, transparent);
   --ui-focus: var(--ui-accent-hover);
-  --ui-wave-sky: var(--ui-accent-text);
-  --ui-wave-jade: #74d9ba;
-  --ui-wave-iris: #baacff;
-  --ui-wave-sand: #f2bd86;
-  --ui-wave-ice: #81d2f8;
-  --ui-wave-rose: #ec9eb5;
+  /* Limit colour grading to first-party illustrations. Never tint user media. */
+  --ui-illustration-filter: saturate(0.8) brightness(0.94);
+  /* Pigments for the paper plane and the dusk sky. */
+  --ui-flight-night: var(--ui-field);
+  --ui-flight-paper: #dce9fc;
+  --ui-flight-sun: #ffebd4;
+  --ui-flight-wing: #80a9e7;
+  --ui-flight-reflection: #95b7e3;
+  --ui-flight-shadow: #607cb5;
+  --ui-kind-text: var(--ui-accent-text);
+  --ui-kind-image: #74d9ba;
+  --ui-kind-audio: #baacff;
+  --ui-kind-video: #f2bd86;
   /* Relation types retain separate visual identities; selection uses the brand focus. */
   --ui-relation-derivation: var(--ui-accent-text);
   --ui-relation-reference: #64748b;
@@ -86,8 +93,8 @@
   --ui-text-md: 13px;
   --ui-text-lg: 15px;
   --ui-radius-sm: 6px;
-  --ui-radius-md: 8px;
-  --ui-radius-lg: 12px;
+  --ui-radius-md: 9px;
+  --ui-radius-lg: 13px;
   --ui-radius-xl: 16px;
   --ui-control-height: 40px;
   --ui-control-height-compact: 32px;
@@ -100,7 +107,7 @@
   --ui-media-thumb-size: 8px;
   --ui-model-menu-width: 340px;
   --ui-menu-shadow: 0 12px 36px #0005, 0 2px 8px #0003, inset 0 1px 0 #ffffff08;
-  --ui-panel-shadow: 0 2px 5px #00000014, inset 0 1px 0 #ffffff05;
+  --ui-panel-shadow: 0 3px 9px #0000001a, inset 0 1px 0 #ffffff06;
   --ui-dialog-shadow: 0 24px 80px #0006, 0 4px 16px #0003, inset 0 1px 0 #ffffff08;
   --ui-focus-width: 0px;
   --ui-focus-offset: 0px;

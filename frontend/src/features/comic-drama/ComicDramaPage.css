@@ -40,7 +40,18 @@
   width: clamp(144px, 19cqw, 256px);
   max-width: 100%;
 }
+.comic-drama-task-status {
+  --ui-placeholder-size: 16px;
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+.comic-drama-task-status [data-task-phase="generating"] {
+  color: var(--ui-accent-text);
+}
 .comic-drama-save-state {
+  --ui-activity-size: 16px;
   display: inline-flex;
   align-items: center;
   gap: var(--ui-space-1);

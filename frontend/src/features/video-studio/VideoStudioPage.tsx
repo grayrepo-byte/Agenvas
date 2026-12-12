@@ -1,4 +1,4 @@
-import { ArrowClockwise, ArrowRight, ClockCounterClockwise, Cube, X } from "@/shared/ui/icons";
+import { ArrowClockwise, ArrowRight, ClockCounterClockwise, Cube, FilmStrip, X } from "@/shared/ui/icons";
 import { TaskStatusIcon, taskStatusPhase } from "@/shared/ui/TaskStatusIcon";
 import { PlaceholderIcon } from "@/shared/ui/PlaceholderIcon";
 import { studioFrameRatio } from "@/shared/ui/StudioViewfinder";
@@ -28,6 +28,7 @@ import {
 } from "../../shared/api/videoStudio";
 import { formatDate, t, useLocale, type MessageKey } from "../../shared/i18n";
 import { createCommandKey } from "../../shared/lib/clientId";
+import { ActivityIndicator } from "../../shared/ui/ActivityIndicator";
 import { BrandLogo } from "../../shared/ui/BrandLogo";
 import { LoadingState } from "../../shared/ui/LoadingState";
 import { Notice } from "../../shared/ui/PagePrimitives";
@@ -752,7 +753,7 @@ function VideoStudioWorkspace({ ownerId }: { ownerId: string }) {
       title={refreshLabel}
       onClick={() => void refresh()}
     >
-      <ArrowClockwise aria-hidden />
+      {refreshing ? <ActivityIndicator /> : <ArrowClockwise aria-hidden />}
     </Button>
   );
   const historyButton = (
@@ -803,6 +804,7 @@ function VideoStudioWorkspace({ ownerId }: { ownerId: string }) {
           size="sm"
           variant="outline"
           disabled={history.isFetching}
+          loading={history.isFetchingNextPage}
           onClick={() => void history.fetchNextPage()}
         >
           {t("videoStudio.moreHistory")}
@@ -860,12 +862,15 @@ function VideoStudioWorkspace({ ownerId }: { ownerId: string }) {
 
   return (
     <div className="video-studio">
-      <header className="video-studio-header">
-        <div className="video-studio-brand">
-          <Link to="/projects" aria-label={t("ui.pageShell.homeLabel")}>
+      <header className="video-studio-header ui-studio-header">
+        <div className="video-studio-brand ui-studio-brand">
+          <Link to="/projects" aria-label={t("ui.pageShell.homeLabel")} title={t("ui.pageShell.homeLabel")}>
             <BrandLogo decorative />
           </Link>
-          <h1>{t("videoStudio.title")}</h1>
+          <h1>
+            <FilmStrip weight="duotone" aria-hidden />
+            {t("videoStudio.title")}
+          </h1>
         </div>
         <div className="video-studio-header-actions">
           {refreshButton}
@@ -1164,7 +1169,7 @@ function VideoStudioWorkspace({ ownerId }: { ownerId: string }) {
               <div className="video-studio-submit-context">
                 {busyLabel ? (
                   <div className="video-studio-operation" role="status" aria-label={busyLabel}>
-                    <span className="video-studio-operation-mark" aria-hidden />
+                    <ActivityIndicator />
                     {busyLabel}
                   </div>
                 ) : pendingReceipt ? (

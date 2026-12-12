@@ -72,6 +72,7 @@ function MediaTemplateCatalog({
   const [editing, setEditing] = useState<MediaTemplate | "NEW" | null>(null);
   const [deleting, setDeleting] = useState<MediaTemplate | null>(null);
   const [busy, setBusy] = useState(false);
+  const applying = busy && !deleting;
   const [error, setError] = useState<Error | null>(null);
   const [mode, setMode] = useState<TemplateApplyOptions["videoInputMode"]>(
     context?.fields.videoInputMode === "TEXT" ? null : (context?.fields.videoInputMode ?? null),
@@ -336,8 +337,13 @@ function MediaTemplateCatalog({
                       </>
                     ) : null}
                     {context ? (
-                      <Button type="button" disabled={busy || Boolean(applyError)} onClick={() => void apply()}>
-                        {busy ? t("templates.applying") : t("templates.use")}
+                      <Button
+                        type="button"
+                        loading={applying}
+                        disabled={busy || Boolean(applyError)}
+                        onClick={() => void apply()}
+                      >
+                        {applying ? t("templates.applying") : t("templates.use")}
                       </Button>
                     ) : null}
                   </div>
@@ -462,7 +468,7 @@ function MediaTemplateCatalog({
               <Button type="button" variant="outline" disabled={busy} onClick={() => setDeleting(null)}>
                 {t("common.cancel")}
               </Button>
-              <Button variant="destructive" type="submit" disabled={busy}>
+              <Button variant="destructive" type="submit" loading={busy} disabled={busy}>
                 {t("templates.delete")}
               </Button>
             </>

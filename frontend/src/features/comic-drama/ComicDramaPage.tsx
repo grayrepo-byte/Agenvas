@@ -5,7 +5,6 @@ import {
   ArrowLeft,
   BookOpen,
   CheckCircle,
-  Clock,
   ClockCounterClockwise,
   Cube,
   FileText,
@@ -31,6 +30,7 @@ import { formatDate, t, useLocale } from "@/shared/i18n";
 import { createClientId } from "@/shared/lib/clientId";
 import { PageShell } from "@/shared/ui/PageShell";
 import { EmptyState, Notice } from "@/shared/ui/PagePrimitives";
+import { ActivityIndicator } from "@/shared/ui/ActivityIndicator";
 import { LoadingState } from "@/shared/ui/LoadingState";
 import { Button } from "@/shared/ui/primitives/button";
 import { Select } from "@/shared/ui/Select";
@@ -379,7 +379,7 @@ function ComicDramaEditor({
       />
     ) : undefined;
 
-  const SaveIcon = save.isPending ? Clock : draft ? PencilSimple : CheckCircle;
+  const SaveIcon = draft ? PencilSimple : CheckCircle;
   const editor = (
     <Tabs
       value={section}
@@ -439,7 +439,7 @@ function ComicDramaEditor({
                 : t("comicDrama.autosaveHint", { 0: DRAMA_AUTOSAVE_MS / 1000 })
             }
           >
-            <SaveIcon size={16} aria-hidden />
+            {save.isPending ? <ActivityIndicator /> : <SaveIcon size={16} aria-hidden />}
             {save.isPending ? t("comicDrama.saving") : draft ? t("common.unsavedChanges") : t("common.saved")}
           </span>
           <Button

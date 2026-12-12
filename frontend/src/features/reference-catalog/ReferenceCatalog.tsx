@@ -21,6 +21,7 @@ import {
 } from "../../shared/api/referenceCatalog";
 import { t, useLocale } from "../../shared/i18n";
 import { createCommandKey } from "../../shared/lib/clientId";
+import { ActivityIndicator } from "../../shared/ui/ActivityIndicator";
 import { Dialog } from "../../shared/ui/Dialog";
 import { LoadingState } from "../../shared/ui/LoadingState";
 import { EmptyState, Notice } from "../../shared/ui/PagePrimitives";
@@ -411,6 +412,7 @@ function ReferenceCardImage({ entry }: { entry: ReferenceEntry }) {
   const preview = sharedPreview ?? (cache.allowed && cache.image ? privateReferencePreviewUrl(cache.image) : undefined);
   const failed = Boolean(preview && preview === failedPreview);
   const cacheError = cache.error || cache.index.error || cache.ownerError;
+  const loading = cache.busy || (visible && cache.visible && cache.index.isPending);
   return (
     <span ref={element} className="reference-card-image">
       {preview && !failed ? (
@@ -424,12 +426,18 @@ function ReferenceCardImage({ entry }: { entry: ReferenceEntry }) {
         />
       ) : (
         <span className="reference-card-placeholder">
-          {failed || cacheError ? <WarningCircle aria-hidden /> : <PlaceholderIcon kind="references" />}
+          {failed || cacheError ? (
+            <WarningCircle aria-hidden />
+          ) : loading ? (
+            <ActivityIndicator animated={false} />
+          ) : (
+            <PlaceholderIcon kind="references" />
+          )}
           {failed
             ? t("reference.previewFailed")
             : cacheError
               ? t("reference.private.failed")
-              : cache.busy || (visible && cache.visible && cache.index.isPending)
+              : loading
                 ? t("common.loading")
                 : t("reference.metadataOnly")}
         </span>
@@ -637,7 +645,7 @@ function ReferencePreview({
           />
         ) : privateCache.allowed &&
           (privateCache.busy || (privateCache.index.isPending && !privateCache.ownerError)) ? (
-          <p role="status">{t("reference.private.caching")}</p>
+          <LoadingState compact label={t("reference.private.caching")} />
         ) : (
           <p>
             {t(

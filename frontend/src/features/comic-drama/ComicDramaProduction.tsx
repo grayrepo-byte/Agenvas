@@ -138,6 +138,7 @@ export function ComicDramaProduction({
             <ComicDramaCosts query={costs} document={document} onUpdate={onUpdate} />
           </TabsContent>
           <TabsContent value="progress" className="comic-drama-stack min-w-0">
+            {costs.isPending ? <LoadingState compact label={t("comicDrama.costLoading")} /> : null}
             {costs.error ? (
               <Notice tone="warning">
                 {t("comicDrama.costLoadFailed")}{" "}
@@ -175,7 +176,6 @@ export function ComicDramaProduction({
                   const { episode } = report;
                   const entry = delivery.data?.get(episode.id);
                   const version = deliveryLabel(entry);
-                  const cost = costs.isPending ? "…" : costLabel(costs.data?.episodes.get(episode.id));
                   const total = episode.shots.length;
                   const selected = active?.episode.id === episode.id;
                   return (
@@ -207,9 +207,11 @@ export function ComicDramaProduction({
                             {t("comicDrama.boardVoices")}{" "}
                             <b>{report.lines ? `${report.voiced}/${report.lines}` : "—"}</b>
                           </span>
-                          <span>
-                            {t("comicDrama.boardCost")} <b>{cost}</b>
-                          </span>
+                          {!costs.isPending ? (
+                            <span>
+                              {t("comicDrama.boardCost")} <b>{costLabel(costs.data?.episodes.get(episode.id))}</b>
+                            </span>
+                          ) : null}
                         </span>
                         {continuity.get(episode.id)?.length ? (
                           <small>{t("comicDrama.continuityCount", { 0: continuity.get(episode.id)!.length })}</small>

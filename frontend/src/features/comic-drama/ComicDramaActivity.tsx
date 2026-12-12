@@ -3,6 +3,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { listComicDramaOperations, type ComicDramaDocument, type ComicDramaOperation } from "@/shared/api/comicDrama";
 import { t } from "@/shared/i18n";
+import { TaskStatusIcon } from "@/shared/ui/TaskStatusIcon";
 import { Button } from "@/shared/ui/primitives/button";
 import { Notice } from "@/shared/ui/PagePrimitives";
 import { sourceScopeKey, type DramaSource } from "./comicDramaDraft";
@@ -83,9 +84,7 @@ export function ComicDramaActivity({
       title={
         visible.length
           ? t("comicDrama.activityTitle", { 0: operations.hasNextPage ? `${visible.length}+` : visible.length })
-          : operations.hasNextPage
-            ? t("comicDrama.activityTitle", { 0: "…" })
-            : undefined
+          : undefined
       }
     >
       <div className="flex max-w-full min-w-0 flex-wrap gap-2">
@@ -97,6 +96,7 @@ export function ComicDramaActivity({
           return (
             <Button key={item.id} asChild size="sm" variant="ghost" className="max-w-full">
               <Link title={label} to={`?${destination(item, document, scope, episodeId)}`}>
+                {item.kind !== "EXPORT" ? <TaskStatusIcon status={item.status} /> : null}
                 <span className="truncate">{label}</span>
               </Link>
             </Button>
@@ -119,6 +119,7 @@ export function ComicDramaActivity({
             size="sm"
             variant="outline"
             disabled={!more && operations.isFetching}
+            loading={operations.isFetchingNextPage}
             onClick={() => (more ? setPage({ episodeId, view, index: index + 1 }) : void loadOlder())}
           >
             {t(

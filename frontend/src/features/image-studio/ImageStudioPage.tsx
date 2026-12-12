@@ -2,7 +2,6 @@ import {
   Archive,
   ArrowClockwise,
   ArrowRight,
-  CircleNotch,
   ClockCounterClockwise,
   ImageSquare,
   Plus,
@@ -54,6 +53,7 @@ import {
 } from "../../shared/api/imageStudio";
 import { formatDate, t, useLocale, type MessageKey } from "../../shared/i18n";
 import { createCommandKey } from "../../shared/lib/clientId";
+import { ActivityIndicator } from "../../shared/ui/ActivityIndicator";
 import { BrandLogo } from "../../shared/ui/BrandLogo";
 import { LoadingState } from "../../shared/ui/LoadingState";
 import { EmptyState, Notice } from "../../shared/ui/PagePrimitives";
@@ -172,6 +172,7 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
   const narrow = useSyncExternalStore(subscribeLayout, compactLayout);
   const maxHeight = useSyncExternalStore(subscribeViewport, visibleHeight);
   const [railOpen, setRailOpen] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const context = useQuery({
     queryKey: ["image-studio", ownerId, "context"],
     queryFn: getImageStudioContext,
@@ -416,7 +417,13 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
     });
   }
   async function refresh() {
-    await Promise.allSettled([context.refetch(), history.refetch(), ...(selectedId ? [selected.refetch()] : [])]);
+    // Background polls should never animate the manual refresh control.
+    setRefreshing(true);
+    try {
+      await Promise.allSettled([context.refetch(), history.refetch(), ...(selectedId ? [selected.refetch()] : [])]);
+    } finally {
+      setRefreshing(false);
+    }
   }
   function updateParameters(patch: Partial<ImageStudioParameters>) {
     update({ parameters: { ...parameters, ...patch } });
@@ -445,7 +452,7 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
   const contextFailure = context.error ? (
     <Notice tone="danger" title={t("imageStudio.loadFailed")}>
       {errorText(context.error) !== t("imageStudio.loadFailed") ? <p>{errorText(context.error)}</p> : null}
-      <Button variant="outline" type="button" disabled={context.isFetching} onClick={() => void context.refetch()}>
+      <Button variant="outline" type="button" loading={context.isFetching} onClick={() => void context.refetch()}>
         {t("imageStudio.retryModels")}
       </Button>
     </Notice>
@@ -454,7 +461,7 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
   const historyFeedback = history.error ? (
     <Notice tone="danger" title={t("imageStudio.historyFailed")}>
       {historyDetail !== t("imageStudio.historyFailed") ? <p>{historyDetail}</p> : null}
-      <Button variant="outline" type="button" disabled={history.isFetching} onClick={() => void history.refetch()}>
+      <Button variant="outline" type="button" loading={history.isFetching} onClick={() => void history.refetch()}>
         {t("common.retryRead")}
       </Button>
     </Notice>
@@ -542,7 +549,7 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
         <Button
           variant="ghost"
           type="button"
-          disabled={history.isFetchingNextPage}
+          loading={history.isFetchingNextPage}
           onClick={() => void history.fetchNextPage()}
         >
           {t("imageStudio.moreHistory")}
@@ -558,6 +565,7 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
       aria-label={t("imageStudio.refresh")}
       title={t("imageStudio.refresh")}
       disabled={context.isFetching || history.isFetching || selected.isFetching}
+      loading={refreshing}
       onClick={() => void refresh()}
     >
       <ArrowClockwise aria-hidden="true" />
@@ -565,12 +573,15 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
   );
   return (
     <div className="image-studio" data-locale={locale} style={{ maxHeight }}>
-      <header className="image-studio-header">
-        <div className="image-studio-brand">
+      <header className="image-studio-header ui-studio-header">
+        <div className="image-studio-brand ui-studio-brand">
           <Link to="/projects" aria-label={t("ui.pageShell.homeLabel")} title={t("ui.pageShell.homeLabel")}>
             <BrandLogo decorative />
           </Link>
-          <h1>{t("imageStudio.title")}</h1>
+          <h1>
+            <ImageSquare weight="duotone" aria-hidden />
+            {t("imageStudio.title")}
+          </h1>
         </div>
         {narrow ? (
           <MobileHistory refresh={reloadButton} toggleRef={historyToggle} closeRef={drawerClose}>
@@ -765,11 +776,7 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
                   disabled={!capability || uploading || draft.references.length >= capability.maxReferenceImages}
                   onClick={() => inputRef.current?.click()}
                 >
-                  {uploading ? (
-                    <CircleNotch className="image-studio-spinner" aria-hidden="true" />
-                  ) : (
-                    <Plus aria-hidden="true" />
-                  )}
+                  {uploading ? <ActivityIndicator /> : <Plus aria-hidden="true" />}
                 </Button>
                 <input
                   ref={inputRef}
@@ -827,7 +834,8 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
                     type="button"
                     size="xs"
                     variant="ghost"
-                    disabled={uploading || verifyHistorySource.isPending}
+                    disabled={uploading}
+                    loading={verifyHistorySource.isPending}
                     onClick={restoreHistoryPromptSettings}
                   >
                     {t("imageStudio.restoreHistoryPromptSettings")}
@@ -1063,8 +1071,7 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
             <Button
               type="button"
               variant="destructive"
-              disabled={removeBatch.isPending}
-              aria-busy={removeBatch.isPending}
+              loading={removeBatch.isPending}
               onClick={() => {
                 if (deletion && !removeBatch.isPending) removeBatch.mutate(deletion);
               }}

@@ -16,6 +16,7 @@ import {
   type SaveCharacter,
 } from "../../shared/api/client";
 import { t, useLocale } from "../../shared/i18n";
+import { LoadingState } from "../../shared/ui/LoadingState";
 import { Dialog } from "../../shared/ui/Dialog";
 import { Button } from "../../shared/ui/primitives/button";
 import { Alert, AlertDescription } from "../../shared/ui/primitives/alert";
@@ -279,7 +280,7 @@ export function CharacterManagerDialog({
             </Button>
           ))}
         </div>
-        {index.isPending ? <p role="status">{t("common.loading")}</p> : null}
+        {index.isPending ? <LoadingState compact label={t("common.loading")} /> : null}
         {index.error ? (
           <Alert variant="destructive">
             <AlertDescription>

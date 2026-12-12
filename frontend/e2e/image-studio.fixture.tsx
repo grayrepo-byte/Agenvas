@@ -8,7 +8,7 @@ const parameters = new URL(location.href).searchParams;
 setLocale(resolveLocale(parameters.get("locale")) ?? "zh");
 const projectId = "synthetic-image-studio";
 const scenario = parameters.get("scenario") ?? "grid";
-const revealShape = parameters.get("revealShape");
+const revealShape = parameters.get("revealShape") ?? (scenario === "generating" ? "landscape" : null);
 const shape =
   scenario === "portrait" || revealShape === "portrait"
     ? "portrait"
@@ -145,7 +145,22 @@ let failPurge = scenario === "deletion";
 const unexpected: string[] = [];
 let uploads = 0;
 let failAcceptance = !parameters.has("ok");
-let batch: ImageStudioBatch | undefined;
+// A direct, read-only preview of the four-slot wait, without submitting a request.
+let batch: ImageStudioBatch | undefined =
+  scenario === "generating"
+    ? {
+        ...saved,
+        id: "5ba708e3-0000-4000-8000-000000000001",
+        prompt: "蓝调时刻的海边小屋，窗内透出暖光，远处是平静的海面。",
+        createdAt: "2026-11-20T08:00:00Z",
+        tasks: saved.tasks.map((task, index) => ({
+          ...task,
+          id: `synthetic-active-${index}`,
+          status: "WAITING_PROVIDER",
+          results: [],
+        })),
+      }
+    : undefined;
 let acknowledge: (() => void) | undefined;
 let leading = false;
 window.fetch = async (input, init) => {

@@ -973,7 +973,10 @@ function AgentChatPanelContent({ data, headerActions }: { data: AgentChatPanelDa
           <BlockedRunNotice projectId={data.projectId} runId={failedRun.id} status={failedRun.status} />
         ) : null}
         {preparing ? (
-          <p role="status">{start.isPending ? t("agent.chat.starting") : t("agent.chat.preflightLoading")}</p>
+          <CanvasLoadingState
+            compact
+            label={start.isPending ? t("agent.chat.starting") : t("agent.chat.preflightLoading")}
+          />
         ) : null}
         {createConversation.error ? <ChatError error={createConversation.error} /> : null}
         {selectConversation.error ? <ChatError error={selectConversation.error} /> : null}

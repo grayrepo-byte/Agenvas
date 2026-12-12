@@ -13,7 +13,6 @@ import {
   type Icon,
 } from "@/shared/ui/icons";
 import { useId, useState, type ReactNode } from "react";
-import { LoadingState as CanvasLoadingState } from "../../shared/ui/LoadingState";
 import { Message, MessageContent, MessageHeader } from "../../shared/ui/primitives/message";
 import { Bubble, BubbleContent } from "../../shared/ui/primitives/bubble";
 import "./AgentChatPrimitives.css";
@@ -53,7 +52,8 @@ const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
     return t("common.canceled");
   },
 };
-const TASK_STATUS_ICONS: Record<Exclude<TaskStatus, "running">, Icon> = {
+const TASK_STATUS_ICONS: Record<TaskStatus, Icon> = {
+  running: Aperture,
   pending: Clock,
   completed: Check,
   failed: WarningCircle,
@@ -103,21 +103,13 @@ export function AgentChatMessage({
 
 function TaskHeadline({ label, status }: { label: string; status: TaskStatus }) {
   useLocale();
-  const StatusIcon = status === "running" ? undefined : TASK_STATUS_ICONS[status];
+  const StatusIcon = TASK_STATUS_ICONS[status];
   return (
     <>
-      {status === "running" ? (
-        <div className="agent-chat-task__running">
-          <CanvasLoadingState label={label} compact />
-        </div>
-      ) : (
-        <>
-          <span className="agent-chat-task__icon" aria-hidden="true">
-            {StatusIcon ? <StatusIcon size={TASK_ICON_SIZE} weight="bold" /> : null}
-          </span>
-          <span className="agent-chat-task__label">{label}</span>
-        </>
-      )}
+      <span className="agent-chat-task__icon" aria-hidden="true">
+        <StatusIcon size={TASK_ICON_SIZE} weight="bold" />
+      </span>
+      <span className="agent-chat-task__label">{label}</span>
       <span className="agent-chat-task__status">{TASK_STATUS_LABELS[status]}</span>
     </>
   );

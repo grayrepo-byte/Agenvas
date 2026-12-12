@@ -10,12 +10,14 @@ export function LibraryFilterActions({
   onClear,
   onRefresh,
   refreshing,
+  refreshDisabled,
   refreshLabel,
 }: {
   children?: ReactNode;
   onClear?: () => void;
   onRefresh: () => void;
   refreshing: boolean;
+  refreshDisabled: boolean;
   refreshLabel: string;
 }) {
   return (
@@ -38,9 +40,9 @@ export function LibraryFilterActions({
         variant="ghost"
         type="button"
         aria-label={refreshLabel}
-        aria-busy={refreshing}
+        loading={refreshing}
         title={refreshLabel}
-        disabled={refreshing}
+        disabled={refreshDisabled}
         onClick={onRefresh}
       >
         <ArrowsClockwise aria-hidden />

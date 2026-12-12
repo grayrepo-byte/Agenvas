@@ -226,7 +226,12 @@ export function SkillsPage() {
             />
           ) : null}
           {list.hasNextPage ? (
-            <Button size="sm" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
+            <Button
+              size="sm"
+              loading={list.isFetchingNextPage}
+              disabled={list.isFetchingNextPage}
+              onClick={() => void list.fetchNextPage()}
+            >
               {t("projects.loadMore")}
             </Button>
           ) : null}
@@ -245,6 +250,7 @@ export function SkillsPage() {
                 <Button
                   size="sm"
                   variant="outline"
+                  loading={create.isPending}
                   disabled={!newTitle.trim() || create.isPending}
                   onClick={() => create.mutate()}
                 >
@@ -674,7 +680,7 @@ function SkillEditorForm({
       description={readOnly ? t("skills.trash") : undefined}
       actions={
         readOnly ? (
-          <Button size="sm" disabled={busy} onClick={() => trashChange.mutate(false)}>
+          <Button size="sm" loading={trashChange.isPending} disabled={busy} onClick={() => trashChange.mutate(false)}>
             <ArrowCounterClockwise data-icon="inline-start" />
             {t("skills.restore")}
           </Button>
@@ -683,11 +689,22 @@ function SkillEditorForm({
             <StatusBadge tone={dirty ? "warning" : "neutral"}>
               {dirty ? t("skills.unsaved") : t("skills.saved")}
             </StatusBadge>
-            <Button size="sm" variant="outline" disabled={busy || !dirty} onClick={() => save.mutate(submission())}>
+            <Button
+              size="sm"
+              variant="outline"
+              loading={save.isPending && !publish.isPending}
+              disabled={busy || !dirty}
+              onClick={() => save.mutate(submission())}
+            >
               <FloppyDisk data-icon="inline-start" />
               {t("skills.save")}
             </Button>
-            <Button size="sm" disabled={busy || !title.trim()} onClick={() => publish.mutate()}>
+            <Button
+              size="sm"
+              loading={publish.isPending}
+              disabled={busy || !title.trim()}
+              onClick={() => publish.mutate()}
+            >
               <UploadSimple data-icon="inline-start" />
               {t("skills.publish")}
             </Button>
@@ -696,6 +713,7 @@ function SkillEditorForm({
               size="icon-sm"
               aria-label={t("skills.moveToTrash")}
               title={t("skills.moveToTrash")}
+              loading={trashChange.isPending}
               disabled={busy || dirty}
               onClick={() => trashChange.mutate(true)}
             >
@@ -756,23 +774,15 @@ function SkillEditorForm({
       {publish.error || copy.error || copyIdentity.error || retry.error || localError ? (
         <SkillError error={(publish.error ?? copy.error ?? copyIdentity.error ?? retry.error ?? localError)!} />
       ) : null}
-      {displayedOperation ? (
-        <Notice
-          tone={
-            displayedOperation.status === "FAILED"
-              ? "danger"
-              : displayedOperation.status === "SUCCEEDED"
-                ? "success"
-                : "info"
-          }
-        >
-          {operationPending(displayedOperation)
-            ? t("skills.publishing")
-            : displayedOperation.status === "SUCCEEDED"
-              ? t("skills.publishSuccess")
-              : (displayedOperation.errorDetail ?? displayedOperation.errorCode)}
+      {operationPending(displayedOperation ?? undefined) ? (
+        <LoadingState compact label={t("skills.publishing")} />
+      ) : displayedOperation ? (
+        <Notice tone={displayedOperation.status === "FAILED" ? "danger" : "success"}>
+          {displayedOperation.status === "SUCCEEDED"
+            ? t("skills.publishSuccess")
+            : (displayedOperation.errorDetail ?? displayedOperation.errorCode)}
           {displayedOperation.status === "FAILED" && !readOnly ? (
-            <Button size="sm" disabled={retry.isPending} onClick={() => retry.mutate()}>
+            <Button size="sm" loading={retry.isPending} disabled={retry.isPending} onClick={() => retry.mutate()}>
               {t("common.retry")}
             </Button>
           ) : null}
@@ -1085,11 +1095,23 @@ function SkillEditorForm({
           actions={
             !readOnly ? (
               <>
-                <Button size="sm" variant="outline" disabled={busy || dirty} onClick={() => copy.mutate()}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  loading={copy.isPending}
+                  disabled={busy || dirty}
+                  onClick={() => copy.mutate()}
+                >
                   <Copy data-icon="inline-start" />
                   {t("skills.copy")}
                 </Button>
-                <Button size="sm" variant="outline" disabled={busy} onClick={() => copyIdentity.mutate()}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  loading={copyIdentity.isPending}
+                  disabled={busy}
+                  onClick={() => copyIdentity.mutate()}
+                >
                   <Plus data-icon="inline-start" />
                   {t("skills.copySkill")}
                 </Button>

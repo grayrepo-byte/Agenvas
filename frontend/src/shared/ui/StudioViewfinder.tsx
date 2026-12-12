@@ -1,6 +1,5 @@
 import type { CSSProperties } from "react";
 import { PlaceholderIcon } from "./PlaceholderIcon";
-import { StudioWave } from "./StudioWave";
 import "./StudioWorkspace.css";
 
 /** Workflow options may not specify a frame. Don't imply a format in that case. */
@@ -16,9 +15,8 @@ export function StudioViewfinder({ kind, ratio }: { kind: "image" | "video"; rat
   if (!ratio) return <PlaceholderIcon kind={kind} />;
   return (
     <span className="ui-studio-viewfinder" aria-hidden="true">
-      <StudioWave />
       <span className="ui-studio-frame" key={ratio} style={{ "--studio-frame-ratio": ratio } as CSSProperties}>
-        <span className="ui-frame-corners" />
+        <span className="ui-studio-corners" />
       </span>
       <PlaceholderIcon kind={kind} />
     </span>

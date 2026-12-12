@@ -1,10 +1,11 @@
+import { ArrowRight } from "@/shared/ui/icons";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { login } from "../../shared/api/client";
 import { t, useLocale } from "../../shared/i18n";
 import { Button } from "../../shared/ui/primitives/button";
-import { Input } from "../../shared/ui/primitives/input";
+import { FieldGroup } from "../../shared/ui/primitives/field";
 import { AuthField, AuthLayout, FormError } from "./AuthLayout";
 import { useCanvasStore } from "../canvas/canvasStore";
 
@@ -34,17 +35,17 @@ export function LoginPage() {
   return (
     <AuthLayout title={t("auth.login.title")}>
       <form className="ui-form" onSubmit={submit} aria-busy={loginRequest.isPending}>
-        <AuthField label={t("auth.login.username")}>
-          <Input
+        <FieldGroup>
+          <AuthField
+            label={t("auth.login.username")}
             autoComplete="username"
             disabled={loginRequest.isPending}
             required
             value={loginName}
             onChange={event => setLoginName(event.target.value)}
           />
-        </AuthField>
-        <AuthField label={t("auth.login.password")}>
-          <Input
+          <AuthField
+            label={t("auth.login.password")}
             autoComplete="current-password"
             disabled={loginRequest.isPending}
             required
@@ -52,10 +53,11 @@ export function LoginPage() {
             value={password}
             onChange={event => setPassword(event.target.value)}
           />
-        </AuthField>
+        </FieldGroup>
         {loginRequest.error ? <FormError error={loginRequest.error} /> : null}
-        <Button variant="default" disabled={loginRequest.isPending} type="submit">
+        <Button variant="default" loading={loginRequest.isPending} type="submit">
           {loginRequest.isPending ? t("auth.login.submitting") : t("auth.login.submit")}
+          <ArrowRight data-icon="inline-end" aria-hidden />
         </Button>
       </form>
       <p className="auth-footer">

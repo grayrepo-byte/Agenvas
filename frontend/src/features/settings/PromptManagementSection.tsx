@@ -296,6 +296,7 @@ export function PromptManagementSection({ enabled }: { enabled: boolean }) {
             ) : null}
             <Button
               type="submit"
+              loading={save.isPending}
               disabled={
                 disabled || conflict || !draft || !value?.name.trim() || !value.content.trim() || !value.key.trim()
               }
@@ -313,6 +314,7 @@ export function PromptManagementSection({ enabled }: { enabled: boolean }) {
               <Button
                 type="button"
                 variant="destructive"
+                loading={remove.isPending}
                 disabled={pending}
                 onClick={() => remove.mutate({ id: record.id, version: draft?.version ?? record.version })}
               >

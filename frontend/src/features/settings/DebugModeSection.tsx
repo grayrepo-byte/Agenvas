@@ -106,6 +106,7 @@ export function DebugModeSection({ enabled }: { enabled: boolean }) {
           <Button
             variant="default"
             type="button"
+            loading={save.isPending}
             disabled={
               !settings.data ||
               settings.isError ||

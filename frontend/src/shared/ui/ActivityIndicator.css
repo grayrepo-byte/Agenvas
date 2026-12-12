@@ -1,0 +1,152 @@
+.ui-activity {
+  display: block;
+  flex: none;
+  width: var(--ui-activity-size, var(--ui-placeholder-size, 18px));
+  height: var(--ui-activity-size, var(--ui-placeholder-size, 18px));
+  pointer-events: none;
+}
+.ui-page-folds path:first-child {
+  opacity: 0.4;
+}
+.ui-page-folds path:nth-child(2) {
+  opacity: 0.7;
+}
+.ui-flight-plane {
+  transform-origin: 50% 50%;
+}
+.ui-activity:has(.ui-flight-stars) {
+  overflow: visible;
+  fill: var(--ui-flight-reflection);
+}
+.ui-flight-trail {
+  opacity: 0.52;
+}
+/* The sky is a local illustration, used only while there is no result to see.
+   Leave the overlay text and focusable controls on a stationary layer. */
+.ui-creation-sky {
+  background-color: var(--ui-surface);
+  isolation: isolate;
+  overflow: hidden;
+}
+.ui-creation-sky::before,
+.ui-creation-sky:not(.ui-creation-sky--still)::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+.ui-creation-sky::before {
+  inset: 0;
+  /* Blend the sky into the same graphite surface as the editor. The
+     horizon keeps a little more colour and the plane stays unfiltered. */
+  filter: saturate(0.38);
+  mask-image: linear-gradient(rgb(0 0 0 / 24%), rgb(0 0 0 / 62%) 62%, rgb(0 0 0 / 89%));
+  background: var(--ui-flight-night) url("../../assets/brand/night-flight.webp") center bottom / 100% min(100%, 68cqw)
+    no-repeat;
+}
+/* A separate portrait painting keeps the horizon in view without stretching
+   the cloud banks. Read the frame shape, not the device orientation. */
+@container (max-aspect-ratio: 1/1) {
+  .ui-creation-sky::before {
+    background-image: url("../../assets/brand/night-flight-portrait.webp");
+    background-size: cover;
+  }
+}
+.ui-creation-sky:not(.ui-creation-sky--still)::after {
+  left: 76%;
+  top: 10%;
+  width: min(14%, 108px);
+  height: 1px;
+  opacity: 0;
+  border-radius: 50%;
+  background: linear-gradient(90deg, var(--ui-flight-sun), var(--ui-flight-reflection) 14%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ui-activity:where([data-animated="true"]) .ui-page-folds path {
+    animation: ui-page-fold 1.35s ease-in-out infinite;
+  }
+  .ui-page-folds path:nth-child(2) {
+    animation-delay: 180ms;
+  }
+  .ui-page-folds path:nth-child(3) {
+    animation-delay: 360ms;
+  }
+  .ui-activity:where([data-animated="true"]) .ui-flight-plane {
+    animation: ui-flight-glide 4.8s ease-in-out infinite;
+  }
+  .ui-activity:where([data-animated="true"]) .ui-flight-stars {
+    animation: ui-flight-glint 3.8s ease-in-out infinite alternate;
+  }
+  .ui-activity:where([data-animated="true"]) .ui-flight-trail path {
+    stroke-dasharray: 46 90;
+    animation: ui-flight-slip 2.4s ease-in-out infinite;
+  }
+  .ui-flight-trail path:nth-child(2) {
+    animation-delay: -1.6s;
+  }
+  .ui-flight-trail path:nth-child(3) {
+    animation-delay: -0.8s;
+  }
+  .ui-creation-sky:not(.ui-creation-sky--still)::after {
+    animation: ui-flight-meteor 9s 1.2s ease-out infinite;
+  }
+}
+@keyframes ui-page-fold {
+  0%,
+  72%,
+  100% {
+    opacity: 0.42;
+    transform: translateY(0);
+  }
+  34% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+@keyframes ui-flight-glide {
+  0%,
+  100% {
+    transform: translate(-4%, 4%) rotate(-4deg);
+  }
+  47% {
+    transform: translate(3%, -4%) rotate(5deg);
+  }
+  72% {
+    transform: translate(2%, 1%) rotate(1deg);
+  }
+}
+@keyframes ui-flight-slip {
+  from {
+    opacity: 0;
+    stroke-dashoffset: 40;
+  }
+  45% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    stroke-dashoffset: -64;
+  }
+}
+@keyframes ui-flight-glint {
+  from {
+    opacity: 0.4;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes ui-flight-meteor {
+  0% {
+    opacity: 0;
+    transform: rotate(-24deg);
+  }
+  4% {
+    opacity: 0.85;
+  }
+  15%,
+  100% {
+    opacity: 0;
+    transform: rotate(-24deg) translateX(-210%);
+  }
+}
