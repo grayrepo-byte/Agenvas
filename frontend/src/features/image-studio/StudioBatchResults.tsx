@@ -361,6 +361,7 @@ export function StudioBatchResults({
           <Button
             className="image-studio-image-button"
             variant="ghost"
+            size="content"
             type="button"
             data-version-id={photoVersion}
             aria-label={t("imageStudio.previewImage", { "0": photo.index })}
@@ -451,6 +452,7 @@ export function StudioBatchResults({
                     key={slot.key}
                     type="button"
                     variant="ghost"
+                    size="content"
                     className="image-studio-variant"
                     data-version-id={version}
                     aria-pressed={!waitingForImage && version === photoVersion}

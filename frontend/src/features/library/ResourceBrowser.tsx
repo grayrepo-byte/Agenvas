@@ -1,4 +1,5 @@
-import { ImageSquare, MagnifyingGlass, MusicNotes, Video } from "@/shared/ui/icons";
+import { ArrowsOutSimple, ImageSquare, MagnifyingGlass, MusicNotes, Video } from "@/shared/ui/icons";
+import { LoadingState } from "@/shared/ui/LoadingState";
 import { MediaThumbnail } from "@/shared/ui/MediaThumbnail";
 import { EmptyState } from "@/shared/ui/PagePrimitives";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -95,7 +96,11 @@ export function ResourceBrowser() {
           refreshLabel={t("resources.refresh")}
         />
       </FieldGroup>
-      {list.isPending ? <p role="status">{t("resources.loading")}</p> : null}
+      {list.isPending ? (
+        <div className="library-loading">
+          <LoadingState compact label={t("resources.loading")} />
+        </div>
+      ) : null}
       {list.error ? (
         <div role="alert">
           {list.error.message}
@@ -121,7 +126,9 @@ export function ResourceBrowser() {
             <article className="library-card" data-kind={resource.kind} key={resource.versionId}>
               <Button
                 variant="ghost"
+                size="content"
                 type="button"
+                aria-haspopup="dialog"
                 aria-label={t("resources.view", { "0": resource.title, "1": resource.versionNo })}
                 onClick={() => setSelected(resource)}
               >
@@ -140,6 +147,7 @@ export function ResourceBrowser() {
                 </div>
                 <div className="library-card-copy">
                   <strong title={resource.title}>{resource.title}</strong>
+                  <ArrowsOutSimple aria-hidden />
                   <div className="library-card-meta">
                     <span title={resource.projectName}>{resource.projectName}</span>
                   </div>

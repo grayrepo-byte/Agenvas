@@ -2,6 +2,8 @@ import { Field, FieldGroup, FieldLabel, FieldTitle } from "../../shared/ui/primi
 import {
   Archive,
   ArrowClockwise,
+  ArrowUpRight,
+  CheckCircle,
   FilmStrip,
   Folder,
   MagnifyingGlass,
@@ -33,6 +35,7 @@ import { Dialog as FormDialog } from "../../shared/ui/Dialog";
 import { EmptyState, Notice } from "../../shared/ui/PagePrimitives";
 import { useNavigationStore } from "../../shared/ui/navigationStore";
 import { PageShell } from "../../shared/ui/PageShell";
+import { StudioWave } from "../../shared/ui/StudioWave";
 import { Button } from "../../shared/ui/primitives/button";
 import { Checkbox } from "../../shared/ui/primitives/checkbox";
 import { Input } from "../../shared/ui/primitives/input";
@@ -159,6 +162,7 @@ export function ProjectsPage() {
               aria-label={t("projects.refresh")}
               title={t("projects.refresh")}
               disabled={projects.isFetching}
+              aria-busy={projects.isFetching}
               onClick={() => void projects.refetch()}
               type="button"
             >
@@ -195,6 +199,7 @@ export function ProjectsPage() {
             <Button
               variant="outline"
               disabled={projects.isFetching}
+              aria-busy={projects.isFetching}
               onClick={() => void (projects.isFetchNextPageError ? projects.fetchNextPage() : projects.refetch())}
               type="button"
             >
@@ -204,7 +209,12 @@ export function ProjectsPage() {
         ) : null}
         {projects.isSuccess && loadedProjects.length === 0 ? (
           <EmptyState
-            icon={<Folder size={28} aria-hidden="true" />}
+            icon={
+              <span className="projects-empty-icon">
+                <StudioWave />
+                <Folder weight="duotone" size={32} aria-hidden="true" />
+              </span>
+            }
             title={t("projects.emptyTitle")}
             action={
               <Button variant="outline" onClick={() => setMode("CANVAS")} aria-haspopup="dialog" type="button">
@@ -236,6 +246,7 @@ export function ProjectsPage() {
             <Button
               variant="ghost"
               disabled={projects.isFetching}
+              aria-busy={projects.isFetching}
               onClick={() => void projects.fetchNextPage()}
               type="button"
             >
@@ -308,6 +319,7 @@ export function ProjectsPage() {
                   {ASPECT_OPTIONS.map(value => (
                     <ToggleGroupItem key={value} value={value} aria-label={t(ASPECTS[value].label)}>
                       <ProjectFrame aspectRatio={value} />
+                      <CheckCircle className="projects-aspect-check" weight="fill" aria-hidden />
                       <span className="projects-aspect-label">{t(ASPECTS[value].label)}</span>
                       <span className="projects-aspect-ratio">{ASPECTS[value].ratio}</span>
                     </ToggleGroupItem>
@@ -378,9 +390,10 @@ function ProjectCard({ project }: { project: Project }) {
   }
 
   return (
-    <article className="project-card" aria-label={project.name}>
+    <article className="project-card" aria-label={project.name} data-archived={archived}>
       <div className="project-card-cover" aria-hidden="true">
-        <ProjectFrame aspectRatio={project.aspectRatio} />
+        <ProjectFrame aspectRatio={project.aspectRatio} projectId={project.id} />
+        {!archived && !editing ? <ArrowUpRight className="project-open-cue" aria-hidden /> : null}
       </div>
       <div className="project-card-body">
         <div className="project-card-heading">
@@ -545,9 +558,10 @@ function ProjectCard({ project }: { project: Project }) {
 }
 
 /** 按已保存或选定的比例显示画幅。 */
-function ProjectFrame({ aspectRatio }: { aspectRatio: Project["aspectRatio"] }) {
+function ProjectFrame({ aspectRatio, projectId }: { aspectRatio: Project["aspectRatio"]; projectId?: string }) {
   return (
     <span className="project-frame-study" aria-hidden="true">
+      {projectId && <StudioWave identity={projectId} />}
       <span className="project-frame-outline" data-aspect={aspectRatio}>
         <span className="ui-frame-corners" />
       </span>

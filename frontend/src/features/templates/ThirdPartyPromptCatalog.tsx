@@ -1,3 +1,4 @@
+import { TemplateCard, TemplateSearch } from "./TemplateCatalogControls";
 import { createClientId } from "../../shared/lib/clientId";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
@@ -48,6 +49,7 @@ export function ThirdPartyPromptCatalog({
   const [sourceId, setSourceId] = useState("");
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
+  const [coverAttempt, setCoverAttempt] = useState(0);
   const searchTerm = search.trim();
   const firstUnfilteredPage = !searchTerm && !sourceId && offset === 0;
   const [selected, setSelected] = useState<ThirdPartyPromptEntry | null>(null);
@@ -56,10 +58,13 @@ export function ThirdPartyPromptCatalog({
   const [error, setError] = useState<Error | null>(null);
   const keys = useRef(new Map<string, string>());
   const sources = useQuery({ queryKey: ["third-party-sources"], queryFn: listThirdPartyPromptSources });
+  const catalogKey = ["third-party-prompts", kind, sourceId, searchTerm];
   const query = useQuery({
-    queryKey: ["third-party-prompts", kind, sourceId, searchTerm, offset],
+    queryKey: [...catalogKey, offset],
     queryFn: () => listThirdPartyPrompts(kind, sourceId, searchTerm, offset),
   });
+  // A source sync can remove the current page. Keep the filters and return to a valid page.
+  if (offset > 0 && query.isSuccess && !query.isFetching && query.data.total <= offset) setOffset(0);
   const data = selected?.image ?? selected?.video;
   const videoModeNames = {
     text_to_video: t("thirdParty.textToVideo"),
@@ -80,6 +85,11 @@ export function ThirdPartyPromptCatalog({
     setSelected(null);
     setImageSlots([]);
     setError(null);
+  }
+  function refreshTemplates() {
+    setCoverAttempt(attempt => attempt + 1);
+    void client.invalidateQueries({ queryKey: catalogKey });
+    void sources.refetch();
   }
   async function apply() {
     if (!selected || !context || busy || invalid) return;
@@ -104,7 +114,7 @@ export function ThirdPartyPromptCatalog({
   return (
     <div className="media-template-catalog">
       {system ? <ThirdPartyPromptSources kind={kind} /> : null}
-      <Notice tone="info">{t("thirdParty.cacheHint")}</Notice>
+      <p className="media-template-cache-hint">{t("thirdParty.cacheHint")}</p>
       <div className="media-template-toolbar">
         <Field>
           <FieldLabel htmlFor={`${id}-source`}>{t("thirdParty.source")}</FieldLabel>
@@ -127,28 +137,16 @@ export function ThirdPartyPromptCatalog({
               ))}
           </Select>
         </Field>
-        <Input
-          type="search"
+        <TemplateSearch
           value={search}
           disabled={busy}
           maxLength={160}
-          aria-label={t("templates.search")}
-          placeholder={t("templates.search")}
           onChange={event => {
             setSearch(event.target.value);
             reset();
           }}
         />
-        <Button
-          type="button"
-          variant="ghost"
-          disabled={busy || query.isFetching}
-          onClick={() => {
-            reset();
-            void query.refetch();
-            void sources.refetch();
-          }}
-        >
+        <Button type="button" variant="ghost" disabled={busy || query.isFetching} onClick={refreshTemplates}>
           {t("templates.refresh")}
         </Button>
       </div>
@@ -167,32 +165,20 @@ export function ThirdPartyPromptCatalog({
         {query.data?.items.map(entry => {
           const value = entry.image ?? entry.video;
           return value ? (
-            <Button
-              type="button"
-              variant="outline"
-              className="media-template-card"
+            <TemplateCard
               key={entry.id}
+              name={value.title}
+              caption={sources.data?.items.find(source => source.id === entry.sourceId)?.name ?? entry.sourceId}
+              cover={value.coverUrl}
+              coverAttempt={coverAttempt}
+              prompt={value.prompt}
               disabled={busy}
-              aria-label={value.title}
-              aria-haspopup="dialog"
               onClick={() => {
                 setSelected(entry);
                 setImageSlots([]);
                 setError(null);
               }}
-            >
-              {value.coverUrl ? (
-                <img src={value.coverUrl} alt="" loading="lazy" referrerPolicy="no-referrer" />
-              ) : (
-                <span className="media-template-card-prompt">{value.prompt}</span>
-              )}
-              <span className="media-template-card-label">
-                <strong>{value.title}</strong>
-                <small>
-                  {sources.data?.items.find(source => source.id === entry.sourceId)?.name ?? entry.sourceId}
-                </small>
-              </span>
-            </Button>
+            />
           ) : null;
         })}
       </div>
@@ -362,12 +348,7 @@ export function ThirdPartyPromptCatalog({
         </Dialog>
       ) : null}
       {query.error ? (
-        <Button
-          type="button"
-          variant="ghost"
-          disabled={busy || query.isFetching}
-          onClick={() => void client.invalidateQueries({ queryKey: ["third-party-prompts"] })}
-        >
+        <Button type="button" variant="ghost" disabled={busy || query.isFetching} onClick={refreshTemplates}>
           {t("templates.refresh")}
         </Button>
       ) : null}

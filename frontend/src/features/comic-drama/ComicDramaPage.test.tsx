@@ -1040,6 +1040,10 @@ function storyboardFixture(lookNames: string[]) {
     http.get(`/api/v1/projects/${PROJECT}/characters`, () =>
       HttpResponse.json({ characters: [profile], bindings: [] }),
     ),
+    // Reopening the shot can resolve its pinned look before the project catalog arrives.
+    http.get(`/api/v1/projects/${PROJECT}/characters/${profile.id}/revisions/${profile.version}`, () =>
+      HttpResponse.json(profile),
+    ),
     http.get("/api/v1/settings/media-connections", () => HttpResponse.json({ connections: [], defaults: [] })),
     http.get(`${ADDRESS}/revisions/${workspace.version}`, () => HttpResponse.json(workspace)),
   );

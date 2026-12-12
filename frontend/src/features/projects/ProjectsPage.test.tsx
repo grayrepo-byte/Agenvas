@@ -234,6 +234,11 @@ describe("ProjectsPage", () => {
     );
     showPage();
     const user = userEvent.setup();
+    const card = await screen.findByRole("article", { name: "森林漫游" });
+    const cover = card.querySelector(".ui-studio-wave");
+    expect(cover).toHaveAttribute("aria-hidden", "true");
+    const original = cover?.querySelector("path")?.getAttribute("d");
+    expect(original).toBeTruthy();
     await user.click(await screen.findByRole("button", { name: "重命名 森林漫游" }));
     const input = screen.getByRole("textbox", { name: "项目新名称" });
     await user.clear(input);
@@ -243,6 +248,10 @@ describe("ProjectsPage", () => {
     expect(input).toHaveValue("森林新章");
     await user.click(screen.getByRole("button", { name: "保存名称" }));
     expect(await screen.findByRole("heading", { name: "森林新章" })).toBeInTheDocument();
+    expect(screen.getByRole("article", { name: "森林新章" }).querySelector(".ui-studio-wave path")).toHaveAttribute(
+      "d",
+      original,
+    );
     expect(screen.queryByRole("textbox", { name: "项目新名称" })).not.toBeInTheDocument();
     expect(submitted).toEqual([
       { expectedVersion: 2, name: "森林新章" },

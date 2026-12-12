@@ -1,6 +1,6 @@
 import { ArrowsOutSimple, ArrowClockwise, CheckCircle, DownloadSimple, WarningCircle } from "@/shared/ui/icons";
 import { TaskStatusIcon } from "@/shared/ui/TaskStatusIcon";
-import { PlaceholderIcon } from "@/shared/ui/PlaceholderIcon";
+import { StudioViewfinder } from "@/shared/ui/StudioViewfinder";
 import { useCallback, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { assetContentUrl, assetThumbnailUrl } from "../../shared/api/client";
 import type { components } from "../../shared/api/schema";
@@ -190,9 +190,11 @@ function ArchivedVideo({
 
 export function VideoStudioResults({
   generation,
+  draftRatio = null,
   restoreAction,
 }: {
   generation?: Generation | undefined;
+  draftRatio?: number | null;
   restoreAction?: ReactNode;
 }) {
   useLocale();
@@ -204,7 +206,7 @@ export function VideoStudioResults({
       <section className="video-studio-results" aria-labelledby={headingId}>
         <Empty className="video-studio-result-empty">
           <EmptyMedia aria-hidden="true">
-            <PlaceholderIcon kind="video" />
+            <StudioViewfinder kind="video" ratio={draftRatio} />
           </EmptyMedia>
           <EmptyHeader>
             <h2 id={headingId}>{t("videoStudio.resultTitle")}</h2>

@@ -367,3 +367,27 @@
     transition: none !important;
   }
 }
+
+/* A limited set of printing inks belongs to the line artwork only. */
+.ui-studio-wave {
+  display: block;
+  width: 100%;
+  height: 100%;
+  color: var(--ui-wave-sky);
+  pointer-events: none;
+}
+.ui-studio-wave[data-ink="jade"] {
+  color: var(--ui-wave-jade);
+}
+.ui-studio-wave[data-ink="iris"] {
+  color: var(--ui-wave-iris);
+}
+.ui-studio-wave[data-ink="sand"] {
+  color: var(--ui-wave-sand);
+}
+.ui-studio-wave[data-ink="ice"] {
+  color: var(--ui-wave-ice);
+}
+.ui-studio-wave[data-ink="rose"] {
+  color: var(--ui-wave-rose);
+}

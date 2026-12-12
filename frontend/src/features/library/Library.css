@@ -205,8 +205,10 @@ html:has(.app-shell--studio .library-page) {
   margin: 0;
 }
 .app-shell--studio .library-page .library-category-count {
+  min-width: 1ch;
   font-size: var(--ui-text-xs);
   font-variant-numeric: tabular-nums;
+  font-weight: 400;
 }
 .app-shell--studio .library-page .library-filters {
   display: grid;
@@ -240,11 +242,8 @@ html:has(.app-shell--studio .library-page) {
   border-color: var(--library-rule);
   border-radius: var(--ui-radius-lg);
   background: var(--ui-surface);
-  transition:
-    border-color var(--ui-duration),
-    background-color var(--ui-duration);
 }
-.app-shell--studio .library-page .library-card:hover {
+.app-shell--studio .library-page .library-card:has(> button:not(.library-favorite):hover:enabled) {
   border-color: var(--ui-border-hover);
   background: var(--ui-surface-raised);
 }
@@ -273,11 +272,14 @@ html:has(.app-shell--studio .library-page) {
   aspect-ratio: 4/3;
   margin-bottom: var(--ui-space-3);
   border-bottom: 1px solid var(--library-rule);
-  background: var(--ui-field);
+  background: var(--ui-photo-backdrop);
   color: var(--ui-text-subtle);
 }
 .app-shell--studio .library-page .library-card-preview .ui-placeholder-icon {
   --ui-placeholder-size: 32px;
+}
+.app-shell--studio .library-page .library-card > button:is(:hover, :focus-visible):enabled .ui-placeholder-icon {
+  color: var(--ui-text);
 }
 .app-shell--studio .library-page .library-card-preview .media-thumbnail-warning {
   inset: auto auto var(--ui-space-2) var(--ui-space-2);
@@ -288,8 +290,8 @@ html:has(.app-shell--studio .library-page) {
   position: absolute;
   padding: 2px 6px;
   border-radius: var(--ui-radius-sm);
-  background: color-mix(in srgb, var(--ui-field) 88%, transparent);
-  color: var(--ui-text);
+  background: color-mix(in srgb, var(--ui-media-scrim) 68%, transparent);
+  color: var(--ui-media-overlay-foreground);
   font-size: var(--ui-text-xs);
   font-variant-numeric: tabular-nums;
   line-height: 16px;
@@ -310,8 +312,21 @@ html:has(.app-shell--studio .library-page) {
   inset-block-end: var(--ui-space-2);
 }
 .app-shell--studio .library-page .library-card-copy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   padding-inline: var(--ui-space-3);
   min-width: 0;
+}
+.app-shell--studio .library-page .library-card-copy > svg {
+  margin-inline-start: var(--ui-space-2);
+  opacity: 0;
+  color: var(--ui-text-secondary);
+  transform: translateY(2px);
+}
+.app-shell--studio .library-page button:is(:hover, :focus-visible):enabled .library-card-copy > svg {
+  opacity: 1;
+  transform: none;
 }
 .app-shell--studio .library-page .library-card-copy strong {
   display: block;
@@ -320,10 +335,11 @@ html:has(.app-shell--studio .library-page) {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--ui-text-md);
-  font-weight: 500;
+  font-weight: 550;
   line-height: 20px;
 }
 .app-shell--studio .library-page .library-card-meta {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -342,7 +358,7 @@ html:has(.app-shell--studio .library-page) {
 .app-shell--studio .library-page .library-card-meta time {
   min-width: 0;
   margin: 0;
-  font-size: var(--ui-text-xs);
+  font-size: var(--ui-text-sm);
   font-variant-numeric: tabular-nums;
   overflow-wrap: normal;
 }
@@ -357,8 +373,6 @@ html:has(.app-shell--studio .library-page) {
   display: grid;
   place-items: center;
   min-height: 200px;
-  border: 1px solid var(--library-rule);
-  border-radius: var(--ui-radius-lg);
 }
 .app-shell--studio .library-page .library-browser > .ui-empty-state {
   min-height: 240px;
@@ -386,23 +400,6 @@ html:has(.app-shell--studio .library-page) {
   grid-template-columns: minmax(0, 1fr) 140px auto;
   margin-bottom: var(--ui-space-4);
 }
-.app-shell--studio .library-page .library-card > button > strong {
-  margin: 0 10px 3px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
-  font-weight: 500;
-}
-.app-shell--studio .library-page .library-card > button > :is(small, time) {
-  margin: 0 10px;
-  font-size: 10px;
-  line-height: 1.7;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--ui-text-subtle);
-}
 .app-shell--studio .library-page .library-browser > [role="alert"] {
   padding: 12px;
   margin-bottom: 14px;
@@ -414,14 +411,6 @@ html:has(.app-shell--studio .library-page) {
 }
 .app-shell--studio .library-page .library-browser > [role="alert"] button {
   margin-left: 10px;
-}
-.app-shell--studio .library-page .library-browser > [role="status"] {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 180px;
-  color: var(--ui-text-muted);
-  font-size: 12px;
 }
 
 /* These private page dialogs are portaled outside the workspace. */
@@ -435,7 +424,7 @@ body:has(.app-shell--studio .library-page) .library-resource-dialog.ui-dialog.ap
 body:has(.app-shell--studio .library-page)
   :is(.library-detail-dialog, .library-upload-dialog, .library-resource-dialog)
   .ui-dialog-body {
-  padding: 18px;
+  padding: var(--ui-space-5);
 }
 body:has(.app-shell--studio .library-page) .library-detail-layout {
   display: grid;
@@ -452,8 +441,8 @@ body:has(.app-shell--studio .library-page) .library-detail-media {
   min-height: 240px;
   overflow: hidden;
   border: 1px solid var(--ui-border);
-  border-radius: 9px;
-  background: var(--ui-field);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-photo-backdrop);
 }
 body:has(.app-shell--studio .library-page) .library-detail-media .library-save-preview {
   width: 100%;
@@ -472,10 +461,10 @@ body:has(.app-shell--studio .library-page) .library-resource-dialog .library-sav
 body:has(.app-shell--studio .library-page) .library-detail-source {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
-  margin: 10px 0 0;
+  gap: var(--ui-space-2);
+  margin: var(--ui-space-3) 0 0;
   color: var(--ui-text-subtle);
-  font-size: 11px;
+  font-size: var(--ui-text-sm);
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
@@ -490,7 +479,7 @@ body:has(.app-shell--studio .library-page) .library-detail-sidebar {
   min-width: 0;
 }
 body:has(.app-shell--studio .library-page) .library-detail-fields {
-  gap: 14px;
+  gap: var(--ui-space-4);
 }
 body:has(.app-shell--studio .library-page) :is(.library-detail-dialog, .library-upload-dialog) [data-slot="field"] {
   min-width: 0;
@@ -513,8 +502,8 @@ body:has(.app-shell--studio .library-page) .library-detail-sidebar [role="status
   color: var(--ui-success);
 }
 body:has(.app-shell--studio .library-page) :is(.library-detail-dialog, .library-upload-dialog) .ui-notice {
-  padding: 10px;
-  font-size: 11px;
+  padding: var(--ui-space-3);
+  font-size: var(--ui-text-sm);
 }
 body:has(.app-shell--studio .library-page) .library-upload-guidance {
   display: flex;
@@ -533,7 +522,7 @@ body:has(.app-shell--studio .library-page) .library-upload-guidance > svg {
 body:has(.app-shell--studio .library-page) .library-upload-guidance p {
   margin: 0;
   color: var(--ui-text-muted);
-  font-size: 11px;
+  font-size: var(--ui-text-sm);
   line-height: 1.8;
 }
 body:has(.app-shell--studio .library-page) .library-upload-fields {
@@ -617,6 +606,14 @@ body:has(.app-shell--studio .library-page) .library-upload-dialog [role="status"
   .app-shell--studio .library-page .library-navigation > a {
     margin-left: auto;
   }
+  .app-shell--studio .library-page .library-card-copy > svg {
+    display: none;
+  }
+  body:has(.app-shell--studio .library-page)
+    :is(.library-detail-dialog, .library-upload-dialog, .library-resource-dialog)
+    .ui-dialog-body {
+    padding: var(--ui-space-4);
+  }
   body:has(.app-shell--studio .library-page) .library-detail-layout {
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
@@ -647,6 +644,9 @@ body:has(.app-shell--studio .library-page) .library-upload-dialog [role="status"
   .app-shell--studio .library-page .library-card-meta {
     gap: var(--ui-space-1);
   }
+  .app-shell--studio .library-page .library-card-meta time {
+    font-size: var(--ui-text-xs);
+  }
   .app-shell--studio .library-page .library-navigation [data-slot="tabs-trigger"] {
     padding-inline: 6px;
     font-size: var(--ui-text-xs);
@@ -659,9 +659,27 @@ body:has(.app-shell--studio .library-page) .library-upload-dialog [role="status"
     font-size: 11px;
   }
 }
-@media (prefers-reduced-motion: reduce) {
+@keyframes refresh-library {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
   .app-shell--studio .library-page .library-card {
-    transition: none;
+    transition:
+      border-color var(--ui-duration) var(--ui-ease-standard),
+      background-color var(--ui-duration) var(--ui-ease-standard);
+  }
+  .app-shell--studio .library-page .library-card-copy > svg {
+    transition:
+      opacity var(--ui-duration) var(--ui-ease-out),
+      transform var(--ui-duration) var(--ui-ease-out);
+  }
+  .app-shell--studio .library-page .library-card-preview .ui-placeholder-icon {
+    transition: color var(--ui-duration) var(--ui-ease-standard);
+  }
+  .app-shell--studio .library-page .library-filter-actions [aria-busy="true"] svg {
+    animation: refresh-library 900ms linear infinite;
   }
 }
 

@@ -22,6 +22,12 @@
   position: absolute;
   inset: 0 auto auto 0;
 }
+.workspace-header .workspace-project-name {
+  color: var(--ui-text);
+}
+.workspace-header .workspace-header-identity {
+  gap: var(--ui-space-2);
+}
 .workspace-header .workspace-header-actions {
   position: relative;
   gap: 2px;
@@ -122,7 +128,7 @@
   backdrop-filter: blur(20px) saturate(130%);
   box-shadow: var(--ui-canvas-glass-shadow);
 }
-.workspace-tool-rail .workspace-add-button {
+.workspace-tool-rail .workspace-add-button[data-ui-button] {
   color: var(--ui-accent-text);
 }
 .workspace-tool-rail .workspace-add-button svg {
@@ -196,7 +202,7 @@
   inset: 0 0 var(--ui-space-8);
   margin: auto;
   height: fit-content;
-  width: min(504px, calc(100% - 2 * var(--ui-canvas-gutter)));
+  width: min(528px, calc(100% - 2 * var(--ui-canvas-gutter)));
   gap: var(--ui-space-4);
   padding: var(--ui-space-6);
   /* Keep the canvas available for double-click creation between the controls. */
@@ -233,12 +239,12 @@
 }
 .canvas-empty-state [data-slot="empty-content"] {
   max-width: none;
-  gap: var(--ui-space-3);
+  gap: var(--ui-space-4);
 }
 .canvas-empty-state .canvas-empty-create {
   color: var(--ui-text);
-  font-size: 19px;
-  font-weight: 500;
+  font-size: 20px;
+  font-weight: 600;
 }
 .canvas-empty-create svg {
   color: var(--ui-text-muted);
@@ -248,16 +254,18 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   width: 100%;
   gap: var(--ui-space-1);
-  padding: 5px;
+  padding: 7px;
   border: 1px solid var(--ui-canvas-glass-border);
-  border-radius: var(--ui-canvas-radius);
-  background: var(--ui-canvas-glass);
-  box-shadow: var(--ui-canvas-glass-shadow);
+  border-radius: calc(var(--ui-radius-md) + var(--ui-space-2));
+  background: var(--ui-canvas-card);
+  box-shadow: var(--ui-canvas-shadow-raised);
 }
 .canvas-empty-types [data-size="content"] {
+  position: relative;
   flex-direction: column;
+  gap: var(--ui-space-3);
   min-width: 0;
-  min-height: 78px;
+  min-height: 88px;
   color: var(--ui-text-secondary);
   overflow-wrap: anywhere;
 }
@@ -266,14 +274,39 @@
   background: var(--ui-accent-subtle);
 }
 .canvas-empty-types svg {
-  width: 20px;
-  height: 20px;
-  color: var(--ui-text-muted);
+  width: var(--ui-space-6);
+  height: var(--ui-space-6);
+  color: var(--ui-text-secondary);
 }
-.canvas-empty-types button:enabled:is(:hover, :focus-visible) svg {
+.canvas-empty-types .ui-frame-corners {
+  --ui-frame-corner-inset: var(--ui-space-2);
+  --ui-frame-corner-size: 6px;
+  color: var(--ui-accent-text);
+  opacity: 0;
+}
+.canvas-empty-types button:enabled:is(:hover, :focus-visible) .ui-frame-corners {
+  opacity: 1;
+}
+.canvas-empty-types button:enabled:is(:hover, :focus-visible) svg,
+.artifact-canvas-card.is-selected .media-card-empty > .ui-frame-corners + .ui-placeholder-icon {
   color: var(--ui-accent-text);
 }
 
+.media-card-empty > .ui-frame-corners {
+  --ui-frame-corner-inset: var(--ui-space-3);
+  --ui-frame-corner-size: var(--ui-space-3);
+  color: var(--ui-border-hover);
+}
+.artifact-canvas-card:hover .media-card-empty > .ui-frame-corners {
+  color: var(--ui-text-muted);
+}
+.artifact-canvas-card.is-selected .media-card-empty > .ui-frame-corners {
+  color: var(--ui-accent-text);
+}
+/* The multi-select checkbox occupies the upper left mark's position. */
+.canvas-selection-checkbox ~ .artifact-canvas-card .media-card-empty > .ui-frame-corners {
+  display: none;
+}
 .media-card-empty > .ui-placeholder-icon {
   --ui-placeholder-size: 28px;
 }
@@ -365,8 +398,33 @@
       background-color var(--ui-duration) var(--ui-ease-standard);
   }
   .workspace-shell :is(.artifact-card-title, .artifact-card-title-icon, .canvas-group__name),
-  .canvas-empty-types svg {
+  .media-card-empty > :is(.ui-frame-corners, .ui-placeholder-icon) {
     transition: color var(--ui-duration) var(--ui-ease-standard);
+  }
+  .canvas-empty-types svg {
+    transition:
+      color var(--ui-duration) var(--ui-ease-standard),
+      translate var(--ui-motion-enter) var(--ui-ease-out);
+  }
+  .canvas-empty-types button:enabled:is(:hover, :focus-visible) svg {
+    translate: 0 -2px;
+  }
+  .canvas-empty-types .ui-frame-corners {
+    transition: opacity var(--ui-duration) var(--ui-ease-standard);
+  }
+  .canvas-empty-types .ui-frame-corners::before,
+  .canvas-empty-types .ui-frame-corners::after,
+  .media-card-empty > .ui-frame-corners::before,
+  .media-card-empty > .ui-frame-corners::after {
+    transition: translate var(--ui-motion-enter) var(--ui-ease-out);
+  }
+  .canvas-empty-types button:enabled:is(:hover, :focus-visible) .ui-frame-corners::before,
+  .artifact-canvas-card.is-selected .media-card-empty > .ui-frame-corners::before {
+    translate: 2px 2px;
+  }
+  .canvas-empty-types button:enabled:is(:hover, :focus-visible) .ui-frame-corners::after,
+  .artifact-canvas-card.is-selected .media-card-empty > .ui-frame-corners::after {
+    translate: -2px -2px;
   }
   .workspace-shell .canvas-group {
     transition:

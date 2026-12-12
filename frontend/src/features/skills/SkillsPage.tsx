@@ -2,6 +2,7 @@ import { createClientId } from "../../shared/lib/clientId";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowCounterClockwise,
+  ArrowSquareOut,
   ArrowUpRight,
   BookOpen,
   CaretRight,
@@ -194,6 +195,7 @@ export function SkillsPage() {
                   {group.items.map(skill => (
                     <Button
                       variant="ghost"
+                      size="content"
                       className="skills-list-item"
                       key={skill.id}
                       aria-label={getSkillLabels(skill).title}
@@ -311,24 +313,27 @@ function BuiltinSkillViewer({ skill }: { skill: CreativeSkill }) {
   return (
     <Panel
       title={labels.title}
-      description={labels.description}
+      description={
+        <>
+          {labels.description}
+          {skill.builtinSource ? (
+            <span className="skills-attribution">
+              <a href={skill.builtinSource.repository} target="_blank" rel="noreferrer">
+                {skill.builtinSource.name}
+                <ArrowSquareOut aria-hidden />
+              </a>
+              <a href={skill.builtinSource.licenseUrl} target="_blank" rel="noreferrer">
+                {skill.builtinSource.license}
+                <ArrowSquareOut aria-hidden />
+              </a>
+            </span>
+          ) : null}
+        </>
+      }
       className="skills-detail-panel skills-builtin-viewer"
       actions={<StatusBadge>{t("skills.builtin")}</StatusBadge>}
     >
-      {skill.builtinSource ? (
-        <Notice>
-          <p>
-            <a href={skill.builtinSource.repository} target="_blank" rel="noreferrer">
-              {skill.builtinSource.name}
-            </a>
-            {" · "}
-            <a href={skill.builtinSource.licenseUrl} target="_blank" rel="noreferrer">
-              {skill.builtinSource.license}
-            </a>
-          </p>
-          {skill.builtinSource.license === H3_LICENSE ? <p>{t("skills.restrictedLicense")}</p> : null}
-        </Notice>
-      ) : null}
+      {skill.builtinSource?.license === H3_LICENSE ? <Notice>{t("skills.restrictedLicense")}</Notice> : null}
       {version.isPending ? <LoadingState label={t("common.loading")} /> : null}
       {version.error ? <SkillError error={version.error} onRefresh={() => void version.refetch()} /> : null}
       {version.data ? (

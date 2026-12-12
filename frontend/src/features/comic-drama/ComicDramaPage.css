@@ -1,6 +1,6 @@
 .comic-drama-page {
-  width: min(100%, 1440px);
-  margin-inline: auto;
+  width: 100%;
+  container-type: inline-size;
   min-width: 0;
 }
 
@@ -16,22 +16,35 @@
 
 .comic-drama-toolbar {
   justify-content: space-between;
-  padding-block-end: var(--ui-space-2);
-  border-block-end: 1px solid var(--ui-border);
   margin-block-end: var(--ui-space-2);
+  row-gap: var(--ui-space-3);
 }
-
-.comic-drama-toolbar [data-slot="tabs-list"] {
+.app-shell--comic-drama .app-page-description {
+  overflow-wrap: anywhere;
+  margin-top: 4px;
+}
+.app-shell--comic-drama .app-page-header {
   flex-wrap: wrap;
-  height: auto;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.comic-drama-toolbar [data-slot="tabs-list"] {
   min-width: 0;
+  max-width: 100%;
 }
-
+.comic-drama-toolbar > .comic-drama-actions {
+  min-width: 0;
+  max-width: 100%;
+}
 .comic-drama-toolbar > .comic-drama-actions > .ui-select {
-  max-width: min(100%, 18rem);
+  width: clamp(144px, 19cqw, 256px);
+  max-width: 100%;
 }
-
 .comic-drama-save-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+  margin-inline-end: var(--ui-space-1);
   color: var(--ui-text-muted);
   font-size: var(--ui-text-sm);
 }
@@ -46,7 +59,7 @@
 
 .comic-drama-columns {
   display: grid;
-  grid-template-columns: minmax(13.5rem, 0.31fr) minmax(0, 1fr);
+  grid-template-columns: minmax(16rem, 0.31fr) minmax(0, 1fr);
   gap: var(--ui-space-3);
   align-items: start;
 }
@@ -256,15 +269,46 @@
   gap: var(--ui-space-2);
 }
 
-@media (max-width: 820px) {
+@container (max-width: 780px) {
+  .comic-drama-toolbar > .comic-drama-actions {
+    width: 100%;
+  }
+  .comic-drama-toolbar > .comic-drama-actions > .ui-select {
+    flex: 1 1 148px;
+  }
+  .comic-drama-save-state {
+    margin-inline-start: auto;
+  }
+  .comic-drama-toolbar [data-slot="tabs-trigger"] > svg {
+    display: none;
+  }
   .comic-drama-columns,
   .comic-drama-edit {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
-@media (max-width: 560px) {
+@container (max-width: 560px) {
+  .comic-drama-toolbar > .comic-drama-actions {
+    row-gap: var(--ui-space-1);
+  }
+  .comic-drama-toolbar [data-slot="tabs-list"] {
+    flex-wrap: wrap;
+    height: auto;
+    row-gap: 0;
+  }
+  .comic-drama-toolbar [data-slot="tabs-trigger"] {
+    min-height: var(--ui-control-field-height);
+  }
   .comic-drama-field-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* The same fields also appear in portalled dialogs outside the workspace container. */
+@media (max-width: 560px) {
+  .ui-dialog .comic-drama-field-row {
     flex-direction: column;
     align-items: stretch;
   }

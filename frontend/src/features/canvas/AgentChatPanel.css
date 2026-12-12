@@ -97,6 +97,7 @@
   border-bottom: 1px solid var(--chat-border);
   flex: none;
   min-width: 0;
+  box-shadow: var(--ui-panel-shadow);
 }
 .agent-chat-tab {
   justify-content: flex-start;
@@ -229,12 +230,27 @@
   gap: var(--ui-space-3);
   text-align: start;
 }
+.agent-chat-suggestions [data-ui-button] > svg:first-child {
+  align-self: flex-start;
+  margin-top: 2px;
+  color: var(--chat-muted);
+}
 .agent-chat-suggestions [data-ui-button]:is(:hover, :focus-visible) > svg {
   color: var(--ui-accent-text);
 }
 .agent-chat-suggestions button > svg:last-child {
   margin-inline-start: auto;
   color: var(--ui-text-subtle);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .agent-chat-suggestions [data-ui-button] > svg {
+    transition:
+      color var(--ui-duration) var(--ui-ease-standard),
+      translate var(--ui-motion-enter) var(--ui-ease-out);
+  }
+  .agent-chat-suggestions [data-ui-button]:is(:hover, :focus-visible) > svg:last-child {
+    translate: -2px;
+  }
 }
 .agent-chat-suggestion-copy {
   display: flex;
@@ -300,14 +316,17 @@
   padding: var(--ui-space-2) var(--ui-space-3);
   margin: var(--ui-space-1) var(--ui-space-3) var(--ui-space-3);
   background: var(--chat-surface);
-  border: 1px solid var(--ui-border-hover);
+  border: 1px solid var(--ui-canvas-glass-border);
   border-radius: var(--ui-radius-lg);
+  box-shadow: var(--ui-panel-shadow);
   transition: border-color var(--ui-duration) var(--ui-ease-out);
 }
 .agent-chat-composer:has(textarea:focus-visible) {
   border-color: var(--ui-focus-border);
 }
 .agent-chat-surface .agent-chat-composer textarea {
+  color: var(--ui-text);
+  caret-color: var(--ui-accent-text);
   padding: 4px 2px;
   min-height: 56px;
   max-height: min(160px, 20dvh);
@@ -408,10 +427,10 @@
   width: 100%;
   height: auto;
   white-space: normal;
-  padding: 13px 14px;
+  padding: var(--ui-space-3);
   border: 1px solid var(--chat-border);
-  border-radius: 11px;
-  margin-bottom: 9px;
+  border-radius: var(--ui-radius-lg);
+  margin-bottom: var(--ui-space-2);
 }
 .agent-chat-history-item[aria-current="true"] {
   border-color: var(--ui-accent-ring);
@@ -435,7 +454,8 @@
   color: var(--ui-text-subtle);
 }
 .agent-chat-history-item small {
-  font-size: 10px;
+  font-size: var(--ui-text-xs);
+  font-variant-numeric: tabular-nums;
   color: var(--chat-muted);
 }
 .agent-chat-earlier {

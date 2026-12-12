@@ -1,4 +1,5 @@
 import {
+  ArrowsOutSimple,
   BookmarkSimple,
   Buildings,
   Cube,
@@ -310,7 +311,9 @@ export function LibraryBrowser({
               <article className="library-card" data-kind={page ? entry.kind : undefined} key={entry.id}>
                 <Button
                   variant="ghost"
+                  size={page ? "content" : undefined}
                   type="button"
+                  aria-haspopup={page ? "dialog" : undefined}
                   aria-label={
                     pickAction === "CANVAS"
                       ? t("library.browser.placeNamed", { "0": entry.name })
@@ -360,6 +363,7 @@ export function LibraryBrowser({
                   {page ? (
                     <div className="library-card-copy">
                       <strong title={entry.name}>{entry.name}</strong>
+                      <ArrowsOutSimple aria-hidden />
                       <div className="library-card-meta">
                         <span>{CATEGORY_LABELS[entry.category]}</span>
                         <time dateTime={entry.createdAt}>

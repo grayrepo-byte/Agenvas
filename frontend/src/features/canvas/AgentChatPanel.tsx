@@ -841,6 +841,7 @@ function AgentChatPanelContent({ data, headerActions }: { data: AgentChatPanelDa
                             <Button
                               variant="ghost"
                               size="content"
+                              ripple
                               key={suggestion}
                               onClick={() => appendSuggestion(t(`agent.chat.suggestion.${suggestion}.prompt`))}
                               type="button"

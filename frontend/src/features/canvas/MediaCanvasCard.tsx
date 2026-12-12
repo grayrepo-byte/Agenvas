@@ -1002,6 +1002,7 @@ export function MediaCanvasCard({
           ) : (
             <>
               {showDraft && latest && !uploadFile ? <TaskStatusIcon status={latest.status} /> : null}
+              {showIdlePlaceholder && !isAudio ? <span className="ui-frame-corners" aria-hidden="true" /> : null}
               {showIdlePlaceholder ? <PlaceholderIcon kind={isImage ? "image" : isAudio ? "audio" : "video"} /> : null}
               {status ? (
                 <div className="media-card-state" role="status">

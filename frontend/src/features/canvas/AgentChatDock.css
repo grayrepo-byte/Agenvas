@@ -20,11 +20,11 @@
   min-height: min(400px, calc(100dvh - 132px));
   overflow: hidden;
   pointer-events: auto;
-  border: 1px solid var(--ui-canvas-border);
+  border: 1px solid var(--ui-canvas-glass-border);
   border-radius: 16px;
   background: var(--ui-surface);
   color: var(--ui-text);
-  box-shadow: var(--ui-canvas-shadow-raised);
+  box-shadow: var(--ui-dialog-shadow);
   isolation: isolate;
 }
 .agent-chat-dock-panel[hidden],
@@ -80,18 +80,20 @@
   gap: var(--ui-space-1);
   flex: none;
 }
-.agent-chat-launcher {
+.agent-chat-dock .agent-chat-launcher {
   pointer-events: auto;
-  height: 42px;
-  border: 1px solid var(--ui-canvas-border);
+  height: calc(var(--ui-control-height-compact) + 2 * var(--ui-space-1) + 2px);
+  border: 1px solid var(--ui-canvas-glass-border);
   border-radius: var(--ui-canvas-radius);
-  padding: 0 14px 0 10px;
-  gap: 8px;
-  background: var(--ui-canvas-chrome);
+  padding: 0 var(--ui-space-4) 0 var(--ui-space-3);
+  gap: var(--ui-space-2);
+  background: var(--ui-canvas-glass);
+  -webkit-backdrop-filter: blur(20px) saturate(130%);
+  backdrop-filter: blur(20px) saturate(130%);
   color: var(--ui-text-secondary);
   font-size: var(--ui-text-sm);
   font-weight: 500;
-  box-shadow: var(--ui-canvas-shadow);
+  box-shadow: var(--ui-canvas-glass-shadow);
 }
 .agent-chat-launcher-icon {
   display: grid;
@@ -106,6 +108,31 @@
   border-radius: 50%;
   background: var(--ui-accent-text);
 }
+@media (prefers-reduced-motion: no-preference) {
+  .agent-chat-launcher-icon {
+    transition: rotate var(--ui-motion-settle) var(--ui-ease-out);
+  }
+  .agent-chat-launcher:is(:hover, :focus-visible) .agent-chat-launcher-icon {
+    rotate: 30deg;
+  }
+  .agent-chat-dock-panel:not([hidden]) {
+    transform-origin: bottom right;
+    animation: director-enter var(--ui-motion-enter) var(--ui-ease-out);
+  }
+}
+@keyframes director-enter {
+  from {
+    opacity: 0;
+    scale: 0.985;
+    translate: 0 6px;
+  }
+}
+@media (max-height: 600px) {
+  .agent-chat-dock-panel {
+    height: calc(100dvh - 104px);
+    min-height: 0;
+  }
+}
 @media (max-width: 600px) {
   .agent-chat-dock {
     right: 12px;
@@ -115,13 +142,8 @@
   .agent-chat-dock-panel,
   .agent-chat-dock-panel--expanded {
     width: calc(100vw - 24px);
-    height: min(720px, calc(100dvh - 112px));
+    /* The two-row workspace header ends at 104px. Leave one gutter at each end. */
+    height: min(720px, calc(100dvh - 104px - 2 * var(--ui-canvas-gutter)));
     border-radius: 16px;
-  }
-}
-@media (max-height: 600px) {
-  .agent-chat-dock-panel {
-    height: calc(100dvh - 104px);
-    min-height: 0;
   }
 }

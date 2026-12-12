@@ -5,7 +5,20 @@
 .app-page-header > .ui-form-actions:has(.projects-create-actions) {
   max-width: 100%;
 }
-.projects-create-actions,
+.projects-create-actions {
+  display: flex;
+  gap: 8px;
+  max-width: 100%;
+}
+.projects-create-actions > [data-ui-button] {
+  flex-shrink: 1;
+  min-width: 0;
+  height: auto;
+  min-height: var(--ui-control-field-height);
+  white-space: normal;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
 .projects-filter-actions {
   display: flex;
   align-items: center;
@@ -54,7 +67,7 @@
 .projects-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 252px), 1fr));
-  gap: 16px;
+  gap: 20px;
 }
 .project-card {
   position: relative;
@@ -65,7 +78,9 @@
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-lg);
   background: var(--ui-surface);
-  transition: border-color var(--ui-duration) var(--ui-ease-out);
+  transition:
+    border-color var(--ui-duration) var(--ui-ease-out),
+    background-color var(--ui-duration) var(--ui-ease-out);
 }
 /* One native link covers the card. Editing, archiving and deletion are independent targets. */
 .project-open {
@@ -85,29 +100,52 @@
   background: var(--ui-surface-raised);
 }
 .project-card-cover {
+  position: relative;
+  overflow: hidden;
   display: grid;
   place-items: center;
-  padding: 20px 16px;
+  padding: 24px 16px;
   border-bottom: 1px solid var(--ui-border);
-  background-color: var(--ui-field);
+  background-color: var(--ui-photo-backdrop);
   background-image: radial-gradient(
     circle,
-    color-mix(in srgb, var(--ui-canvas-dot) 40%, transparent) 0.75px,
+    color-mix(in srgb, var(--ui-canvas-dot) 50%, transparent) 0.75px,
     transparent 1px
   );
   background-size: 16px 16px;
   background-position: center;
 }
+.project-card-cover .ui-studio-wave {
+  position: absolute;
+  inset: 0;
+  opacity: 0.86;
+}
+.project-open-cue {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 18px;
+  height: 18px;
+  color: var(--ui-text);
+  opacity: 0;
+}
+.project-card:has(.project-open:is(:hover, :focus-visible)) .project-open-cue {
+  opacity: 1;
+}
+.project-card[data-archived="true"] .ui-studio-wave {
+  color: var(--ui-text-muted);
+  opacity: 0.45;
+}
 .project-frame-study {
   display: grid;
   place-items: center;
   width: 100%;
-  height: 96px;
+  height: 108px;
 }
 .project-frame-outline {
   --ui-frame-corner-inset: -4px;
   position: relative;
-  width: 128px;
+  width: 160px;
   aspect-ratio: 16 / 9;
   border: 1px solid var(--ui-border-hover);
   border-radius: 2px;
@@ -117,18 +155,29 @@
     background-color var(--ui-duration) var(--ui-ease-out);
 }
 .project-frame-outline[data-aspect="PORTRAIT_9_16"] {
-  width: 48px;
+  width: 56px;
   aspect-ratio: 9 / 16;
 }
 .project-frame-outline[data-aspect="SQUARE_1_1"] {
-  width: 72px;
+  width: 88px;
   aspect-ratio: 1;
+}
+.project-card-cover .project-frame-outline {
+  --ui-frame-corner-inset: -5px;
+  --ui-frame-corner-size: 10px;
+  border-color: color-mix(in srgb, var(--ui-text) 32%, transparent);
+  background: color-mix(in srgb, var(--ui-text) 4%, transparent);
+  /* The surrounding matte lets the saved format stand out over the same path. */
+  box-shadow: 0 0 0 320px color-mix(in srgb, var(--ui-photo-backdrop) 65%, transparent);
+}
+.project-card-cover .ui-frame-corners {
+  color: var(--ui-text-secondary);
 }
 .project-frame-outline::before,
 .project-frame-outline::after {
   content: "";
   position: absolute;
-  border: solid color-mix(in srgb, var(--ui-text) 8%, transparent);
+  border: solid color-mix(in srgb, var(--ui-text) 12%, transparent);
 }
 .project-frame-outline::before {
   inset: 0 calc(100% / 3);
@@ -141,13 +190,17 @@
 .project-frame-outline .ui-frame-corners {
   transition: color var(--ui-duration) var(--ui-ease-out);
 }
-:is(.projects-comic-format, .projects-aspects [data-state="on"], .project-card:has(.project-open:hover))
-  .project-frame-outline {
+:is(.projects-comic-format, .projects-aspects [data-state="on"]) .project-frame-outline {
   background: var(--ui-accent-subtle);
   border-color: var(--ui-accent-ring);
 }
-:is(.projects-comic-format, .projects-aspects [data-state="on"], .project-card:has(.project-open:hover))
-  .ui-frame-corners {
+:is(.projects-comic-format, .projects-aspects [data-state="on"]) .ui-frame-corners {
+  color: var(--ui-accent-text);
+}
+.project-card:has(.project-open:is(:hover, :focus-visible)) .project-frame-outline {
+  border-color: var(--ui-text-muted);
+}
+.project-card:has(.project-open:is(:hover, :focus-visible)) .ui-frame-corners {
   color: var(--ui-accent-text);
 }
 .project-card-body {
@@ -157,7 +210,7 @@
   align-items: center;
   gap: 4px 8px;
   min-width: 0;
-  padding: 12px 12px 8px 16px;
+  padding: 16px 12px 8px 16px;
 }
 .project-card-heading,
 .project-card-meta {
@@ -235,18 +288,22 @@
 .projects-grid[data-view="LIST"] .project-card-cover {
   flex: none;
   width: 80px;
+  height: 48px;
   padding: 0;
   background: none;
   border: 0;
 }
 .projects-grid[data-view="LIST"] .project-frame-study {
-  height: 48px;
+  position: relative;
+  width: fit-content;
+  height: auto;
 }
 .projects-grid[data-view="LIST"] .project-frame-outline {
   --ui-frame-corner-inset: -2px;
   --ui-frame-corner-size: 4px;
   width: 40px;
-  background: var(--ui-field);
+  background: transparent;
+  box-shadow: none;
 }
 .projects-grid[data-view="LIST"] .project-frame-outline[data-aspect="PORTRAIT_9_16"] {
   width: 18px;
@@ -254,6 +311,11 @@
 .projects-grid[data-view="LIST"] .project-frame-outline[data-aspect="SQUARE_1_1"] {
   width: 28px;
 }
+/* In a row the wave fills only the saved frame, whose aspect sets both dimensions. */
+.projects-grid[data-view="LIST"] .ui-studio-wave {
+  background: color-mix(in srgb, currentColor 12%, var(--ui-field));
+}
+.projects-grid[data-view="LIST"] .project-open-cue,
 .projects-grid[data-view="LIST"] .project-frame-outline::before,
 .projects-grid[data-view="LIST"] .project-frame-outline::after {
   display: none;
@@ -312,6 +374,27 @@
     padding-block: 2px 0;
   }
 }
+.projects-empty-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(240px, 60cqw);
+  height: 88px;
+  color: var(--ui-accent-text);
+}
+.projects-empty-icon .ui-studio-wave {
+  position: absolute;
+  inset: 0;
+  opacity: 0.5;
+  mask-image: linear-gradient(to right, transparent, black 22%, black 78%, transparent);
+}
+.projects-empty-icon > svg:last-child {
+  position: relative;
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-field);
+  padding: 6px;
+  box-sizing: content-box;
+}
 .projects-create {
   --ui-dialog-width: 512px;
 }
@@ -323,6 +406,7 @@
   align-items: stretch;
 }
 .projects-aspects [data-slot="toggle-group-item"] {
+  position: relative;
   flex-direction: column;
   justify-content: flex-start;
   min-width: 0;
@@ -331,6 +415,15 @@
   white-space: normal;
   overflow-wrap: anywhere;
   text-wrap: balance;
+}
+.projects-aspect-check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  opacity: 0;
+}
+.projects-aspects [data-state="on"] .projects-aspect-check {
+  opacity: 1;
 }
 .projects-create .project-frame-study {
   height: 60px;
@@ -380,5 +473,39 @@
   }
   .projects-aspect-ratio {
     display: inline;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .project-card-cover .ui-studio-wave {
+    transition: transform var(--ui-motion-settle) var(--ui-ease-out);
+  }
+  .projects-grid[data-view="GRID"] .project-card:has(.project-open:is(:hover, :focus-visible)) .ui-studio-wave {
+    transform: translateY(-4px);
+  }
+  .project-open-cue {
+    transform: translate(-3px, 3px);
+    transition:
+      opacity var(--ui-duration) var(--ui-ease-out),
+      transform var(--ui-motion-enter) var(--ui-ease-out);
+  }
+  .project-card:has(.project-open:is(:hover, :focus-visible)) .project-open-cue {
+    transform: none;
+  }
+  .projects-aspect-check {
+    transform: scale(0.7);
+    transition:
+      opacity var(--ui-duration),
+      transform var(--ui-motion-enter) var(--ui-ease-out);
+  }
+  .projects-aspects [data-state="on"] .projects-aspect-check {
+    transform: none;
+  }
+  .projects-filter-actions [aria-busy="true"] > svg {
+    animation: projects-refresh 900ms linear infinite;
+  }
+  @keyframes projects-refresh {
+    to {
+      transform: rotate(1turn);
+    }
   }
 }

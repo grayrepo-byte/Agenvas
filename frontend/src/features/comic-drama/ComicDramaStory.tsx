@@ -470,7 +470,9 @@ export function ComicDramaStory({
               <li key={item.id}>
                 <Button
                   type="button"
-                  className="h-auto min-h-9 py-1.5"
+                  size="content"
+                  ripple
+                  title={item.title}
                   variant={item.id === chapter?.id ? "secondary" : "ghost"}
                   aria-pressed={item.id === chapter?.id}
                   onClick={() => {

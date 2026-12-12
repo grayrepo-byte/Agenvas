@@ -30,6 +30,8 @@ import { Notice } from "./PagePrimitives";
 import "./PageShell.css";
 import { useNavigationStore } from "./navigationStore";
 import { Button } from "./primitives/button";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./primitives/tooltip";
+import { pressFeedback } from "./pressFeedback";
 import { cn } from "../lib/utils";
 import "./SettingsWorkspace.css";
 
@@ -157,21 +159,11 @@ export function PageShell({
   const navigation = useRef<HTMLElement>(null);
   const isImageStudio = !!useMatch("/image-studio");
   const isVideoStudio = !!useMatch("/video-studio");
-  const activePath = isImageStudio
-    ? "/image-studio"
-    : isVideoStudio
-      ? "/video-studio"
-      : location.pathname === "/settings/llm"
-        ? "/settings/providers"
-        : location.pathname;
+  const isComicDrama = !!useMatch("/projects/:projectId/comic-drama");
+  const path = location.pathname.replace(/\/+$/, "");
+  const activePath = path === "/settings/llm" ? "/settings/providers" : path;
   const isSettings = activePath.startsWith("/settings/");
-  const isStudio =
-    isSettings ||
-    activePath === "/projects" ||
-    isImageStudio ||
-    isVideoStudio ||
-    activePath === "/library" ||
-    activePath === "/skills";
+  const navigationPath = isComicDrama ? "/projects" : activePath;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const session = useQuery({ queryKey: ["auth", "me"], queryFn: getCurrentUser, retry: false });
@@ -186,20 +178,18 @@ export function PageShell({
       navigate("/login", { replace: true });
     },
   });
-  // Enter each settings screen at its header without disturbing later edits or refreshes.
+  // A section change inside a project only updates the query, preserving the editor scroll position.
   useEffect(() => {
-    if (isStudio && (document.documentElement.scrollTop > 0 || document.body.scrollTop > 0)) {
+    if (document.documentElement.scrollTop > 0 || document.body.scrollTop > 0) {
       window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     }
-  }, [activePath, isStudio, session.data?.id]);
+  }, [activePath, session.data?.id]);
   // Reveal the active destination in either sidebar direction, including after translation changes.
   useEffect(() => {
-    if (isStudio) {
-      navigation.current
-        ?.querySelector('[aria-current="page"]')
-        ?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
-    }
-  }, [activePath, isStudio, session.data?.id, locale]);
+    navigation.current
+      ?.querySelector("[aria-current]")
+      ?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+  }, [activePath, session.data?.id, locale]);
 
   if (session.error instanceof ApiError && session.error.status === HTTP_STATUS.UNAUTHORIZED) {
     return <Navigate to="/login" replace />;
@@ -239,91 +229,115 @@ export function PageShell({
   }
 
   const activeItem = NAVIGATION.find(item => item.to === activePath);
-  const PageIcon = activeItem?.icon ?? GearSix;
-  const navigationItem = ({ to, label, icon: Icon }: (typeof NAVIGATION)[number]) => (
-    <Link
-      key={to}
-      to={to}
-      className={cn("app-nav-item", activePath === to && "is-active")}
-      aria-current={activePath === to ? "page" : undefined}
-      aria-label={label}
-      title={collapsed ? label : undefined}
-    >
-      <Icon size={18} aria-hidden />
-      <span className="app-sidebar-copy">{label}</span>
-    </Link>
-  );
+  const PageIcon = isComicDrama ? FilmStrip : (activeItem?.icon ?? GearSix);
+  const toggleLabel = collapsed ? t("ui.pageShell.expandNavigation") : t("ui.pageShell.collapseNavigation");
+  const signOutLabel = signOut.isPending ? t("ui.pageShell.signingOut") : t("ui.pageShell.signOut");
+  const navigationItem = ({ to, label, icon: Icon }: (typeof NAVIGATION)[number]) => {
+    const link = (
+      <Link
+        {...pressFeedback}
+        key={to}
+        to={to}
+        className={cn("app-nav-item", navigationPath === to && "is-active")}
+        aria-current={activePath === to ? "page" : navigationPath === to ? "location" : undefined}
+        aria-label={label}
+      >
+        <Icon size={18} weight={navigationPath === to ? "duotone" : "regular"} aria-hidden />
+        <span className="app-sidebar-copy">{label}</span>
+      </Link>
+    );
+    if (!collapsed) return link;
+    return (
+      <Tooltip key={to}>
+        <TooltipTrigger asChild>{link}</TooltipTrigger>
+        <TooltipContent side="right" sideOffset={10}>
+          {label}
+        </TooltipContent>
+      </Tooltip>
+    );
+  };
   return (
     <div
       className={cn(
-        "app-page app-shell",
+        "app-page app-shell app-shell--studio",
         collapsed && "app-shell--collapsed",
         isSettings && "app-shell--settings",
-        isStudio && "app-shell--studio",
+        isComicDrama && "app-shell--comic-drama",
       )}
     >
       <a className="app-skip-link" href="#page-content">
         {t("ui.pageShell.skipToContent")}
       </a>
-      <aside className="app-sidebar" aria-label={t("ui.pageShell.sidebar")}>
-        <div className="app-sidebar-brand">
-          <Link to="/projects" aria-label={t("ui.pageShell.homeLabel")}>
-            <BrandLogo className="app-brand-horizontal" decorative />
-            <BrandLogo variant="square" className="app-brand-square" decorative />
-          </Link>
-          <Button
-            variant="ghost"
-            className="app-sidebar-toggle"
-            type="button"
-            aria-label={collapsed ? t("ui.pageShell.expandNavigation") : t("ui.pageShell.collapseNavigation")}
-            aria-expanded={!collapsed}
-            aria-controls="app-navigation"
-            onClick={toggleNavigation}
-          >
-            <SidebarSimple size={18} />
-          </Button>
-        </div>
-        {!isStudio ? <span className="app-sidebar-section app-sidebar-copy">{t("ui.pageShell.workspace")}</span> : null}
-        <nav ref={navigation} id="app-navigation" aria-label={t("ui.pageShell.mainNavigation")}>
-          {isStudio
-            ? SETTINGS_GROUPS.map(group => (
-                <div className="settings-nav-group" key={group.label}>
-                  <span className="app-sidebar-section app-sidebar-copy">{t(group.label)}</span>
-                  {NAVIGATION.filter(item => (group.paths as readonly string[]).includes(item.to)).map(navigationItem)}
-                </div>
-              ))
-            : NAVIGATION.map(navigationItem)}
-        </nav>
-        <div className="app-sidebar-footer">
-          <LanguageSelect compact={collapsed} />
-          <div className="app-user">
-            <UserCircle size={23} aria-hidden />
-            <div className="app-sidebar-copy">
-              <strong>{session.data.loginName}</strong>
-              <span>{t("ui.pageShell.adminLabel")}</span>
-            </div>
+      <TooltipProvider delayDuration={350}>
+        <aside className="app-sidebar" aria-label={t("ui.pageShell.sidebar")}>
+          <div className="app-sidebar-brand">
+            <Link to="/projects" aria-label={t("ui.pageShell.homeLabel")}>
+              <BrandLogo className="app-brand-horizontal" decorative />
+              <BrandLogo variant="square" className="app-brand-square" decorative />
+            </Link>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="app-sidebar-toggle"
+                  type="button"
+                  aria-label={toggleLabel}
+                  aria-expanded={!collapsed}
+                  aria-controls="app-navigation"
+                  onClick={toggleNavigation}
+                >
+                  <SidebarSimple size={18} aria-hidden />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="right" sideOffset={10}>
+                {toggleLabel}
+              </TooltipContent>
+            </Tooltip>
           </div>
-          <Button
-            variant="ghost"
-            className="app-nav-item"
-            type="button"
-            disabled={signOut.isPending}
-            onClick={() => signOut.mutate()}
-            aria-label={signOut.isPending ? t("ui.pageShell.signingOut") : t("ui.pageShell.signOut")}
-            title={collapsed ? t("ui.pageShell.signOut") : undefined}
-          >
-            <SignOut size={18} aria-hidden />
-            <span className="app-sidebar-copy">
-              {signOut.isPending ? t("ui.pageShell.signingOut") : t("ui.pageShell.signOut")}
-            </span>
-          </Button>
-        </div>
-      </aside>
+          <nav ref={navigation} id="app-navigation" aria-label={t("ui.pageShell.mainNavigation")}>
+            {SETTINGS_GROUPS.map(group => (
+              <div className="settings-nav-group" key={group.label}>
+                <span className="app-sidebar-section app-sidebar-copy">{t(group.label)}</span>
+                {NAVIGATION.filter(item => (group.paths as readonly string[]).includes(item.to)).map(navigationItem)}
+              </div>
+            ))}
+          </nav>
+          <div className="app-sidebar-footer">
+            <LanguageSelect compact={collapsed} />
+            <div className="app-user">
+              <UserCircle size={23} weight="duotone" aria-hidden />
+              <div className="app-sidebar-copy">
+                <strong>{session.data.loginName}</strong>
+                <span>{t("ui.pageShell.adminLabel")}</span>
+              </div>
+            </div>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="app-nav-item"
+                  type="button"
+                  disabled={signOut.isPending}
+                  onClick={() => signOut.mutate()}
+                  aria-label={signOutLabel}
+                >
+                  <SignOut size={18} aria-hidden />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="right" sideOffset={10}>
+                {signOutLabel}
+              </TooltipContent>
+            </Tooltip>
+          </div>
+        </aside>
+      </TooltipProvider>
       <main className="app-page-main" id="page-content" tabIndex={-1}>
         <header className="app-page-header">
           <div>
-            <h1 className={isStudio ? "settings-page-heading" : undefined}>
-              {isStudio ? <PageIcon size={18} aria-hidden /> : null}
+            <h1 className="settings-page-heading">
+              <PageIcon size={24} weight="duotone" aria-hidden />
               {title}
             </h1>
             {description ? <p className="app-page-description">{description}</p> : null}

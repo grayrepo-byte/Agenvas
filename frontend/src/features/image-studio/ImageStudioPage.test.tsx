@@ -92,6 +92,23 @@ function show(path = "/image-studio", client = createQueryClient()) {
   );
 }
 
+it("previews the selected draft format in the empty studio without replacing the editing surface", async () => {
+  const user = userEvent.setup();
+  const { container } = show();
+  await screen.findByText(t("imageStudio.emptyTitle"));
+  const frame = () => container.querySelector<HTMLElement>(".ui-studio-frame");
+  const prompt = screen.getByRole("textbox", { name: t("imageStudio.prompt") });
+  expect(frame()?.style.getPropertyValue("--studio-frame-ratio")).toBe("1");
+  expect(frame()?.parentElement).toHaveAttribute("aria-hidden", "true");
+  await user.type(prompt, "Same draft");
+  await user.click(screen.getByRole("combobox", { name: t("imageStudio.ratio") }));
+  await user.click(screen.getByRole("option", { name: "16:9" }));
+  expect(frame()?.style.getPropertyValue("--studio-frame-ratio")).toBe(String(16 / 9));
+  expect(prompt).toHaveValue("Same draft");
+  expect(prompt).toBeInTheDocument();
+  expect(container.querySelector(".image-studio-image-button")).not.toBeInTheDocument();
+});
+
 it("replaces the previous photo on submit and fills numbered slots as individual results arrive", async () => {
   const task = (id: string, status: string, results: (typeof result)[] = []) => ({
     id,
@@ -901,6 +918,7 @@ it("explains prompt-only loading in narrow history and restores the source after
       ),
       http.get("/api/v1/image-studio/batches", () => HttpResponse.json({ items: [history, other], nextCursor: null })),
       http.get(`/api/v1/image-studio/batches/${history.id}`, () => HttpResponse.json(history)),
+      http.get(`/api/v1/image-studio/batches/${other.id}`, () => HttpResponse.json(other)),
       http.post("/api/v1/image-studio/batches", () => {
         generate();
         return HttpResponse.json(history);

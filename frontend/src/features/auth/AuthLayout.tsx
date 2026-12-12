@@ -3,6 +3,7 @@ import { t, useLocale } from "../../shared/i18n";
 import type { ReactNode } from "react";
 import { ApiError } from "../../shared/api/client";
 import { Notice } from "../../shared/ui/PagePrimitives";
+import { StudioWave } from "../../shared/ui/StudioWave";
 import { BrandLogo } from "../../shared/ui/BrandLogo";
 import "./AuthPages.css";
 import { LanguageSelect } from "../../shared/i18n/LanguageSelect";
@@ -29,6 +30,12 @@ export function AuthLayout({
       </header>
       <div className="auth-layout">
         <section className="auth-introduction" aria-labelledby="auth-introduction-title">
+          <div className="auth-wave" aria-hidden="true">
+            <StudioWave />
+            <span className="auth-viewfinder">
+              <span className="ui-frame-corners" />
+            </span>
+          </div>
           <h2 id="auth-introduction-title">{t("auth.shared.studioTitle")}</h2>
           <p>{t("auth.shared.studioDescription")}</p>
           <ul className="auth-capabilities">

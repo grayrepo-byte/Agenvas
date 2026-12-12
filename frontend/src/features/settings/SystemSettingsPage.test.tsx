@@ -3,14 +3,38 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "../../app/queryClient";
 import { selectValue } from "../../test/controls";
 import { server } from "../../test/server";
 import { SystemSettingsPage } from "./SystemSettingsPage";
+import type { LocalAsrSettings } from "./localAsrApi";
 
-/** Opening the page reads only the administrator's local diagnostic snapshot. */
 describe("SystemSettingsPage", () => {
+  beforeEach(() => {
+    // The initial General tab reads the local model status before navigation.
+    server.use(
+      http.get("/api/v1/settings/local-asr", () =>
+        HttpResponse.json({
+          mode: "MANUAL",
+          enabled: false,
+          version: 0,
+          state: "MISSING",
+          operationId: null,
+          downloadedBytes: 0,
+          totalBytes: 0,
+          errorCode: null,
+          readiness: "DISABLED",
+          modelId: "synthetic-model",
+          engineVersion: "0.0.0",
+          source: "synthetic-source",
+          sha256: "0".repeat(64),
+          license: "MIT",
+          memory: { admitted: false, usedBytes: null, limitBytes: null },
+        } satisfies LocalAsrSettings),
+      ),
+    );
+  });
   it("loads default prompts only in its tab and retains its edits across tab changes", async () => {
     const reads = vi.fn();
     server.use(
@@ -99,7 +123,13 @@ describe("SystemSettingsPage", () => {
     const user = userEvent.setup();
     expect(reads).not.toHaveBeenCalled();
     await user.click(await screen.findByRole("tab", { name: "系统模板" }));
-    await screen.findByText("暂无匹配的模板");
+    expect(await screen.findByText("还没有模板")).toBeVisible();
+    const search = screen.getByRole("searchbox", { name: "搜索模板" });
+    await user.type(search, "unmatched");
+    expect(await screen.findByText("暂无匹配的模板")).toBeVisible();
+    await user.clear(search);
+    expect(await screen.findByText("还没有模板")).toBeVisible();
+    expect(reads).toHaveBeenCalledOnce();
     await user.click(screen.getByRole("button", { name: "创建系统模板" }));
     await user.type(screen.getByLabelText("模板名称"), "Synthetic video");
     await selectValue(screen.getByRole("combobox", { name: "模板类型", hidden: false }), "VIDEO");

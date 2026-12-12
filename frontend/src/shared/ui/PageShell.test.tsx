@@ -59,6 +59,7 @@ function showShell(path = "/projects") {
               </PageShell>
             }
           />
+          <Route path="/projects/:projectId/comic-drama" element={<PageShell title="漫剧工作台">漫剧内容</PageShell>} />
           <Route path="/login" element={<h1>登录页</h1>} />
         </Routes>
       </MemoryRouter>
@@ -87,6 +88,24 @@ describe("PageShell", () => {
       "aria-expanded",
       String(!collapsed),
     );
+  });
+
+  it("identifies the parent project location in the comic workspace and labels collapsed links on focus", async () => {
+    useNavigationStore.setState({ collapsed: true });
+    showShell("/projects/demo/comic-drama");
+    const projects = await screen.findByRole("link", { name: "项目" });
+    expect(projects).toHaveAttribute("aria-current", "location");
+    expect(screen.getByRole("heading", { name: "漫剧工作台" })).toBeVisible();
+    const user = userEvent.setup();
+    await user.tab();
+    await user.tab();
+    await user.tab();
+    await user.tab();
+    expect(projects).toHaveFocus();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("项目");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
+    expect(projects).toHaveFocus();
   });
 
   it("preserves collapsed navigation across pages and identifies the active route", async () => {

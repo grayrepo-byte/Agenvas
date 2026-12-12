@@ -1,3 +1,4 @@
+import { TemplateCard, TemplateSearch } from "./TemplateCatalogControls";
 import { createClientId } from "../../shared/lib/clientId";
 import { ImageSquare, Plus, Trash } from "@/shared/ui/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -18,7 +19,6 @@ import { EmptyState, Notice, Panel } from "../../shared/ui/PagePrimitives";
 import { Select } from "../../shared/ui/Select";
 import { Button } from "../../shared/ui/primitives/button";
 import { Field, FieldGroup, FieldLabel } from "../../shared/ui/primitives/field";
-import { Input } from "../../shared/ui/primitives/input";
 import { Tabs, TabsList, TabsTrigger } from "../../shared/ui/primitives/tabs";
 import type { MediaDraftFields } from "../canvas/mediaDraftCapability";
 import { workflowDefinition } from "../canvas/workflowDraft";
@@ -65,6 +65,7 @@ function MediaTemplateCatalog({
     enabled,
   });
   const [tab, setTab] = useState("all");
+  const [coverAttempt, setCoverAttempt] = useState(0);
   const [search, setSearch] = useState("");
   const searchTerm = search.trim().toLocaleLowerCase();
   const [selected, setSelected] = useState<MediaTemplate | null>(null);
@@ -104,6 +105,10 @@ function MediaTemplateCatalog({
       (system || tab !== "mine" || template.scope === "PERSONAL") &&
       `${template.name}\n${template.prompt}`.toLocaleLowerCase().includes(searchTerm),
   );
+  function refreshTemplates() {
+    setCoverAttempt(attempt => attempt + 1);
+    void query.refetch();
+  }
   function select(template: MediaTemplate) {
     setSelected(template);
     setImageSlots([]);
@@ -188,14 +193,9 @@ function MediaTemplateCatalog({
             </TabsList>
           </Tabs>
         )}
-        <Input
-          type="search"
-          aria-label={t("templates.search")}
-          value={search}
-          disabled={busy}
-          placeholder={t("templates.search")}
-          onChange={event => setSearch(event.target.value)}
-        />
+        {tab !== "third-party" ? (
+          <TemplateSearch value={search} disabled={busy} onChange={event => setSearch(event.target.value)} />
+        ) : null}
         <Button
           type="button"
           variant="outline"
@@ -250,12 +250,7 @@ function MediaTemplateCatalog({
           {query.error ? (
             <Notice tone="danger">
               {query.error.message}
-              <Button
-                type="button"
-                variant="outline"
-                disabled={query.isFetching || busy}
-                onClick={() => void query.refetch()}
-              >
+              <Button type="button" variant="outline" disabled={query.isFetching || busy} onClick={refreshTemplates}>
                 {t("templates.refresh")}
               </Button>
             </Notice>
@@ -270,29 +265,16 @@ function MediaTemplateCatalog({
           ) : null}
           <div className="media-template-grid">
             {items.map(template => (
-              <Button
+              <TemplateCard
                 key={template.id}
-                type="button"
-                variant="outline"
-                className="media-template-card"
-                aria-haspopup="dialog"
-                aria-label={template.name}
+                name={template.name}
+                caption={`${template.scope === "SYSTEM" ? t("templates.system") : t("templates.personal")} · ${t("templates.imageCount", { "0": template.images.length })}`}
+                cover={template.images[0]?.thumbnailUrl}
+                coverAttempt={coverAttempt}
+                prompt={template.prompt}
                 disabled={busy}
                 onClick={() => select(template)}
-              >
-                {template.images[0] ? (
-                  <img src={template.images[0].thumbnailUrl} alt="" loading="lazy" />
-                ) : (
-                  <span className="media-template-card-prompt">{template.prompt}</span>
-                )}
-                <span className="media-template-card-label">
-                  <strong>{template.name}</strong>
-                  <small>
-                    {template.scope === "SYSTEM" ? t("templates.system") : t("templates.personal")} ·{" "}
-                    {t("templates.imageCount", { "0": template.images.length })}
-                  </small>
-                </span>
-              </Button>
+              />
             ))}
           </div>
           {selected ? (
@@ -318,7 +300,7 @@ function MediaTemplateCatalog({
                         onClick={() => {
                           setSelected(null);
                           setError(null);
-                          void query.refetch();
+                          refreshTemplates();
                         }}
                       >
                         {t("templates.refresh")}

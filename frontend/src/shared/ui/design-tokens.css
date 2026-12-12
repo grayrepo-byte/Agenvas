@@ -10,21 +10,21 @@
   --ui-video-subtitle-foreground: #fff;
   --ui-video-subtitle-outline: #000;
   /* 工作台沿用公共面板，在稍深的台面上对比实际媒体。 */
-  --ui-photo-backdrop: #111215;
+  --ui-photo-backdrop: #101115;
   --ui-photo-composer: var(--ui-surface);
   --ui-photo-rule: var(--ui-border);
-  --ui-bg: #17181a;
-  --ui-surface: #1d1e21;
-  --ui-surface-raised: #25262a;
-  --ui-field: #141517;
-  --ui-hover: #2b2c30;
-  --ui-selected: #33353a;
-  --ui-border: #303236;
-  --ui-border-strong: #62666e;
+  --ui-bg: #15161a;
+  --ui-surface: #1d1f24;
+  --ui-surface-raised: #262930;
+  --ui-field: #131419;
+  --ui-hover: #2e3139;
+  --ui-selected: #353943;
+  --ui-border: #33363e;
+  --ui-border-strong: #777d8a;
   --ui-border-hover: color-mix(in srgb, var(--ui-border) 50%, var(--ui-border-strong));
-  --ui-text: #eff0f2;
-  --ui-text-secondary: #c5c7cc;
-  --ui-text-muted: #9da1aa;
+  --ui-text: #f3f4f7;
+  --ui-text-secondary: #c8cbd3;
+  --ui-text-muted: #a1a7b4;
   --ui-text-subtle: var(--ui-text-muted);
   /* A 4px resting thumb inside a 10px native drag lane; hover expands only the paint. */
   --ui-scrollbar-size: 10px;
@@ -46,6 +46,12 @@
   --ui-accent-subtle: color-mix(in srgb, var(--ui-accent) 13%, var(--ui-surface));
   --ui-accent-ring: color-mix(in srgb, var(--ui-accent) 30%, transparent);
   --ui-focus: var(--ui-accent-hover);
+  --ui-wave-sky: var(--ui-accent-text);
+  --ui-wave-jade: #74d9ba;
+  --ui-wave-iris: #baacff;
+  --ui-wave-sand: #f2bd86;
+  --ui-wave-ice: #81d2f8;
+  --ui-wave-rose: #ec9eb5;
   /* Relation types retain separate visual identities; selection uses the brand focus. */
   --ui-relation-derivation: var(--ui-accent-text);
   --ui-relation-reference: #64748b;
@@ -82,6 +88,7 @@
   --ui-radius-sm: 6px;
   --ui-radius-md: 8px;
   --ui-radius-lg: 12px;
+  --ui-radius-xl: 16px;
   --ui-control-height: 40px;
   --ui-control-height-compact: 32px;
   --ui-control-field-height: 36px;
@@ -92,8 +99,9 @@
   --ui-media-track-size: 3px;
   --ui-media-thumb-size: 8px;
   --ui-model-menu-width: 340px;
-  --ui-menu-shadow: 0 16px 48px #0006, inset 0 1px 0 #ffffff08;
-  --ui-panel-shadow: 0 4px 16px #00000014, inset 0 1px 0 #ffffff04;
+  --ui-menu-shadow: 0 12px 36px #0005, 0 2px 8px #0003, inset 0 1px 0 #ffffff08;
+  --ui-panel-shadow: 0 2px 5px #00000014, inset 0 1px 0 #ffffff05;
+  --ui-dialog-shadow: 0 24px 80px #0006, 0 4px 16px #0003, inset 0 1px 0 #ffffff08;
   --ui-focus-width: 0px;
   --ui-focus-offset: 0px;
   --ui-focus-shadow: none;
@@ -102,7 +110,7 @@
   --ui-inset-highlight: inset 0 0 0 1px #ffffff04;
   /* Quiet action surfaces preserve full-strength labels and hit targets. */
   --ui-action-surface: color-mix(in srgb, var(--ui-selected) 45%, transparent);
-  --ui-action-border: color-mix(in srgb, var(--ui-border) 65%, transparent);
+  --ui-action-border: color-mix(in srgb, var(--ui-border) 92%, var(--ui-text-muted));
   --ui-duration: 150ms;
   /* Canvas surfaces and motion share one vocabulary; position/size never animate during drag. */
   --ui-canvas-bg: var(--ui-bg);
@@ -128,10 +136,13 @@
   --ui-canvas-minimap-node: var(--ui-border-strong);
   --ui-canvas-minimap-mask: #111215b8;
   --ui-motion-enter: 220ms;
+  --ui-motion-quick: 120ms;
+  --ui-motion-settle: 360ms;
+  --ui-motion-ripple-ms: 460;
   --ui-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ui-ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ui-sidebar-width: 224px;
-  --ui-sidebar-width-collapsed: 64px;
+  --ui-sidebar-width-collapsed: 72px;
   --ui-page-gutter: clamp(20px, 2vw, 40px);
   --ui-settings-aside-width: 400px;
 }

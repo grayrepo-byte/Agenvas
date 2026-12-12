@@ -176,6 +176,7 @@ export function CanvasItemTitleEditor({
       ) : (
         <Button
           variant="ghost"
+          ripple={false}
           type="button"
           className="artifact-card-caption nodrag nowheel nopan"
           aria-label={t("canvas.title.renameLabel", { "0": kindLabel, "1": displayTitle })}

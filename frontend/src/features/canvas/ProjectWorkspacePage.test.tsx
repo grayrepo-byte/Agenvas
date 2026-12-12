@@ -189,10 +189,11 @@ function textCard(): ArtifactCanvasItem {
 function measureCreationCanvas() {
   const canvas = screen.getByLabelText("项目画布");
   const bounds = new DOMRect(100, 60, 1000, 700);
-  vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue(bounds);
+  // Per-element overrides must not change the shared renderer measurement spy.
+  canvas.getBoundingClientRect = () => bounds;
   const flow = canvas.querySelector(".react-flow");
   if (!(flow instanceof HTMLElement)) throw new Error("Missing canvas viewport");
-  vi.spyOn(flow, "getBoundingClientRect").mockReturnValue(bounds);
+  flow.getBoundingClientRect = () => bounds;
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -201,6 +202,13 @@ describe("ProjectWorkspacePage", () => {
   beforeEach(() => {
     // Exercise node creation, layout saves and media commands as served over LAN HTTP.
     vi.stubGlobal("crypto", { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    // AudioPlayer pauses its element on unmount. jsdom has no media playback implementation.
+    vi.spyOn(HTMLAudioElement.prototype, "pause").mockImplementation(() => {});
+    // React Flow caches this extent on mount. A zero-sized jsdom renderer makes d3-zoom divide by zero.
+    const measure = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("react-flow__renderer") ? new DOMRect(0, 0, 500, 500) : measure.call(this);
+    });
     projectName = "Workspace snapshot";
     readCanvasItems = () => [];
     readConnections = () => [];
@@ -245,6 +253,8 @@ describe("ProjectWorkspacePage", () => {
       http.get("/api/v1/projects/:projectId/runs/:runId/tasks", () => HttpResponse.json([])),
       http.get("/api/v1/projects/:projectId/runs/:runId/actions", () => HttpResponse.json([])),
       http.get("/api/v1/projects/:projectId/runs/:runId/plans", () => HttpResponse.json([])),
+      // The mock generation model below has no image post-processing bindings.
+      http.get("/api/v1/settings/media-functions", () => HttpResponse.json([])),
       http.get("/api/v1/settings/media-connections", () =>
         HttpResponse.json({
           connections: [
@@ -352,7 +362,7 @@ describe("ProjectWorkspacePage", () => {
     expect(screen.getByRole("button", { name: "分镜制作台" })).toBeEnabled();
     measureCreationCanvas();
     const add = screen.getByRole("button", { name: "添加卡片" });
-    vi.spyOn(add, "getBoundingClientRect").mockReturnValue(new DOMRect(124, 300, 36, 36));
+    add.getBoundingClientRect = () => new DOMRect(124, 300, 36, 36);
     await waitFor(() => expect(viewportProbe.instance).not.toBeNull());
     await act(async () => {
       await viewportProbe.instance?.setViewport({ x: 40, y: 20, zoom: 2 });
@@ -625,6 +635,7 @@ describe("ProjectWorkspacePage", () => {
     fireEvent.click(screen.getByLabelText("项目画布").querySelector(".react-flow__pane")!);
     await user.click(within(notice).getByRole("button", { name: "定位节点" }));
     expect(useCanvasStore.getState().selectedIds).toEqual([audio.id]);
+    expect(viewportProbe.instance?.getZoom()).toBeGreaterThan(0);
     await user.click(within(notice).getByRole("button", { name: "关闭提示" }));
     expect(screen.queryByText("合成对话错误")).not.toBeInTheDocument();
   });

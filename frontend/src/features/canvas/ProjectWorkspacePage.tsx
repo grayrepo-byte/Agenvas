@@ -2527,6 +2527,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                   className="canvas-empty-create"
                   variant="ghost"
                   size="content"
+                  ripple
                   aria-haspopup="listbox"
                   onClick={openCenteredCreationMenu}
                 >
@@ -2539,10 +2540,12 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                       key={kind}
                       variant="ghost"
                       size="content"
+                      ripple
                       disabled={kind === "TEXT" ? addTextCard.isPending : addBlankMedia.isPending}
                       onClick={() => chooseCreationKind(kind, canvasCenter(), true)}
                     >
-                      <CreationIcon data-icon="inline-start" aria-hidden="true" />
+                      <span className="ui-frame-corners" aria-hidden="true" />
+                      <CreationIcon data-icon="inline-start" weight="duotone" aria-hidden="true" />
                       {label}
                     </Button>
                   ))}

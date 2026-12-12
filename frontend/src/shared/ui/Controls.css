@@ -7,6 +7,7 @@
   border-radius: var(--ui-radius-md);
   background: var(--ui-field);
   color: var(--ui-text);
+  caret-color: var(--ui-accent-text);
   box-shadow: var(--ui-inset-highlight);
   outline: none;
   transition:
@@ -150,7 +151,7 @@
   color: var(--ui-text-secondary);
   box-shadow: none;
 }
-[data-ui-button][data-variant="outline"]:hover:not(:disabled) {
+[data-ui-button][data-variant="outline"]:hover:where(:not(:disabled)) {
   background: var(--ui-hover);
   border-color: var(--ui-border-hover);
   color: var(--ui-text);
@@ -160,7 +161,7 @@
   color: var(--ui-text-secondary);
   box-shadow: none;
 }
-[data-ui-button][data-variant="secondary"]:hover:not(:disabled) {
+[data-ui-button][data-variant="secondary"]:hover:where(:not(:disabled)) {
   background: var(--ui-hover);
   color: var(--ui-text);
 }
@@ -169,11 +170,11 @@
   color: var(--ui-text-secondary);
   box-shadow: none;
 }
-[data-ui-button][data-variant="ghost"]:hover:not(:disabled) {
+[data-ui-button][data-variant="ghost"]:hover:where(:not(:disabled)) {
   background: var(--ui-hover);
   color: var(--ui-text);
 }
-[data-ui-button]:is([data-variant="outline"], [data-variant="ghost"])[aria-pressed="true"] {
+[data-ui-button]:is([data-variant="outline"], [data-variant="ghost"], [data-variant="secondary"])[aria-pressed="true"] {
   border-color: var(--ui-accent-ring);
   background: var(--ui-accent-subtle);
   color: var(--ui-accent-text);
@@ -378,7 +379,9 @@
   background: var(--ui-text);
   box-shadow: 0 1px 3px #0003;
   transform: translateX(0);
-  transition: transform var(--ui-duration);
+  transition:
+    transform var(--ui-motion-enter) var(--ui-ease-out),
+    background-color var(--ui-duration);
 }
 [data-slot="switch"][data-state="checked"] {
   background: var(--ui-accent);
@@ -440,13 +443,13 @@
     color var(--ui-duration),
     border-color var(--ui-duration);
 }
-[data-slot="tabs-trigger"]:hover:not(:disabled) {
+[data-slot="tabs-trigger"]:hover:where(:not(:disabled)) {
   color: var(--ui-text);
   background: var(--ui-hover);
 }
 [data-slot="tabs-trigger"][data-state="active"] {
   border-color: transparent;
-  background: var(--ui-hover);
+  background: var(--ui-selected);
   color: var(--ui-text);
   box-shadow: none;
 }
@@ -583,7 +586,7 @@
   border-color: var(--ui-border);
   background: var(--ui-field);
 }
-:is([data-slot="toggle"], [data-slot="toggle-group-item"]):hover:not(:disabled) {
+:is([data-slot="toggle"], [data-slot="toggle-group-item"]):hover:where(:not(:disabled)) {
   background: var(--ui-hover);
   color: var(--ui-text);
 }
@@ -670,4 +673,49 @@
 [data-slot="toggle"]:focus-visible:not(:disabled),
 [data-slot="toggle-group-item"]:focus-visible:not(:disabled) {
   box-shadow: inset 0 0 0 1.5px var(--ui-focus-border);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot="checkbox-indicator"],
+  [data-slot="tabs-list"][data-variant="line"] > [data-slot="tabs-trigger"][data-state="active"]::after {
+    animation: ui-selection-in var(--ui-motion-enter) var(--ui-ease-out);
+  }
+}
+@keyframes ui-selection-in {
+  from {
+    opacity: 0.4;
+    scale: 0.65;
+  }
+}
+
+/* Progress is inherited only during a press. CSS resolves farthest-corner
+   against the current control bounds, including asymmetric and scaled buttons. */
+@property --ui-ripple-progress {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+@layer base {
+  [data-ui-press] {
+    position: relative;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  [data-ui-press]::before {
+    content: var(--ui-ripple-layer, none);
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-radius: inherit;
+    --ui-ripple-radius: calc(112% * var(--ui-ripple-progress));
+    background: radial-gradient(
+      circle farthest-corner at var(--ui-ripple-origin, center),
+      color-mix(in srgb, currentColor 35%, transparent) 0,
+      color-mix(in srgb, currentColor 56%, transparent) calc(var(--ui-ripple-radius) * 0.78),
+      currentColor calc(var(--ui-ripple-radius) * 0.95),
+      transparent var(--ui-ripple-radius)
+    );
+    opacity: calc(0.32 * (1 - var(--ui-ripple-progress)));
+  }
 }

@@ -1,6 +1,7 @@
 import { ArrowClockwise, ArrowRight, ClockCounterClockwise, Cube, X } from "@/shared/ui/icons";
 import { TaskStatusIcon, taskStatusPhase } from "@/shared/ui/TaskStatusIcon";
 import { PlaceholderIcon } from "@/shared/ui/PlaceholderIcon";
+import { studioFrameRatio } from "@/shared/ui/StudioViewfinder";
 import {
   queryOptions,
   useInfiniteQuery,
@@ -760,7 +761,7 @@ function VideoStudioWorkspace({ ownerId }: { ownerId: string }) {
       variant="ghost"
       size="sm"
       ref={historyTrigger}
-      className="video-studio-history-toggle"
+      className="video-studio-history-toggle ui-studio-history-toggle"
       aria-label={t(narrow || !railOpen ? "imageStudio.expandHistory" : "imageStudio.collapseHistory")}
       aria-expanded={narrow ? undefined : railOpen}
       aria-controls={narrow ? undefined : historyId}
@@ -834,8 +835,7 @@ function VideoStudioWorkspace({ ownerId }: { ownerId: string }) {
     model?.aspectRatios.length && settings?.aspectRatio
       ? settings.aspectRatio
       : workflow?.activeFields.map(field => workflowRatio(field, workflow.effectiveValues[field.key])).find(Boolean);
-  const ratioParts = outputRatio?.match(/^([1-9]\d*):([1-9]\d*)$/);
-  const frameShape = ratioParts ? Number(ratioParts[1]) / Number(ratioParts[2]) : null;
+  const frameShape = studioFrameRatio(outputRatio);
   const referenceCount = settings
     ? settings.references.length + Number(!!settings.startFrame) + Number(!!settings.endFrame)
     : 0;
@@ -873,7 +873,7 @@ function VideoStudioWorkspace({ ownerId }: { ownerId: string }) {
             <Dialog open={drawerOpen} onOpenChange={setDrawerOpen}>
               <DialogTrigger asChild>{historyButton}</DialogTrigger>
               <DialogContent
-                className="video-studio-history-drawer"
+                className="video-studio-history-drawer ui-studio-history-drawer"
                 onCloseAutoFocus={event => {
                   // Restore keyboard focus without moving the scroller back to the header.
                   event.preventDefault();
@@ -907,7 +907,7 @@ function VideoStudioWorkspace({ ownerId }: { ownerId: string }) {
         <div className="video-studio-desk">
           <form
             ref={composer}
-            className="video-studio-composer"
+            className="video-studio-composer ui-studio-composer"
             aria-label={t("videoStudio.composer")}
             onSubmit={submit}
           >
@@ -1176,7 +1176,7 @@ function VideoStudioWorkspace({ ownerId }: { ownerId: string }) {
                   <>
                     {outputSummary ? (
                       <div className="video-studio-output-summary">
-                        {frameShape && Number.isFinite(frameShape) ? (
+                        {frameShape ? (
                           <span
                             aria-hidden
                             className="video-studio-frame-shape"
@@ -1252,6 +1252,7 @@ function VideoStudioWorkspace({ ownerId }: { ownerId: string }) {
               <VideoStudioResults
                 key={selected?.id ?? "none"}
                 generation={selected}
+                draftRatio={frameShape}
                 restoreAction={
                   selected ? (
                     <Button
@@ -1272,7 +1273,7 @@ function VideoStudioWorkspace({ ownerId }: { ownerId: string }) {
         {!narrow ? (
           <aside
             id={historyId}
-            className="video-studio-history"
+            className="video-studio-history ui-studio-history-rail"
             aria-label={t("imageStudio.history")}
             hidden={!railOpen}
           >

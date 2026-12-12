@@ -1,7 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useBeforeUnload, useLocation, useParams, useSearchParams } from "react-router";
-import { ArrowLeft, ClockCounterClockwise, FloppyDisk, Stack } from "@/shared/ui/icons";
+import {
+  ArrowLeft,
+  BookOpen,
+  CheckCircle,
+  Clock,
+  ClockCounterClockwise,
+  Cube,
+  FileText,
+  FilmStrip,
+  FloppyDisk,
+  PencilSimple,
+  SquaresFour,
+  Stack,
+} from "@/shared/ui/icons";
 import { ApiError, getCurrentUser, getProject, listProjectResources } from "@/shared/api/client";
 import {
   getComicDrama,
@@ -59,11 +72,11 @@ import "./ComicDramaPage.css";
 const SECTIONS = ["story", "script", "shots", "edit", "references"] as const;
 type Section = (typeof SECTIONS)[number];
 const PAGE_TABS = {
-  story: "comicDrama.story",
-  script: "comicDrama.script",
-  shots: "comicDrama.shots",
-  edit: "comicDrama.edit",
-  references: "comicDrama.references",
+  story: { label: "comicDrama.story", icon: BookOpen },
+  script: { label: "comicDrama.script", icon: FileText },
+  shots: { label: "comicDrama.shots", icon: SquaresFour },
+  edit: { label: "comicDrama.edit", icon: FilmStrip },
+  references: { label: "comicDrama.references", icon: Cube },
 } as const;
 
 export function ComicDramaPage() {
@@ -366,6 +379,7 @@ function ComicDramaEditor({
       />
     ) : undefined;
 
+  const SaveIcon = save.isPending ? Clock : draft ? PencilSimple : CheckCircle;
   const editor = (
     <Tabs
       value={section}
@@ -376,11 +390,15 @@ function ComicDramaEditor({
     >
       <div className="comic-drama-toolbar">
         <TabsList variant="line" aria-label={t("comicDrama.title")}>
-          {SECTIONS.map(item => (
-            <TabsTrigger key={item} value={item}>
-              {t(PAGE_TABS[item])}
-            </TabsTrigger>
-          ))}
+          {SECTIONS.map(item => {
+            const { label, icon: Icon } = PAGE_TABS[item];
+            return (
+              <TabsTrigger key={item} value={item}>
+                <Icon aria-hidden />
+                {t(label)}
+              </TabsTrigger>
+            );
+          })}
         </TabsList>
         <div className="comic-drama-actions">
           {current.episodes.length ? (
@@ -421,6 +439,7 @@ function ComicDramaEditor({
                 : t("comicDrama.autosaveHint", { 0: DRAMA_AUTOSAVE_MS / 1000 })
             }
           >
+            <SaveIcon size={16} aria-hidden />
             {save.isPending ? t("comicDrama.saving") : draft ? t("common.unsavedChanges") : t("common.saved")}
           </span>
           <Button

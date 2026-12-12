@@ -38,6 +38,7 @@ export function LibraryFilterActions({
         variant="ghost"
         type="button"
         aria-label={refreshLabel}
+        aria-busy={refreshing}
         title={refreshLabel}
         disabled={refreshing}
         onClick={onRefresh}

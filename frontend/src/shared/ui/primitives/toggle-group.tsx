@@ -2,6 +2,7 @@ import { type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import { ToggleGroup as ToggleGroupPrimitive } from "radix-ui";
 import * as React from "react";
+import { pressFeedback } from "../pressFeedback";
 
 import { toggleVariants } from "@/shared/ui/primitives/toggle";
 
@@ -55,6 +56,7 @@ function ToggleGroupItem({
 
   return (
     <ToggleGroupPrimitive.Item
+      {...pressFeedback}
       data-slot="toggle-group-item"
       data-variant={context.variant || variant}
       data-size={context.size || size}

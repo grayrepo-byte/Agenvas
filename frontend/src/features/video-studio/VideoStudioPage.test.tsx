@@ -146,6 +146,20 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
+it("keeps the empty result frame in sync with the draft without submitting it", async () => {
+  const user = userEvent.setup();
+  const { container } = show();
+  await screen.findByText(t("videoStudio.emptyPreviewHint"));
+  const frame = () => container.querySelector<HTMLElement>(".ui-studio-frame");
+  expect(frame()?.style.getPropertyValue("--studio-frame-ratio")).toBe(String(16 / 9));
+  await user.type(prompt(), "A vertical close-up");
+  await select(user, t("media.editor.aspectRatio"), "9:16");
+  expect(frame()?.style.getPropertyValue("--studio-frame-ratio")).toBe(String(9 / 16));
+  expect(prompt()).toHaveValue("A vertical close-up");
+  expect(generate()).toBeEnabled();
+  expect(container.querySelector("video")).not.toBeInTheDocument();
+});
+
 it("shows configuration instead of a placeholder model and returns focus after keyboard history navigation", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
   const asked = vi.fn();

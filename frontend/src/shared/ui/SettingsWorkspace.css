@@ -4,7 +4,7 @@ body:has(.app-shell--studio) {
   min-width: 0;
 }
 .app-shell--studio {
-  --sidebar-width: 224px;
+  --sidebar-width: var(--ui-sidebar-width);
   transition: none;
   --ui-settings-aside-width: 360px;
   --settings-rule: color-mix(in srgb, var(--ui-border) 88%, transparent);
@@ -12,7 +12,7 @@ body:has(.app-shell--studio) {
   background: var(--ui-bg);
 }
 .app-shell--studio.app-shell--collapsed {
-  --sidebar-width: 72px;
+  --sidebar-width: var(--ui-sidebar-width-collapsed);
 }
 .app-shell--studio .app-sidebar {
   padding: 20px 12px 16px;
@@ -20,7 +20,7 @@ body:has(.app-shell--studio) {
   border-color: var(--settings-rule);
 }
 .app-shell--studio .app-sidebar-brand {
-  margin: 0 4px 16px;
+  margin: 0 4px 24px;
 }
 .app-shell--studio .app-brand-horizontal {
   max-width: 148px;
@@ -35,7 +35,7 @@ body:has(.app-shell--studio) {
   gap: 2px;
 }
 .app-shell--studio .app-sidebar-section {
-  margin: 0 12px 4px;
+  margin: 0 12px 6px;
   font-size: var(--ui-text-xs);
   font-weight: 500;
   line-height: 16px;
@@ -44,7 +44,7 @@ body:has(.app-shell--studio) {
 .app-shell--studio .app-nav-item {
   min-height: 36px;
   height: auto;
-  gap: 8px;
+  gap: 12px;
   padding: 8px 12px;
   border-radius: var(--ui-radius-md);
   color: var(--ui-text-secondary);
@@ -58,8 +58,16 @@ body:has(.app-shell--studio) {
   color: var(--ui-text);
 }
 .app-shell--studio .app-nav-item.is-active {
-  background: var(--ui-surface-raised);
+  background: color-mix(in srgb, var(--ui-accent) 14%, var(--ui-photo-backdrop));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-accent) 13%, transparent);
   font-weight: 500;
+}
+.app-shell--studio .app-nav-item > svg {
+  color: var(--ui-text-muted);
+  transition: color var(--ui-duration) var(--ui-ease-out);
+}
+.app-shell--studio .app-nav-item:is(:hover, :focus-visible) > svg {
+  color: var(--ui-text);
 }
 .app-shell--studio .app-nav-item.is-active > svg {
   color: var(--ui-accent-text);
@@ -77,6 +85,33 @@ body:has(.app-shell--studio) {
 .app-shell--studio .app-sidebar-footer .ui-language-trigger {
   background: transparent;
   border-color: var(--settings-rule);
+}
+.app-shell--studio .app-sidebar-footer .ui-language-trigger:hover {
+  background: var(--ui-hover);
+}
+@media (min-width: 641px) {
+  .app-shell--studio:not(.app-shell--collapsed) .app-sidebar-footer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 16px 4px;
+  }
+  .app-shell--studio:not(.app-shell--collapsed) .app-sidebar-footer .language-select {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+  .app-shell--studio:not(.app-shell--collapsed) .app-user {
+    padding: 0 0 0 8px;
+  }
+  .app-shell--studio .app-sidebar-footer > .app-nav-item {
+    justify-content: center;
+    padding: 8px;
+  }
+  .app-shell--studio .app-user > svg {
+    width: 28px;
+    height: 28px;
+    color: var(--ui-text-secondary);
+  }
 }
 .app-shell--studio .app-user {
   padding-inline: 12px;
@@ -124,7 +159,7 @@ body:has(.app-shell--studio) {
 }
 .settings-page-heading > svg {
   flex: none;
-  color: var(--ui-text-muted);
+  color: var(--ui-accent-text);
 }
 .app-shell--studio .app-page-header h1 {
   font-size: clamp(24px, 2.1vw, 28px);
@@ -170,7 +205,7 @@ body:has(.app-shell--studio) {
 }
 .app-shell--studio .ui-summary-strip dt {
   font-size: 11px;
-  letter-spacing: 0.04em;
+  letter-spacing: normal;
 }
 .app-shell--studio .ui-summary-strip dd:not(.ui-summary-detail) {
   font-size: 16px;
@@ -186,9 +221,9 @@ body:has(.app-shell--studio) {
 }
 .app-shell--studio .ui-panel {
   border-color: var(--settings-rule);
-  border-radius: 12px;
+  border-radius: var(--ui-radius-lg);
   background: var(--settings-surface);
-  box-shadow: none;
+  box-shadow: var(--ui-panel-shadow);
   padding: 18px;
 }
 .app-shell--studio .ui-panel-header {
@@ -308,7 +343,7 @@ body:has(.app-shell--studio) {
   padding: 10px 14px;
   border-color: var(--settings-rule);
   font-size: 10px;
-  letter-spacing: 0.025em;
+  letter-spacing: normal;
   background: var(--ui-field);
 }
 .app-shell--studio .media-settings-table td {
@@ -384,10 +419,10 @@ body:has(.app-shell--settings) .ui-dialog.app-page {
   overflow: clip;
 }
 body:has(.app-shell--studio) .ui-dialog.app-page {
-  border-radius: 16px;
+  border-radius: var(--ui-radius-xl);
 }
 body:has(.app-shell--studio) .ui-dialog-header {
-  padding: 18px 20px;
+  padding: 16px 20px;
 }
 body:has(.app-shell--studio) .ui-dialog-header h2 {
   font-size: 16px;
@@ -402,13 +437,29 @@ body:has(.app-shell--studio) .ui-dialog-body .ui-form-grid {
   gap: 14px;
 }
 body:has(.app-shell--studio) .ui-dialog-footer {
-  padding: 14px 20px;
-  background: var(--ui-field);
+  padding: 16px 20px;
+  background: color-mix(in srgb, var(--ui-field) 50%, var(--ui-surface));
+}
+
+.app-shell--studio .app-sidebar-toggle[aria-expanded="false"] > svg {
+  transform: scaleX(-1);
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .app-shell--studio .app-page-content {
-    animation: settings-reveal var(--ui-motion-enter) var(--ui-ease-out) both;
+    animation: settings-reveal var(--ui-motion-enter) var(--ui-ease-out);
+  }
+  .app-shell--studio .app-nav-item.is-active::after {
+    animation: selected-route var(--ui-motion-enter) var(--ui-ease-out);
+  }
+  .app-shell--studio .app-sidebar-copy {
+    animation: settings-reveal var(--ui-duration) var(--ui-ease-out);
+  }
+}
+@keyframes selected-route {
+  from {
+    transform: scaleY(0.3);
+    opacity: 0.45;
   }
 }
 @keyframes settings-reveal {
@@ -494,22 +545,28 @@ body:has(.app-shell--studio) .ui-dialog-footer {
   }
   .app-shell--studio .app-sidebar {
     position: relative;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
     height: auto;
-    padding: 12px 16px 8px;
+    padding: 12px 16px;
   }
   .app-shell--studio .app-sidebar-brand,
   .app-shell--studio.app-shell--collapsed .app-sidebar-brand {
     height: 32px;
-    margin: 0 0 12px;
+    margin: 0;
     flex-direction: row;
   }
   .app-shell--studio .app-sidebar nav {
     display: flex;
+    grid-column: 1 / -1;
+    grid-row: 2;
     flex-direction: row;
     gap: 12px;
     overflow-x: auto;
     scroll-padding-inline: 16px;
-    padding: 0 0 8px;
+    padding: 0;
     scrollbar-width: none;
   }
   .settings-nav-group {
@@ -536,9 +593,11 @@ body:has(.app-shell--studio) .ui-dialog-footer {
     white-space: nowrap;
   }
   .app-shell--studio .app-sidebar-footer {
-    padding-top: 8px;
+    min-width: 0;
+    gap: 8px;
+    border: 0;
+    padding-top: 0;
     margin-top: 0;
-    gap: 12px;
   }
   .app-shell--studio .app-sidebar-footer .language-select {
     margin: 0;
@@ -557,9 +616,6 @@ body:has(.app-shell--studio) .ui-dialog-footer {
     font-size: 0;
     padding: 8px;
   }
-  .app-shell--studio .app-sidebar-footer > .app-nav-item .app-sidebar-copy {
-    display: none;
-  }
   .app-shell--studio .app-page-main {
     padding: 0 16px 32px;
   }
@@ -570,6 +626,10 @@ body:has(.app-shell--studio) .ui-dialog-footer {
   }
   .settings-page-heading {
     gap: 8px;
+  }
+  .settings-page-heading > svg {
+    width: 20px;
+    height: 20px;
   }
   .app-shell--studio .app-page-description {
     font-size: 12px;
@@ -604,29 +664,14 @@ body:has(.app-shell--studio) .ui-dialog-footer {
     padding: 14px 18px;
   }
 }
-/* Put account controls beside the brand only when even the longest locale fits. */
-@media (min-width: 375px) and (max-width: 640px) {
-  .app-shell--studio .app-sidebar {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    gap: 12px;
-    padding-bottom: 12px;
+/* Reserve space for the account and translated language label on narrow phones. */
+@media (max-width: 374px) {
+  .app-shell--studio .app-brand-horizontal {
+    display: none;
   }
-  .app-shell--studio .app-sidebar-brand,
-  .app-shell--studio.app-shell--collapsed .app-sidebar-brand {
-    margin: 0;
-  }
-  .app-shell--studio .app-sidebar nav {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    padding-bottom: 0;
-  }
-  .app-shell--studio .app-sidebar-footer {
-    min-width: 0;
-    gap: 8px;
-    border: 0;
-    padding-top: 0;
+  .app-shell--studio .app-brand-square {
+    display: inline-flex;
+    width: 30px;
   }
 }
 @media (max-width: 560px) {
@@ -663,6 +708,34 @@ body:has(.app-shell--studio) .ui-dialog-footer {
   }
 }
 
+@media (min-width: 641px) and (max-height: 840px) {
+  .app-shell--studio .app-sidebar {
+    padding-block: 12px;
+  }
+  .app-shell--studio .app-sidebar-brand {
+    margin-bottom: 12px;
+  }
+  .app-shell--studio .app-sidebar nav {
+    gap: 12px;
+  }
+  .app-shell--studio .app-sidebar-section {
+    margin-bottom: 2px;
+  }
+  .app-shell--studio .app-nav-item {
+    min-height: 32px;
+    padding-block: 6px;
+  }
+}
+
+@media (min-width: 901px) {
+  .app-shell--settings :where(tbody tr) {
+    transition: background-color var(--ui-motion-quick) var(--ui-ease-standard);
+  }
+  .app-shell--settings :where(tbody tr):is(:hover, :focus-within):not([data-state="selected"]) {
+    background-color: color-mix(in srgb, var(--ui-hover) 60%, transparent);
+  }
+}
+
 /* Administration shares the media catalog's density; creator workspaces keep their own spacing. */
 .app-shell--settings .app-page-header {
   padding: 18px 0;
@@ -679,8 +752,7 @@ body:has(.app-shell--studio) .ui-dialog-footer {
 }
 .app-shell--settings .ui-panel {
   padding: 14px;
-  border-radius: 12px;
-  box-shadow: none;
+  border-radius: var(--ui-radius-lg);
 }
 .app-shell--settings .ui-panel-header {
   margin-bottom: 10px;
