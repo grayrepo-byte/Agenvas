@@ -410,3 +410,94 @@
     text-align: start;
   }
 }
+
+.comic-production.app-page {
+  width: min(94vw, 58rem);
+  max-width: min(94vw, 58rem);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.comic-production-layout {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) minmax(0, 2.3fr);
+  gap: var(--ui-space-4);
+  min-height: 0;
+}
+
+.comic-production-layout ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.comic-production-episodes,
+.comic-production-detail {
+  overflow: auto;
+  max-height: min(65dvh, 32rem);
+  overscroll-behavior: contain;
+}
+
+.comic-production-episodes button,
+.comic-production-issues button {
+  display: grid;
+  width: 100%;
+  text-align: start;
+  justify-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ui-space-1);
+}
+
+.comic-production-layout .truncate {
+  max-width: 100%;
+}
+
+.comic-production-episodes small,
+.comic-production-counts span {
+  font-size: var(--ui-text-sm);
+  color: var(--ui-text-muted);
+}
+
+.comic-production-counts {
+  display: grid;
+  gap: var(--ui-space-3);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.comic-production-counts > div {
+  display: grid;
+  align-content: end;
+  gap: var(--ui-space-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.comic-production-issues button {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--ui-space-2);
+}
+
+.comic-production-issues li + li {
+  border-block-start: 1px solid var(--ui-border);
+}
+
+@media (max-width: 700px) {
+  .comic-production-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .comic-production-episodes {
+    max-height: 18dvh;
+  }
+
+  .comic-production-detail {
+    max-height: 46dvh;
+  }
+
+  .comic-production-issues button {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .comic-production-issues button > span:first-child {
+    grid-column: 1 / -1;
+  }
+}

@@ -6,8 +6,59 @@ import { describe, expect, it } from "vitest";
 import { createQueryClient } from "@/app/queryClient";
 import { server } from "@/test/server";
 import { ComicDramaScript } from "./ComicDramaScript";
-import { appendSceneLine, newEpisode, newScene, newShot, removeScene } from "./comicDramaDraft";
+import {
+  appendSceneLine,
+  compareEpisodeDraft,
+  newEpisode,
+  newScene,
+  newShot,
+  removeLine,
+  removeScene,
+  useComicDramaDrafts,
+  withScriptScenes,
+} from "./comicDramaDraft";
 import { orderedScriptRows, readPastedDramaScript } from "./comicDramaScriptImport";
+
+describe("episode draft conflicts", () => {
+  const first = newEpisode("上集");
+  const second = newEpisode("下集");
+  const base = {
+    version: 3,
+    document: { style: "", narrationVoice: "", chapters: [], episodes: [first, second], references: [] },
+  };
+  const local = { ...base.document, episodes: [{ ...first, outline: "修改了上集" }, second] };
+  const saved = { ...base.document, episodes: [first, { ...second, handoff: "修改了下集" }] };
+
+  it("refuses overlapping episode edits, changes to shared data and reordered or removed episodes", () => {
+    const draft = { base, document: local };
+    const conflict = { ...saved, episodes: [{ ...first, handoff: "同一集的另一处修改" }, second] };
+    expect(compareEpisodeDraft(draft, { version: 4, document: conflict })).toMatchObject({
+      overlaps: ["1. 上集"],
+      merged: undefined,
+    });
+    for (const document of [
+      { ...saved, style: "水墨" },
+      { ...saved, episodes: [second, first] },
+      { ...saved, episodes: [first] },
+    ]) {
+      expect(compareEpisodeDraft(draft, { version: 4, document })).toBeUndefined();
+      expect(compareEpisodeDraft({ base, document }, { version: 4, document: local })).toBeUndefined();
+    }
+  });
+
+  it("does not replace newer input with the draft that was compared", () => {
+    const key = "conflict-test";
+    const store = useComicDramaDrafts.getState();
+    store.change(key, base, () => local);
+    const previous = useComicDramaDrafts.getState().drafts[key]!;
+    store.change(key, base, value => ({ ...value, style: "铅笔" }));
+    store.rebase(key, previous, { version: 4, document: saved });
+    const draft = useComicDramaDrafts.getState().drafts[key]!;
+    expect(draft.document.style).toBe("铅笔");
+    expect(draft.base.version).toBe(3);
+    store.discard(key);
+  });
+});
 
 describe("Comic drama script edits", () => {
   it("preserves imported positions when editing and swapping lines, extends and removes slots, then resets after a row count change", () => {
@@ -67,6 +118,31 @@ describe("Comic drama script edits", () => {
       const appended = appendSceneLine(imported);
       expect(orderedScriptRows(appended)).toEqual([...orderedScriptRows(imported), appended.lines[1]]);
     }
+  });
+
+  it("removes only corrections for deleted lines when deleting dialogue, deleting a scene or rewriting it", () => {
+    const scenes = readPastedDramaScript("第一场：车内\n林汐：听！\n第二场：桥头\n司机：怎么了？", "出发");
+    const first = scenes[0]!;
+    const one = first.lines[0]!.id;
+    const two = scenes[1]!.lines[0]!.id;
+    const captions = [one, two, "manual"].map((id, index) => ({
+      id,
+      text: "校对字幕",
+      startMs: index * 1000,
+      endMs: (index + 1) * 1000,
+    }));
+    const edit = { clips: [], captions, musicVersionId: "track", musicVolume: 0.4 };
+    const episode = { ...newEpisode(), scenes, edit };
+    const replacement = { ...first, lines: [{ ...first.lines[0]!, id: "new-line" }] };
+    for (const result of [
+      removeLine(episode, first.id, one),
+      removeScene(episode, first),
+      withScriptScenes(episode, [replacement, scenes[1]!]),
+    ]) {
+      expect(result.edit).toEqual({ ...edit, captions: captions.slice(1) });
+    }
+    expect(withScriptScenes(episode, [...scenes].reverse()).edit).toBe(edit);
+    expect(episode.edit.captions).toHaveLength(3);
   });
 
   it("detaches only the removed scene and unbinds its dialogue from every shot without changing the cut", () => {

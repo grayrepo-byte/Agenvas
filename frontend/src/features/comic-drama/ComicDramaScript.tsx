@@ -184,7 +184,7 @@ export function ComicDramaScript({
                     })),
                   );
                 return (
-                  <li key={line.id} className="comic-drama-stack">
+                  <li key={line.id} id={`comic-script-line-${line.id}`} className="comic-drama-stack">
                     <div className="comic-drama-row-heading">
                       <h3>
                         {index + 1}. {line.speaker || t(LINE_LABELS[line.kind])}

@@ -1,4 +1,8 @@
-import type { VideoCompositionPreview, VideoCompositionRequest } from "@/shared/api/client";
+import type {
+  VideoCompositionCapabilities,
+  VideoCompositionPreview,
+  VideoCompositionRequest,
+} from "@/shared/api/client";
 import type { ComicDramaEpisode } from "@/shared/api/comicDrama";
 import { t } from "@/shared/i18n";
 import { COMPOSITION_FPS, frameTimeMs } from "../canvas/compositionTimeline";
@@ -7,6 +11,8 @@ import { audioBasis } from "./ComicDramaScript";
 import { videoDialogueBasis, visualNeedsReview } from "./ComicDramaShots";
 
 export const EMPTY_EDIT: DramaEdit = { clips: [], musicVersionId: null, musicVolume: 0.2, captions: [] };
+export type DramaResolution = VideoCompositionCapabilities["resolutions"][number];
+export const DEFAULT_DRAMA_RESOLUTION: DramaResolution = "720P";
 
 export function clipForShot(
   shot: ComicDramaEpisode["shots"][number],
@@ -66,7 +72,12 @@ export function episodeLineMap(episode: ComicDramaEpisode): Map<string, DramaLin
   return new Map(episode.scenes.flatMap(scene => scene.lines.map(line => [line.id, line])));
 }
 
-export function analyzeDramaComposition(episode: ComicDramaEpisode, narrationVoice: string, style: string) {
+export function analyzeDramaComposition(
+  episode: ComicDramaEpisode,
+  narrationVoice: string,
+  style: string,
+  resolution: DramaResolution = DEFAULT_DRAMA_RESOLUTION,
+) {
   const edit = episode.edit ?? EMPTY_EDIT;
   const shotLookup = new Map(episode.shots.map(shot => [shot.id, shot]));
   const clipLookup = new Map(edit.clips.map(clip => [clip.shotId, clip]));
@@ -91,6 +102,7 @@ export function analyzeDramaComposition(episode: ComicDramaEpisode, narrationVoi
       : [];
   });
   const missingLines: DramaLine[] = [];
+  const originalAudioByLine = new Map<string, string>();
   const orderedLines: DramaLine[][] = [];
   const shots = edit.clips.map(clip => {
     const shot = shotLookup.get(clip.shotId);
@@ -101,8 +113,10 @@ export function analyzeDramaComposition(episode: ComicDramaEpisode, narrationVoi
       const line = lineLookup.get(lineId);
       if (!line?.text.trim()) return [];
       if (!line.audioVersionId || line.audioBasis !== audioBasis(line, narrationVoice)) {
-        if (clip.kind === "VIDEO" && clip.keepAudio) requireOriginalAudio = true;
-        else missingLines.push(line);
+        if (clip.kind === "VIDEO" && clip.keepAudio) {
+          requireOriginalAudio = true;
+          originalAudioByLine.set(line.id, clip.shotId);
+        } else missingLines.push(line);
         return [];
       }
       return [line];
@@ -130,13 +144,65 @@ export function analyzeDramaComposition(episode: ComicDramaEpisode, narrationVoi
         .slice(0, 160)
         .replace(/[\uD800-\uDBFF]$/u, "") || t("comicDrama.untitledEpisode"),
     originalAudioMode: "MUTE",
-    output: { resolution: "720P", aspectRatio: "9:16" },
+    output: { resolution, aspectRatio: "9:16" },
     shots,
     ...(edit.musicVersionId
       ? { music: { audioVersionId: edit.musicVersionId, sourceStartMs: 0, volume: edit.musicVolume } }
       : {}),
   };
-  return { request, orderedLines, missingPictures, stalePictures, staleClips, missingLines, staleNativeVoices };
+  return {
+    request,
+    orderedLines,
+    missingPictures,
+    stalePictures,
+    staleClips,
+    missingLines,
+    staleNativeVoices,
+    originalAudioByLine,
+  };
+}
+
+function clipFrames(durationMs: number) {
+  return Math.floor((durationMs * COMPOSITION_FPS) / 1000);
+}
+
+/** Export requires every shot. Missing clips reserve their storyboard time, but only assembled
+ * clips consume the read-only preview budget. Each voiced line also contributes one subtitle. */
+export function dramaDeliveryBudget(
+  episode: ComicDramaEpisode,
+  planInput: ReturnType<typeof analyzeDramaComposition>,
+  limits: Pick<VideoCompositionCapabilities, "maxFrames" | "maxShots" | "maxLines" | "maxSubtitles">,
+) {
+  const edit = episode.edit ?? EMPTY_EDIT;
+  const shots = episode.shots.length;
+  const shotIds = new Set(episode.shots.map(shot => shot.id));
+  const previewFrames = edit.clips.reduce(
+    (sum, clip) => sum + (shotIds.has(clip.shotId) ? clipFrames(clip.durationMs) : 0),
+    0,
+  );
+  const frames = planInput.missingPictures.reduce((sum, shot) => sum + clipFrames(shot.durationMs), previewFrames);
+  const durationMs = Math.floor(frameTimeMs(frames));
+  const voiceIds = new Set(planInput.orderedLines.flatMap(lines => lines.map(line => line.id)));
+  const lines = voiceIds.size;
+  // A correction to a timed caption replaces its text, not its identity or time slot.
+  const subtitles = lines + edit.captions.filter(caption => !voiceIds.has(caption.id)).length;
+  const overShots = shots > limits.maxShots;
+  const overLines = lines > limits.maxLines;
+  const overDuration = frames > limits.maxFrames;
+  const overSubtitles = subtitles > limits.maxSubtitles;
+  return {
+    shots,
+    lines,
+    subtitles,
+    frames,
+    durationMs,
+    overShots,
+    overLines,
+    overSubtitles,
+    overDuration,
+    exceeded: overShots || overLines || overSubtitles || overDuration,
+    previewExceeded: edit.clips.length > limits.maxShots || overLines || previewFrames > limits.maxFrames,
+  };
 }
 
 export function captionTiming(
@@ -185,7 +251,7 @@ export function dramaTimeline(episode: ComicDramaEpisode) {
     const shot = shotsById.get(id);
     if (!shot) return [];
     const clip = clipsByShot.get(id);
-    const frames = Math.floor(((clip?.durationMs ?? shot.durationMs) * COMPOSITION_FPS) / 1000);
+    const frames = clipFrames(clip?.durationMs ?? shot.durationMs);
     const start = frameTimeMs(frame);
     frame += frames;
     return [{ shot, clip, start, end: frameTimeMs(frame) }];

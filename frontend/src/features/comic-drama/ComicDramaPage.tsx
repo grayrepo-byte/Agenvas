@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useBeforeUnload, useLocation, useParams, useSearchParams } from "react-router";
-import { ArrowLeft, ClockCounterClockwise, FloppyDisk } from "@/shared/ui/icons";
+import { ArrowLeft, ClockCounterClockwise, FloppyDisk, Stack } from "@/shared/ui/icons";
 import { ApiError, getCurrentUser, getProject, listProjectResources } from "@/shared/api/client";
 import {
   getComicDrama,
@@ -32,10 +32,13 @@ import { ComicDramaEdit } from "./ComicDramaEdit";
 import { ComicDramaResourcePicker, type ChosenResource } from "./ComicDramaResourcePicker";
 import { ComicDramaTextCandidates } from "./ComicDramaTextCandidates";
 import { ComicDramaActivity } from "./ComicDramaActivity";
+import { ComicDramaProduction } from "./ComicDramaProduction";
 import { ComicDramaMediaPanel } from "./ComicDramaMediaPanel";
 import { ComicDramaReadOnly } from "./comicDramaReadOnly";
 import { useComicDramaEvents } from "./useComicDramaEvents";
+import { useDramaDeliveryLimits } from "./useDramaDeliveryLimits";
 import {
+  compareEpisodeDraft,
   newChapter,
   newEpisode,
   newLine,
@@ -146,6 +149,7 @@ function ComicDramaEditor({
   const [params, setParams] = useSearchParams(initialLocation);
   const [shotFilters, setShotFilters] = useState(ALL_SHOTS);
   const [history, setHistory] = useState(false);
+  const [production, setProduction] = useState(false);
   const [analysisSource, setAnalysisSource] = useState<DramaSource>();
   const location = useLocation();
   const linkedSource = useMemo(
@@ -164,6 +168,9 @@ function ComicDramaEditor({
   const episode = current.episodes.find(item => item.id === params.get("episode")) ?? current.episodes[0];
   const sceneId = params.get("scene") ?? undefined;
   const shotId = params.get("shot") ?? undefined;
+  const { data: limits } = useDramaDeliveryLimits(projectId, {
+    enabled: section === "shots" && !!episode?.shots.length,
+  });
 
   useBeforeUnload(event => {
     if (draft) {
@@ -190,21 +197,26 @@ function ComicDramaEditor({
         profile.archived ? [] : profile.content.looks.flatMap(look => look.views[0]?.versionId ?? []),
       ) ?? [])
     : [];
+  // Adopting a generated result changes the draft before its first save. Read that exact
+  // version immediately, without rescanning the catalogue for each text or timing edit.
+  const resourceIds = [
+    ...new Set(
+      [
+        ...current.references.map(item => item.versionId),
+        ...coverIds,
+        ...(episode?.scenes.flatMap(scene => scene.lines.map(line => line.audioVersionId)) ?? []),
+        ...(episode?.shots.flatMap(shot => [shot.imageVersionId, shot.videoVersionId, ...shot.referenceVersionIds]) ??
+          []),
+        ...(episode?.edit?.clips.map(clip => clip.versionId) ?? []),
+        episode?.edit?.musicVersionId,
+      ].filter((id): id is string => !!id && !picked[id]),
+    ),
+  ].sort();
   const resources = useQuery({
-    queryKey: ["comic-drama-resource-index", projectId, saved.version, section, episode?.id, coverIds],
-    enabled: section !== "story",
+    queryKey: ["comic-drama-resource-index", projectId, resourceIds],
+    enabled: section !== "story" && resourceIds.length > 0,
     queryFn: async ({ signal }) => {
-      const needed = new Set(
-        [
-          ...current.references.map(item => item.versionId),
-          ...coverIds,
-          ...(episode?.scenes.flatMap(scene => scene.lines.map(line => line.audioVersionId)) ?? []),
-          ...(episode?.shots.flatMap(shot => [shot.imageVersionId, shot.videoVersionId, ...shot.referenceVersionIds]) ??
-            []),
-          ...(episode?.edit?.clips.map(clip => clip.versionId) ?? []),
-          episode?.edit?.musicVersionId,
-        ].filter((id): id is string => Boolean(id)),
-      );
+      const needed = new Set(resourceIds);
       const result: Record<string, ChosenResource> = {};
       let cursor: string | undefined;
       while (needed.size > 0 && !signal.aborted) {
@@ -288,12 +300,17 @@ function ComicDramaEditor({
   };
   const openShot = (episodeId: string, id: string) => {
     const shot = current.episodes.find(item => item.id === episodeId)?.shots.find(item => item.id === id);
-    if (shot) select("shots", episodeId, { shot: shot.id, scene: shot.sceneId });
+    if (shot) {
+      setShotFilters(ALL_SHOTS);
+      select("shots", episodeId, { shot: shot.id, scene: shot.sceneId });
+    }
   };
   const pick: PickDramaResource = (kind, choose) => {
     if (writable) setPicker({ kind, choose });
   };
   const versionConflict = Boolean(draft && saved.version > draft.base.version);
+  const comparingLatest = versionConflict && comparison?.version === saved.version;
+  const changes = comparingLatest && draft ? compareEpisodeDraft(draft, saved) : undefined;
   const sourceAction =
     episode?.sources.length && (section === "script" || section === "shots") ? (
       <ComicDramaEpisodeSources
@@ -321,6 +338,12 @@ function ComicDramaEditor({
           ))}
         </TabsList>
         <div className="comic-drama-actions">
+          {current.episodes.length ? (
+            <Button type="button" variant="ghost" onClick={() => setProduction(true)}>
+              <Stack data-icon="inline-start" aria-hidden />
+              {t("comicDrama.progress")}
+            </Button>
+          ) : null}
           {current.episodes.length ? (
             <Select
               aria-label={t("comicDrama.episodes")}
@@ -467,6 +490,12 @@ function ComicDramaEditor({
         <TabsContent value="shots">
           {episode ? (
             <div className="comic-drama-stack">
+              {limits && episode.shots.length > limits.maxShots ? (
+                <Notice tone="warning" title={t("comicDrama.deliveryOverBudget")}>
+                  {t("comicDrama.deliveryShots", { 0: episode.shots.length, 1: limits.maxShots })} ·{" "}
+                  {t("comicDrama.deliveryReduceShots", { 0: episode.shots.length - limits.maxShots })}
+                </Notice>
+              ) : null}
               <ComicDramaShots
                 key={episode.id}
                 projectId={projectId}
@@ -550,6 +579,20 @@ function ComicDramaEditor({
           }}
         />
       ) : null}
+      {production && episode ? (
+        <ComicDramaProduction
+          projectId={projectId}
+          document={current}
+          episodeId={episode.id}
+          unsaved={!!draft}
+          onClose={() => setProduction(false)}
+          onOpen={(id, target) => {
+            setProduction(false);
+            setShotFilters(ALL_SHOTS);
+            select(target.view, id, { scene: target.scene ?? null, shot: target.shot ?? null });
+          }}
+        />
+      ) : null}
       {history ? (
         <RevisionHistory
           projectId={projectId}
@@ -573,6 +616,30 @@ function ComicDramaEditor({
                 {t("comicDrama.compareSaved")} · v{comparison.version}
               </DialogTitle>
             </DialogHeader>
+            {versionConflict && !comparingLatest ? (
+              <Notice tone="warning">
+                <Button variant="outline" size="sm" type="button" onClick={() => setComparison(saved)}>
+                  {t("comicDrama.compareLatest", { 0: saved.version })}
+                </Button>
+              </Notice>
+            ) : null}
+            {comparingLatest ? (
+              <Notice tone={changes?.merged ? "info" : "warning"}>
+                {changes?.merged ? (
+                  <>
+                    <p>{t("comicDrama.mergeLocal", { 0: changes.local.join(" · ") })}</p>
+                    {changes.remote.length ? (
+                      <p>{t("comicDrama.mergeSaved", { 0: changes.remote.join(" · ") })}</p>
+                    ) : null}
+                    <p>{t("comicDrama.mergeHint", { 0: saved.version })}</p>
+                  </>
+                ) : changes?.overlaps.length ? (
+                  t("comicDrama.mergeOverlap", { 0: changes.overlaps.join(" · ") })
+                ) : (
+                  t("comicDrama.mergeUnavailable")
+                )}
+              </Notice>
+            ) : null}
             <div className="comic-drama-field-row comic-drama-diff">
               <section>
                 <h3>{t("comicDrama.currentDraft")}</h3>
@@ -588,17 +655,33 @@ function ComicDramaEditor({
                 {t("common.cancel")}
               </Button>
               {versionConflict ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    useComicDramaDrafts.getState().discard(key);
-                    save.reset();
-                    setComparison(undefined);
-                  }}
-                >
-                  {t("comicDrama.discardDraft")}
-                </Button>
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={!comparingLatest || !writable}
+                    onClick={() => {
+                      useComicDramaDrafts.getState().discard(key);
+                      save.reset();
+                      setComparison(undefined);
+                    }}
+                  >
+                    {t("comicDrama.discardDraft")}
+                  </Button>
+                  {draft && changes?.merged ? (
+                    <Button
+                      type="button"
+                      disabled={!writable}
+                      onClick={() => {
+                        useComicDramaDrafts.getState().rebase(key, draft, saved);
+                        save.reset();
+                        setComparison(undefined);
+                      }}
+                    >
+                      {t("comicDrama.mergeDraft")}
+                    </Button>
+                  ) : null}
+                </>
               ) : (
                 <Button
                   type="button"

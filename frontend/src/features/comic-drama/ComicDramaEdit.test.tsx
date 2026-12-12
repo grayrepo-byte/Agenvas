@@ -1,14 +1,20 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "@/app/queryClient";
-import type { ComicDramaEpisode, ComicDramaOperation } from "@/shared/api/comicDrama";
+import type { VideoCompositionCapabilities, VideoCompositionRequest } from "@/shared/api/client";
+import type { ComicDramaEpisode, ComicDramaExportRequest, ComicDramaOperation } from "@/shared/api/comicDrama";
+import { selectValue } from "@/test/controls";
 import { server } from "@/test/server";
 import { ComicDramaEdit } from "./ComicDramaEdit";
-import { newEpisode, newShot } from "./comicDramaDraft";
+import { audioBasis } from "./ComicDramaScript";
+import { appearanceBasis } from "./ComicDramaShots";
+import { newEpisode, newLine, newScene, newShot } from "./comicDramaDraft";
+import { ComicDramaReadOnly } from "./comicDramaReadOnly";
+import { assembleDramaClips } from "./comicDramaTimeline";
 
 const { download } = vi.hoisted(() => ({ download: vi.fn() }));
 vi.mock("../canvas/subtitles/subtitleExchange", async original => ({
@@ -23,6 +29,210 @@ const ASSET = "archive-mp4";
 const ARTIFACT = "export-artifact";
 const ARCHIVED_CUE = { text: "成片拍摄时的字幕", startMs: 743, endMs: 1619 };
 const CURRENT_CUE = { text: "后来改过的字幕", startMs: 1900, endMs: 2300 };
+const LIMITS: VideoCompositionCapabilities = {
+  maxDurationMs: 600_000,
+  maxFrames: 18_000,
+  maxShots: 60,
+  maxLines: 300,
+  maxSubtitles: 2000,
+  maxSourceDurationMs: 600_000,
+  maxSourceBytes: 2_147_483_648,
+  maxOutputBytes: 524_288_000,
+  frameRate: 30,
+  timeoutSeconds: 900,
+  resolutions: ["720P", "1080P", "2160P"],
+};
+const CAPABILITIES = `${PROJECT}/video-compositions/capabilities`;
+
+beforeEach(() => {
+  server.use(http.get(CAPABILITIES, () => HttpResponse.json(LIMITS)));
+});
+
+function openDelivery({ readOnly = false, captionEnd = 0, withVoice = false } = {}) {
+  const line = { ...newLine(), text: "到了", audioVersionId: "voice-v1" };
+  const scene = { ...newScene("车站"), lines: [{ ...line, audioBasis: audioBasis(line, "") }] };
+  const base = { ...newEpisode("测试集"), scenes: withVoice ? [scene] : [] };
+  const still = { ...newShot(null), durationMs: 166, imageVersionId: "still-v1", lineIds: withVoice ? [line.id] : [] };
+  const opening = { ...newShot(null), durationMs: 167, imageVersionId: "opening" };
+  const episode = {
+    ...base,
+    shots: (withVoice ? [opening, still] : [still]).map(shot => ({
+      ...shot,
+      appearanceBasis: appearanceBasis(shot, base, ""),
+    })),
+  };
+  const previews: VideoCompositionRequest[] = [];
+  const requests: { key: string | null; input: ComicDramaExportRequest }[] = [];
+  server.use(
+    http.get(`${PROJECT}/comic-drama/operations`, () => HttpResponse.json([])),
+    http.get("/api/v1/auth/csrf", () => HttpResponse.json({ headerName: "X-XSRF-TOKEN", token: "test" })),
+    http.post(`${PROJECT}/video-compositions/preview`, async ({ request }) => {
+      previews.push((await request.json()) as VideoCompositionRequest);
+      if (withVoice) {
+        return HttpResponse.json({
+          durationMs: 300,
+          frames: 9,
+          fontFamily: "Sans",
+          shots: [
+            { imageVersionId: opening.imageVersionId, timelineStartMs: 0, durationMs: 166, lines: [] },
+            {
+              imageVersionId: still.imageVersionId,
+              timelineStartMs: 166,
+              durationMs: 133,
+              lines: [
+                {
+                  audioVersionId: line.audioVersionId,
+                  startMs: 0,
+                  endMs: 100,
+                  trimStartMs: 0,
+                  trimEndMs: 100,
+                  speed: 1,
+                },
+              ],
+            },
+          ],
+        });
+      }
+      return HttpResponse.json({
+        durationMs: 133,
+        frames: 4,
+        fontFamily: "Sans",
+        shots: [{ imageVersionId: still.imageVersionId, timelineStartMs: 0, durationMs: 133, lines: [] }],
+      });
+    }),
+    http.post(`${PROJECT}/comic-drama/exports`, async ({ request }) => {
+      requests.push({
+        key: request.headers.get("Idempotency-Key"),
+        input: (await request.json()) as ComicDramaExportRequest,
+      });
+      return requests.length === 1
+        ? new HttpResponse(null, { status: 503 })
+        : HttpResponse.json({
+            id: "accepted",
+            kind: "EXPORT",
+            episodeId: episode.id,
+            basisVersion: 3,
+            taskId: TASK,
+            status: "SUCCEEDED",
+            createdAt: "2026-12-12T00:00:00Z",
+          });
+    }),
+  );
+  const queryClient = createQueryClient();
+  const editor = (version: number) => (
+    <QueryClientProvider client={queryClient}>
+      <ComicDramaReadOnly.Provider value={readOnly}>
+        <ComicDramaEdit
+          projectId="project"
+          ownerId="owner"
+          episode={{
+            ...episode,
+            title: `第 ${version} 版`,
+            edit: {
+              clips: assembleDramaClips(episode),
+              musicVersionId: null,
+              musicVolume: 0.2,
+              captions: captionEnd ? [{ id: "manual", text: "站台", startMs: 0, endMs: captionEnd }] : [],
+            },
+          }}
+          style=""
+          narrationVoice=""
+          savedVersion={version}
+          unsaved={false}
+          onUpdate={vi.fn()}
+          onPick={vi.fn()}
+          resolve={() => undefined}
+          onShot={vi.fn()}
+        />
+      </ComicDramaReadOnly.Provider>
+    </QueryClientProvider>
+  );
+  const { rerender } = render(editor(3));
+  return { user: userEvent.setup(), previews, requests, revise: () => rerender(editor(4)) };
+}
+
+describe("ComicDramaEdit delivery settings", () => {
+  it("previews the chosen portrait resolution and rechecks only the frozen command after an interruption", async () => {
+    const { user, previews, requests, revise } = openDelivery();
+    const exportButton = screen.getByRole("button", { name: "导出 MP4" });
+    const resolution = await screen.findByRole("combobox", { name: "输出分辨率" });
+    await waitFor(() => expect(exportButton).toBeEnabled());
+    expect(previews[0]?.output).toEqual({ resolution: "720P", aspectRatio: "9:16" });
+    await selectValue(resolution, "2160P");
+    await waitFor(() => expect(exportButton).toBeEnabled());
+    expect(previews.at(-1)?.output).toEqual({ resolution: "2160P", aspectRatio: "9:16" });
+    await selectValue(resolution, "1080P");
+    await waitFor(() => expect(exportButton).toBeEnabled());
+    expect(previews.at(-1)?.output).toEqual({ resolution: "1080P", aspectRatio: "9:16" });
+    await user.click(exportButton);
+    expect(await screen.findByText(/原导出请求（v3 · 1080p）/)).toBeVisible();
+    expect(resolution).toBeDisabled();
+    expect(requests[0]?.input.composition).toEqual(previews.at(-1));
+    expect(requests[0]?.key).toBeTruthy();
+    revise();
+    await user.click(screen.getByRole("button", { name: "核对导出受理" }));
+    await screen.findByText(/^v3 ·/);
+    expect(requests).toEqual([requests[0], requests[0]]);
+    expect(requests[1]?.input.expectedVersion).toBe(3);
+    expect(resolution).toBeEnabled();
+  });
+
+  it("retries the limits read and blocks a plan that exceeds the server's frame budget", async () => {
+    server.use(
+      http.get(CAPABILITIES, () => new HttpResponse(null, { status: 503 }), { once: true }),
+      http.get(CAPABILITIES, () => HttpResponse.json({ ...LIMITS, maxDurationMs: 100, maxFrames: 3 })),
+    );
+    const { user, previews, requests } = openDelivery();
+    const exportButton = screen.getByRole("button", { name: "导出 MP4" });
+    await user.click(await screen.findByRole("button", { name: "重试读取" }));
+    expect(await screen.findByText("请将总时长至少缩短 1 帧（30 帧/秒）。")).toBeVisible();
+    expect(exportButton).toBeDisabled();
+    expect(previews).toHaveLength(0);
+    expect(requests).toHaveLength(0);
+  });
+
+  it("keeps the preview accessible for archived projects while locking export controls", async () => {
+    const { previews } = openDelivery({ readOnly: true });
+    await waitFor(() => expect(previews).toHaveLength(1));
+    expect(screen.getByRole("combobox", { name: "输出分辨率" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "导出 MP4" })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "将字幕烧录到视频" })).toBeDisabled();
+    expect(screen.getByText("时长 0.133 / 600 秒")).toBeVisible();
+  });
+
+  it("refuses a caption one millisecond beyond the four-frame export", async () => {
+    const { previews } = openDelivery({ captionEnd: 134 });
+    await waitFor(() => expect(previews).toHaveLength(1));
+    expect(screen.getByRole("button", { name: "导出 MP4" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "导出预览 SRT" })).toBeDisabled();
+    expect(screen.getByRole("spinbutton", { name: "字幕结束（毫秒）" })).toHaveAttribute("max", "133");
+  });
+
+  it("waits for voice timings before downloading SRT and preserves the server's five-frame offset", async () => {
+    server.use(http.get(CAPABILITIES, () => new HttpResponse(null, { status: 503 }), { once: true }));
+    const { user } = openDelivery({ withVoice: true, captionEnd: 133 });
+    const srt = screen.getByRole("button", { name: "导出预览 SRT" });
+    const retry = await screen.findByRole("button", { name: "重试读取" });
+    expect(srt).toBeDisabled();
+    await user.click(retry);
+    expect(await screen.findByText("166–266 ms")).toBeVisible();
+    await user.click(srt);
+    expect(download).toHaveBeenLastCalledWith(
+      "1\n00:00:00,000 --> 00:00:00,133\n站台\n\n2\n00:00:00,166 --> 00:00:00,266\n到了\n\n",
+      "SRT",
+    );
+  });
+
+  it("keeps subtitle editing available over the limit and includes unburned subtitles in the export budget", async () => {
+    server.use(http.get(CAPABILITIES, () => HttpResponse.json({ ...LIMITS, maxSubtitles: 0 })));
+    const { user, previews } = openDelivery({ captionEnd: 133 });
+    await waitFor(() => expect(previews).toHaveLength(1));
+    await user.click(screen.getByRole("checkbox", { name: "将字幕烧录到视频" }));
+    expect(screen.getByText("字幕 1 / 0 条")).toBeVisible();
+    expect(screen.getByRole("button", { name: "导出 MP4" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "导出预览 SRT" })).toBeEnabled();
+  });
+});
 
 it("shows the storyboard order change and moves the chosen clip on demand", async () => {
   const early = { ...newShot(null), title: "近景", imageVersionId: "still-v1" };

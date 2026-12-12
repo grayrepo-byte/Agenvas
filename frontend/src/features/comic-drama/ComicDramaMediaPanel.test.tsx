@@ -2,13 +2,21 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
+import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "@/app/queryClient";
-import type { ComicDramaMediaRequest, ComicDramaOperation, ComicDramaWorkspace } from "@/shared/api/comicDrama";
+import type {
+  ComicDramaEpisode,
+  ComicDramaMediaRequest,
+  ComicDramaOperation,
+  ComicDramaWorkspace,
+} from "@/shared/api/comicDrama";
 import { createClientId } from "@/shared/lib/clientId";
 import { server } from "@/test/server";
 import { newEpisode, newLine, newScene, newShot, type DramaUpdate } from "./comicDramaDraft";
+import { mediaSubmissionKey, writeMediaSubmissions } from "./comicDramaMediaRecovery";
 import { ComicDramaMediaPanel } from "./ComicDramaMediaPanel";
+import { assembleDramaClips, EMPTY_EDIT } from "./comicDramaTimeline";
 import { appearanceBasis, videoDialogueBasis, visualNeedsReview } from "./ComicDramaShots";
 
 const PROJECT = "/api/v1/projects/project/comic-drama";
@@ -20,7 +28,7 @@ function setup(acceptInterrupted: boolean) {
   const first = { ...newShot(null), title: "已受理镜头" };
   const interrupted = { ...newShot(null), title: "断线镜头" };
   const rejected = { ...newShot(null), title: "输入变化的镜头" };
-  const episode = { ...newEpisode("第一集"), shots: [first, interrupted, rejected] };
+  const episode: ComicDramaEpisode = { ...newEpisode("第一集"), shots: [first, interrupted, rejected] };
   const workspace: ComicDramaWorkspace = {
     version: 2,
     document: { style: "", narrationVoice: "", chapters: [], episodes: [episode], references: [] },
@@ -85,9 +93,11 @@ function setup(acceptInterrupted: boolean) {
       return HttpResponse.json(record);
     }),
   );
-  function open() {
-    render(
-      <QueryClientProvider client={createQueryClient()}>
+  type Overrides = Partial<ComponentProps<typeof ComicDramaMediaPanel>>;
+  function open(initial: Overrides = {}) {
+    const client = createQueryClient();
+    const view = (props: Overrides) => (
+      <QueryClientProvider client={client}>
         <ComicDramaMediaPanel
           projectId="project"
           ownerId="owner"
@@ -96,12 +106,273 @@ function setup(acceptInterrupted: boolean) {
           episode={episode}
           disabled={false}
           onAdopt={vi.fn()}
+          {...props}
         />
-      </QueryClientProvider>,
+      </QueryClientProvider>
     );
+    const { rerender } = render(view(initial));
+    return (props: Overrides) => rerender(view(props));
   }
-  return { user: userEvent.setup(), open, requests, receiptReads, episode, interrupted, records };
+  return { user: userEvent.setup(), open, requests, receiptReads, episode, interrupted, records, workspace };
 }
+
+function operation(
+  episode: ComicDramaEpisode,
+  targetId: string,
+  status: ComicDramaOperation["status"],
+): ComicDramaOperation {
+  return {
+    id: createClientId(),
+    taskId: createClientId(),
+    kind: "KEYFRAME",
+    episodeId: episode.id,
+    targetId,
+    basisVersion: 2,
+    status,
+    errorCode: null,
+    resultVersionId: status === "SUCCEEDED" ? createClientId() : null,
+    resultAssetId: status === "SUCCEEDED" ? createClientId() : null,
+    createdAt: "2026-12-12T00:00:00Z",
+  };
+}
+
+function delayedResponse() {
+  let release = () => {};
+  const delayed = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  return { delayed, release };
+}
+
+describe("Comic drama media batches", () => {
+  beforeEach(() => sessionStorage.clear());
+
+  it("checks older pages and skips all prior attempts, pending receipts and selections before picking up to six", async () => {
+    const { user, episode, open, requests } = setup(true);
+    const shots = Array.from({ length: 14 }, (_, i) => ({ ...newShot(null), title: `镜头 ${i + 1}` }));
+    episode.shots = shots;
+    shots[0]!.imageVersionId = createClientId();
+    const page = Array.from({ length: 60 }, () => operation(episode, shots[1]!.id, "SUCCEEDED"));
+    const previous = [
+      operation(episode, shots[2]!.id, "UNKNOWN"),
+      operation(episode, shots[3]!.id, "RUNNING"),
+      operation(episode, shots[4]!.id, "BLOCKED"),
+      operation(episode, shots[5]!.id, "FAILED"),
+      { ...operation(episode, shots[7]!.id, "UNKNOWN"), kind: "VIDEO" },
+    ];
+    writeMediaSubmissions(mediaSubmissionKey("owner", "project", episode.id), [
+      {
+        key: createClientId(),
+        request: {
+          episodeId: episode.id,
+          targetId: shots[6]!.id,
+          kind: "KEYFRAME",
+          quoteToken: TOKEN,
+          capabilityId: CAPABILITY,
+          expectedCapabilityVersion: 3,
+          expectedVersion: 2,
+          acknowledgeUnknown: false,
+        },
+      },
+    ]);
+    const cursors: string[] = [];
+    server.use(
+      http.get(`${PROJECT}/operations`, ({ request }) => {
+        const cursor = new URL(request.url).searchParams.get("beforeOperationId");
+        if (cursor) cursors.push(cursor);
+        return HttpResponse.json(cursor ? previous : page);
+      }),
+    );
+    open();
+    await user.click(await screen.findByRole("button", { name: "选本集未尝试项" }));
+    expect(await screen.findByText("已选 6 项，单批最多 6 项")).toBeVisible();
+    expect(cursors).toEqual([page.at(-1)!.id]);
+    expect(screen.getAllByRole("checkbox", { checked: true }).map(item => item.parentElement?.textContent)).toEqual(
+      shots.slice(7, 13).map(item => item.title),
+    );
+    await user.click(screen.getByRole("button", { name: "清空选择" }));
+    expect(screen.queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
+    expect(requests).toHaveLength(0);
+  });
+
+  it("keeps manual choices when an older history page arrives after canceling quick selection", async () => {
+    const { user, episode, open, requests } = setup(true);
+    const page = Array.from({ length: 60 }, () => operation(episode, episode.shots[1]!.id, "FAILED"));
+    const { delayed, release } = delayedResponse();
+    const requested = vi.fn();
+    server.use(
+      http.get(`${PROJECT}/operations`, async ({ request }) => {
+        if (!new URL(request.url).searchParams.has("beforeOperationId")) return HttpResponse.json(page);
+        requested();
+        await delayed;
+        return HttpResponse.json([operation(episode, episode.shots[1]!.id, "RUNNING")]);
+      }),
+    );
+    open();
+    const manual = await screen.findByRole("checkbox", { name: "已受理镜头" });
+    await user.click(manual);
+    await user.click(screen.getByRole("button", { name: "选本集未尝试项" }));
+    await waitFor(() => expect(requested).toHaveBeenCalledOnce());
+    await user.click(screen.getByRole("button", { name: "取消" }));
+    expect(manual).toBeEnabled();
+    release();
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "断线镜头" })).toBeDisabled());
+    expect(manual).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "输入变化的镜头" })).not.toBeChecked();
+    expect(requests).toHaveLength(0);
+  });
+
+  it("preserves manual targets on a history failure and lets the user check again", async () => {
+    const { user, episode, open, requests } = setup(true);
+    const page = Array.from({ length: 60 }, () => operation(episode, episode.shots[1]!.id, "FAILED"));
+    let fail = true;
+    server.use(
+      http.get(`${PROJECT}/operations`, ({ request }) => {
+        if (!new URL(request.url).searchParams.has("beforeOperationId")) return HttpResponse.json(page);
+        if (fail)
+          return HttpResponse.json(
+            { detail: "读取失败", code: "READ_FAILED" },
+            { status: 500, headers: { "Content-Type": "application/problem+json" } },
+          );
+        return HttpResponse.json([operation(episode, episode.shots[0]!.id, "UNKNOWN")]);
+      }),
+    );
+    open();
+    await user.click(await screen.findByRole("checkbox", { name: "已受理镜头" }));
+    const select = screen.getByRole("button", { name: "选本集未尝试项" });
+    await user.click(select);
+    await screen.findByText("读取失败");
+    expect(screen.getByRole("checkbox", { name: "已受理镜头" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "输入变化的镜头" })).not.toBeChecked();
+    fail = false;
+    await user.click(select);
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "输入变化的镜头" })).toBeChecked());
+    expect(screen.getByRole("checkbox", { name: "已受理镜头" })).not.toBeChecked();
+    expect(requests).toHaveLength(0);
+  });
+
+  it("skips blank lines, selected dubs and retained video dialogue when filling a dubbing batch", async () => {
+    const { user, episode, open } = setup(true);
+    const retained = { ...newLine(), text: "保留原声" };
+    episode.scenes = [
+      {
+        ...newScene(),
+        lines: [
+          { ...newLine(), text: "  " },
+          { ...newLine(), text: "已有声音", audioVersionId: createClientId() },
+          retained,
+          { ...newLine(), text: "第二场的雨声" },
+        ],
+      },
+    ];
+    const video = { ...newShot(null), videoVersionId: createClientId(), lineIds: [retained.id] };
+    episode.shots = [{ ...video, videoDialogueBasis: videoDialogueBasis(video, episode) }];
+    episode.edit = { ...EMPTY_EDIT, clips: assembleDramaClips(episode).map(clip => ({ ...clip, keepAudio: true })) };
+    open();
+    await user.click(await screen.findByRole("combobox", { name: "生成类型" }));
+    await user.click(await screen.findByRole("option", { name: "配音" }));
+    await user.click(screen.getByRole("button", { name: "选本集未尝试项" }));
+    expect(await screen.findByRole("checkbox", { name: "第二场的雨声", checked: true })).toBeChecked();
+    expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(1);
+    expect(screen.getByRole("checkbox", { name: "已有声音" })).not.toBeChecked();
+    const manual = screen.getByRole("checkbox", { name: "保留原声" });
+    expect(manual).not.toBeChecked();
+    await user.click(manual);
+    expect(manual).toBeChecked();
+  });
+
+  it("groups successful quotes by currency, counts unknown costs and submits only after duplicate-charge confirmation", async () => {
+    const { user, episode, open, requests } = setup(true);
+    episode.shots = Array.from({ length: 6 }, (_, index) => ({ ...newShot(null), title: `第 ${index} 镜` }));
+    server.use(
+      http.post(`${PROJECT}/media/quote`, async ({ request }) => {
+        const { targetId } = (await request.json()) as ComicDramaMediaRequest;
+        const index = episode.shots.findIndex(shot => shot.id === targetId);
+        if (index === 5)
+          return HttpResponse.json(
+            { detail: "该镜头不能生成", code: "BAD_INPUT" },
+            { status: 400, headers: { "Content-Type": "application/problem+json" } },
+          );
+        return HttpResponse.json({
+          token: TOKEN,
+          mayDuplicate: index === 0,
+          details: {
+            inputVersionIds: [],
+            prompt: PRIVATE_PROMPT,
+            capabilityVersion: 3,
+            connectionVersion: 7,
+            durationSeconds: index === 0 ? 5 : null,
+            priceUnknown: index === 3,
+            estimatedCost: [0.1, 0.2, 0, 20, 0.000001][index],
+            currency: index === 2 ? "USD" : "CNY",
+          },
+        });
+      }),
+    );
+    open();
+    await user.click(await screen.findByRole("button", { name: "选本集未尝试项" }));
+    await screen.findByText("已选 6 项，单批最多 6 项");
+    await user.click(screen.getByRole("button", { name: "检查输入与费用" }));
+    expect(await screen.findByText("已知费用小计 0.300001 CNY + 0 USD")).toBeVisible();
+    expect(screen.getByText("1 项费用未知")).toBeVisible();
+    expect(screen.getByText("可能重复计费").closest("summary")).toHaveTextContent("第 0 镜");
+    await user.click(screen.getByText("可能重复计费"));
+    expect(screen.getByText("能力 v3 · 连接 v7 · 5 秒")).toBeVisible();
+    expect(screen.getByText("第 5 镜 · 该镜头不能生成")).toBeVisible();
+    expect(requests).toHaveLength(0);
+    await user.dblClick(screen.getByRole("button", { name: "确认新尝试，共 5 项" }));
+    await waitFor(() => expect(requests).toHaveLength(5));
+    expect(new Set(requests.map(item => item.body.targetId))).toEqual(
+      new Set(episode.shots.slice(0, 5).map(item => item.id)),
+    );
+    expect(requests.filter(item => item.body.acknowledgeUnknown).map(item => item.body.targetId)).toEqual([
+      episode.shots[0]!.id,
+    ]);
+  });
+
+  it("abandons late quotes when the active target changes and invalidates confirmation on edits and new revisions", async () => {
+    const { user, episode, open, requests, workspace } = setup(true);
+    const { delayed, release } = delayedResponse();
+    let called = 0;
+    server.use(
+      http.post(`${PROJECT}/media/quote`, async () => {
+        called++;
+        if (called === 1) await delayed;
+        return HttpResponse.json({
+          token: TOKEN,
+          mayDuplicate: false,
+          details: { title: "关键帧", prompt: PRIVATE_PROMPT, priceUnknown: true, inputVersionIds: [] },
+        });
+      }),
+    );
+    const shotId = episode.shots[0]!.id;
+    const other = episode.shots[1]!.id;
+    const refresh = open({ shotId });
+    const quote = screen.getByRole("button", { name: "检查输入与费用" });
+    await waitFor(() => expect(quote).toBeEnabled());
+    await user.click(quote);
+    await waitFor(() => expect(called).toBe(1));
+    expect(screen.getByRole("checkbox", { name: "断线镜头" })).toBeDisabled();
+    refresh({ shotId: other });
+    await screen.findByText("预检条件已变化，请重新检查输入与费用。");
+    release();
+    refresh({ shotId });
+    await user.click(quote);
+    const confirm = await screen.findByRole("button", { name: "确认生成 1 项" });
+    expect(called).toBe(2);
+    refresh({ shotId, disabled: true });
+    expect(confirm).not.toBeInTheDocument();
+    expect(screen.getByText("请先保存漫剧，再检查输入与费用。")).toBeVisible();
+    expect(quote).toBeDisabled();
+    refresh({ shotId });
+    expect(screen.queryByRole("button", { name: "确认生成 1 项" })).not.toBeInTheDocument();
+    await user.click(quote);
+    await screen.findByRole("button", { name: "确认生成 1 项" });
+    refresh({ shotId, workspace: { ...workspace, version: 3 } });
+    expect(screen.queryByRole("button", { name: "确认生成 1 项" })).not.toBeInTheDocument();
+    expect(requests).toHaveLength(0);
+  });
+});
 
 describe("Comic drama media submission recovery", () => {
   beforeEach(() => sessionStorage.clear());
@@ -188,7 +459,7 @@ describe("Comic drama media submission recovery", () => {
     );
     open();
     await user.click(await screen.findByRole("button", { name: "继续核对原任务" }));
-    expect(await screen.findByText("已受理镜头 · 生成中")).toBeVisible();
+    expect(await screen.findByText("已受理镜头 · 关键帧 · 生成中")).toBeVisible();
     expect(screen.queryByRole("button", { name: "继续核对原任务" })).toBeNull();
     expect(resumeRequests).toEqual([{ expectedTaskVersion: 12 }]);
     expect(records.get(accepted.id)?.taskId).toBe(accepted.taskId);

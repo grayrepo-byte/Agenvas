@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContext, useEffect, useRef, useState } from "react";
 import {
   getComicDramaCandidate,
@@ -29,6 +29,7 @@ import type { ResolveDramaResource } from "./ComicDramaScript";
 import { ComicDramaShotReview, type ShotReview } from "./ComicDramaShotReview";
 import { ComicDramaReadOnly } from "./comicDramaReadOnly";
 import { insertPlannedShots } from "./comicDramaAutoShots";
+import { nextOperationCursor } from "./comicDramaOperationHistory";
 import { comicDramaProposals, storyboardProposalIds } from "./comicDramaProposal";
 
 type Props = {
@@ -55,6 +56,7 @@ type AnalysisChoice = {
 };
 
 const TEXT_KIND = { story: "OUTLINE", script: "SCRIPT", shots: "STORYBOARD" } as const;
+const HISTORY_BATCH = 12;
 const TERMINAL = new Set(["SUCCEEDED", "FAILED", "CANCELED", "BLOCKED", "UNKNOWN"]);
 const STATUS = {
   READY: "imageStudio.status.ready",
@@ -93,6 +95,7 @@ function TextCandidates({
   const [instruction, setInstruction] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const [expanded, setExpanded] = useState<string>();
+  const [visibleCount, setVisibleCount] = useState(HISTORY_BATCH);
   const [indices, setIndices] = useState<number[]>([]);
   const [attempt, setAttempt] = useState<{ key: string; request: ComicDramaProposalRequest }>();
   const [analysisId, setAnalysisId] = useState<string>();
@@ -158,13 +161,25 @@ function TextCandidates({
     analysisPanel.current.open = true;
     analysisPanel.current.focus();
   }, [analysisSource, kind, requestedScope]);
-  const queryKey = ["comic-drama-operations", projectId, kind, episode?.id] as const;
-  const operations = useQuery({
+  const episodeId = kind === "OUTLINE" ? undefined : episode?.id;
+  const queryKey = ["comic-drama-operations", projectId, kind, episodeId] as const;
+  const operations = useInfiniteQuery({
     queryKey,
-    queryFn: () =>
-      listComicDramaOperations(projectId, { kind, episodeId: kind === "OUTLINE" ? undefined : episode?.id }),
-    refetchInterval: query => (query.state.data?.some(operation => !TERMINAL.has(operation.status)) ? 1800 : false),
+    queryFn: ({ pageParam }) => listComicDramaOperations(projectId, { kind, episodeId, beforeOperationId: pageParam }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: nextOperationCursor,
+    refetchInterval: query =>
+      query.state.data?.pages.some(page => page.some(operation => !TERMINAL.has(operation.status))) ? 1800 : false,
+    retry: false,
   });
+  const history = operations.data?.pages.flat() ?? [];
+  async function showOlderCandidates() {
+    if (history.length <= visibleCount) {
+      const result = await operations.fetchNextPage({ cancelRefetch: false });
+      if (!result.isSuccess) return;
+    }
+    setVisibleCount(current => current + HISTORY_BATCH);
+  }
   const analyses = useQuery({
     queryKey: [
       "comic-drama-operations",
@@ -207,9 +222,9 @@ function TextCandidates({
     },
   });
   const active =
-    operations.data?.some(operation => !TERMINAL.has(operation.status)) ||
+    history.some(operation => !TERMINAL.has(operation.status)) ||
     analyses.data?.some(operation => !TERMINAL.has(operation.status));
-  const selectedOperation = operations.data?.find(operation => operation.id === expanded);
+  const selectedOperation = history.find(operation => operation.id === expanded);
   const candidate = useQuery({
     queryKey: ["comic-drama-candidate", projectId, expanded],
     queryFn: () => getComicDramaCandidate(projectId, expanded!),
@@ -223,7 +238,7 @@ function TextCandidates({
   });
   const basisDocument = basisVersion === workspace.version ? workspace.document : basis.data?.document;
   const preview =
-    candidate.data && basisDocument
+    selectedOperation?.status === "SUCCEEDED" && candidate.data && basisDocument
       ? (() => {
           try {
             const proposals = comicDramaProposals(
@@ -525,11 +540,31 @@ function TextCandidates({
           {t("comicDrama.aiWorking")}
         </p>
       ) : null}
-      {submit.error || operations.error || basis.error || candidate.error ? (
-        <Notice tone="danger">{(submit.error ?? operations.error ?? basis.error ?? candidate.error)?.message}</Notice>
+      {submit.error ? <Notice tone="danger">{submit.error.message}</Notice> : null}
+      {operations.isPending || operations.isFetchingNextPage || candidate.isLoading || basis.isLoading ? (
+        <LoadingState compact label={t("common.loading")} />
+      ) : null}
+      {operations.error || basis.error || candidate.error ? (
+        <Notice tone="danger">
+          <p>{(operations.error ?? basis.error ?? candidate.error)?.message}</p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={operations.isFetching || basis.isFetching || candidate.isFetching}
+            onClick={() => {
+              if (operations.isFetchNextPageError) void showOlderCandidates();
+              else if (operations.error) void operations.refetch();
+              else if (basis.error) void basis.refetch();
+              else void candidate.refetch();
+            }}
+          >
+            {t("common.retryRead")}
+          </Button>
+        </Notice>
       ) : null}
       <div className="mt-3 flex flex-wrap gap-2">
-        {operations.data?.slice(0, 12).map(operation => (
+        {history.slice(0, visibleCount).map(operation => (
           <Button
             key={operation.id}
             type="button"
@@ -544,6 +579,17 @@ function TextCandidates({
             {t("comicDrama.aiVersion", { "0": operation.basisVersion })} · {t(STATUS[operation.status])}
           </Button>
         ))}
+        {history.length > visibleCount || (operations.hasNextPage && !operations.isFetchNextPageError) ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={history.length <= visibleCount && operations.isFetching}
+            onClick={() => void showOlderCandidates()}
+          >
+            {t("comicDrama.historyCandidates")}
+          </Button>
+        ) : null}
       </div>
       {selectedOperation?.errorCode ? <Notice tone="danger">{selectedOperation.errorCode}</Notice> : null}
       {preview ? (

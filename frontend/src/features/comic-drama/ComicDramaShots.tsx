@@ -1,13 +1,11 @@
-import { useContext, useRef, useState, type ReactNode } from "react";
+import { useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Plus } from "@/shared/ui/icons";
 import { getStoryboard, type CharacterProfile } from "@/shared/api/client";
 import {
   importComicDramaStoryboard,
-  listComicDramaOperations,
   type ComicDramaCharacterLook,
   type ComicDramaEpisode,
-  type ComicDramaOperation,
   type ComicDramaReference,
   type ComicDramaWorkspace,
 } from "@/shared/api/comicDrama";
@@ -33,6 +31,7 @@ import {
 import { DramaImageThumbnail, DramaResourcePreview } from "./ComicDramaResourcePicker";
 import { ComicDramaReadOnly } from "./comicDramaReadOnly";
 import { referenceTitlesByVersion } from "./comicDramaReferenceTitles";
+import { mediaIssues, useMediaHistory } from "./comicDramaOperationHistory";
 import type { PickDramaResource, ResolveDramaResource } from "./ComicDramaScript";
 import { moveItem, newShot, replaceById, type DramaShot } from "./comicDramaDraft";
 
@@ -253,35 +252,40 @@ export function ComicDramaShots({
   const { status: filter, scene: sceneFilter } = filters;
   const [importing, setImporting] = useState(false);
   const characters = useQuery(characterQueryOptions(projectId));
-  const operations = useQuery({
-    queryKey: ["comic-drama-operations", projectId, "media", episode.id],
-    queryFn: () => listComicDramaOperations(projectId, { episodeId: episode.id }),
-  });
-  const latest = new Map<string, ComicDramaOperation>();
-  operations.data?.forEach(operation => {
-    if ((operation.kind !== "KEYFRAME" && operation.kind !== "VIDEO") || !operation.targetId) return;
-    const key = `${operation.kind}/${operation.targetId}`;
-    if (!latest.has(key)) latest.set(key, operation);
-  });
+  const byTask = filter === "FAILED" || filter === "UNKNOWN";
+  const operations = useMediaHistory(projectId, episode.id, { enabled: byTask, loadAll: byTask });
+  const historyPending = byTask && !operations.error && (operations.isPending || operations.hasNextPage);
+  const issues = useMemo(
+    () => (byTask && operations.data ? mediaIssues(operations.data.pages) : undefined),
+    [byTask, operations.data],
+  );
   const scene = episode.scenes.find(item => item.id === sceneId) ?? episode.scenes[0];
   const needsReview = (shot: DramaShot) =>
     visualNeedsReview(shot, episode, style, "IMAGE") || visualNeedsReview(shot, episode, style, "VIDEO");
   const filteredShots = ({ status, scene }: ShotFilters) =>
     episode.shots.filter(shot => {
       if (scene && shot.sceneId !== scene) return false;
-      if (status === "FAILED" || status === "UNKNOWN")
+      if (status === "FAILED" || status === "UNKNOWN") {
+        const targets = issues?.[status];
         return (
-          latest.get(`KEYFRAME/${shot.id}`)?.status === status || latest.get(`VIDEO/${shot.id}`)?.status === status
+          targets &&
+          (targets.has(`KEYFRAME/${shot.id}`) ||
+            targets.has(`VIDEO/${shot.id}`) ||
+            shot.lineIds.some(id => targets.has(`DUBBING/${id}`)))
         );
+      }
       if (status === "REVIEW") return needsReview(shot);
       if (status === "UNSELECTED") return !shot.imageVersionId && !shot.videoVersionId;
       if (status === "READY") return Boolean((shot.imageVersionId || shot.videoVersionId) && !needsReview(shot));
       return true;
     });
   const visibleShots = filteredShots(filters);
-  const shot = visibleShots.find(item => item.id === shotId) ?? visibleShots[0];
+  const shot = visibleShots.find(item => item.id === shotId) ?? (historyPending ? undefined : visibleShots[0]);
+  const matchingTasks = byTask ? issues?.[filter] : undefined;
   function changeFilters(next: ShotFilters) {
     onFilter(next);
+    // Keep the current shot while later pages may still contain a matching task.
+    if ((next.status === "FAILED" || next.status === "UNKNOWN") && (!issues || operations.hasNextPage)) return;
     const choices = filteredShots(next);
     const nextShot = choices.find(item => item.id === shotId) ?? choices[0];
     // Browsing a filter moves the shot cursor, but preserves the script's scene selection.
@@ -325,6 +329,25 @@ export function ComicDramaShots({
             </option>
           ))}
         </Select>
+        {historyPending ? <LoadingState compact label={t("comicDrama.historyLoading")} /> : null}
+        {byTask && operations.error ? (
+          <Notice tone="danger">
+            <p>{operations.error.message}</p>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={operations.isFetching}
+              onClick={() =>
+                void (operations.isFetchNextPageError
+                  ? operations.fetchNextPage({ cancelRefetch: false })
+                  : operations.refetch())
+              }
+            >
+              {t("common.retryRead")}
+            </Button>
+          </Notice>
+        ) : null}
         {episode.scenes.length > 1 ? (
           <Select
             aria-label={t("comicDrama.scene")}
@@ -347,6 +370,7 @@ export function ComicDramaShots({
                 <Button
                   type="button"
                   variant={item.id === shot?.id ? "secondary" : "ghost"}
+                  id={`comic-shot-${item.id}`}
                   aria-pressed={item.id === shot?.id}
                   onClick={() => onShot(item.id, item.sceneId)}
                 >
@@ -390,8 +414,18 @@ export function ComicDramaShots({
           <Panel
             title={t("comicDrama.shot")}
             actions={
-              reviewShot || sourceAction ? (
+              reviewShot || sourceAction || matchingTasks ? (
                 <>
+                  {matchingTasks?.has(`KEYFRAME/${shot.id}`) ? (
+                    <StatusBadge tone="warning">
+                      {t("comicDrama.mediaKeyframe")} · {t(FILTER_LABELS[filter])}
+                    </StatusBadge>
+                  ) : null}
+                  {matchingTasks?.has(`VIDEO/${shot.id}`) ? (
+                    <StatusBadge tone="warning">
+                      {t("comicDrama.mediaVideo")} · {t(FILTER_LABELS[filter])}
+                    </StatusBadge>
+                  ) : null}
                   {reviewShot ? <StatusBadge tone="warning">{t("comicDrama.reviewShots")}</StatusBadge> : null}
                   {sourceAction}
                 </>
@@ -470,6 +504,11 @@ export function ComicDramaShots({
                         {line.speaker && `${line.speaker} · `}
                         {line.text}
                       </FieldLabel>
+                      {matchingTasks?.has(`DUBBING/${line.id}`) && shot.lineIds.includes(line.id) ? (
+                        <StatusBadge tone="warning">
+                          {t("comicDrama.mediaDubbing")} · {t(FILTER_LABELS[filter])}
+                        </StatusBadge>
+                      ) : null}
                     </Field>
                   ))}
                 </div>
@@ -702,7 +741,7 @@ export function ComicDramaShots({
             {t("comicDrama.openEdit")}
           </Button>
         </section>
-      ) : (
+      ) : historyPending || (byTask && operations.error) ? null : (
         <EmptyState
           title={t(episode.shots.length ? "resources.emptySearch" : "comicDrama.noShots")}
           action={

@@ -33,9 +33,39 @@ export function parseAnalysisScope(value: string | null): DramaSource | undefine
 }
 
 type Draft = { base: ComicDramaWorkspace; document: ComicDramaDocument };
+
+/** Shared settings, chapter ranges and episode ordering can affect multiple cuts. Only combine
+ * edits to disjoint existing episodes, with all shared data and the sequence unchanged. */
+export function compareEpisodeDraft(draft: Draft, latest: ComicDramaWorkspace) {
+  if (draft.base.version >= latest.version) return;
+  const { document: base } = draft.base;
+  const scope = (document: ComicDramaDocument) =>
+    JSON.stringify({ ...document, episodes: document.episodes.map(episode => episode.id) });
+  const originalScope = scope(base);
+  if (scope(draft.document) !== originalScope || scope(latest.document) !== originalScope) return;
+
+  const local: string[] = [];
+  const remote: string[] = [];
+  const overlaps: string[] = [];
+  const episodes = latest.document.episodes.map((saved, index) => {
+    const edited = draft.document.episodes[index]!;
+    const before = JSON.stringify(base.episodes[index]);
+    const localChange = JSON.stringify(edited) !== before;
+    const serverChange = JSON.stringify(saved) !== before;
+    const name = (episode: ComicDramaEpisode) => `${index + 1}. ${episode.title || t("comicDrama.untitledEpisode")}`;
+    if (localChange) local.push(name(edited));
+    if (serverChange) remote.push(name(saved));
+    if (localChange && serverChange) overlaps.push(name(saved));
+    return localChange ? edited : saved;
+  });
+  const merged = local.length && !overlaps.length ? { ...latest.document, episodes } : undefined;
+  return { local, remote, overlaps, merged };
+}
+
 type DraftStore = {
   drafts: Record<string, Draft | undefined>;
   change: (id: string, base: ComicDramaWorkspace, update: DramaUpdate) => void;
+  rebase: (id: string, compared: Draft, latest: ComicDramaWorkspace) => void;
   discard: (id: string) => void;
 };
 
@@ -51,6 +81,13 @@ export const useComicDramaDrafts = create<DraftStore>(set => ({
           [id]: { base: draft?.base ?? base, document: update(draft?.document ?? base.document) },
         },
       };
+    }),
+  rebase: (id, compared, latest) =>
+    set(state => {
+      if (state.drafts[id] !== compared) return state;
+      const document = compareEpisodeDraft(compared, latest)?.merged;
+      if (!document) return state;
+      return { drafts: { ...state.drafts, [id]: { base: latest, document } } };
     }),
   discard: id => set(state => ({ drafts: { ...state.drafts, [id]: undefined } })),
 }));
@@ -182,8 +219,16 @@ export function appendSceneLine(scene: DramaScene): DramaScene {
 export function withScriptScenes(episode: ComicDramaEpisode, scenes: DramaScene[]): ComicDramaEpisode {
   const sceneIds = new Set(scenes.map(scene => scene.id));
   const validLines = new Set(scenes.flatMap(scene => scene.lines.map(line => line.id)));
+  // A correction shares the line's ID. Keeping it after deletion would turn it into a standalone subtitle.
+  let edit = episode.edit;
+  if (edit?.captions.length) {
+    const previousLines = new Set(episode.scenes.flatMap(scene => scene.lines.map(line => line.id)));
+    const captions = edit.captions.filter(cue => !previousLines.has(cue.id) || validLines.has(cue.id));
+    if (captions.length !== edit.captions.length) edit = { ...edit, captions };
+  }
   return {
     ...episode,
+    edit,
     scenes,
     shots: episode.shots.map(shot => {
       const sceneId = shot.sceneId && sceneIds.has(shot.sceneId) ? shot.sceneId : null;

@@ -9,7 +9,7 @@ import {
   type ComicDramaEpisode,
   type ComicDramaExportRequest,
 } from "@/shared/api/comicDrama";
-import { formatDate, t } from "@/shared/i18n";
+import { formatDate, formatNumber, t } from "@/shared/i18n";
 import { createClientId } from "@/shared/lib/clientId";
 import { Button } from "@/shared/ui/primitives/button";
 import { Checkbox } from "@/shared/ui/primitives/checkbox";
@@ -17,21 +17,26 @@ import { Field, FieldGroup, FieldLabel } from "@/shared/ui/primitives/field";
 import { Notice, Panel, StatusBadge } from "@/shared/ui/PagePrimitives";
 import { LoadingState } from "@/shared/ui/LoadingState";
 import { Select } from "@/shared/ui/Select";
+import { compositionOutput, frameTimeMs } from "../canvas/compositionTimeline";
 import { downloadSubtitleFile, encodeSubtitleFile, validSubtitleCues } from "../canvas/subtitles/subtitleExchange";
 import type { SubtitleCue } from "../canvas/subtitles/subtitleTimeline";
-import { CollectionActions, NumberField, TextField } from "./ComicDramaControls";
+import { CollectionActions, DramaField, NumberField, TextField } from "./ComicDramaControls";
 import { ComicDramaPreview } from "./ComicDramaPreview";
 import type { PickDramaResource, ResolveDramaResource } from "./ComicDramaScript";
 import { videoDialogueBasis } from "./ComicDramaShots";
 import { moveItem, replaceById, type DramaClip, type DramaEdit } from "./comicDramaDraft";
 import { ComicDramaReadOnly } from "./comicDramaReadOnly";
+import { useDramaDeliveryLimits } from "./useDramaDeliveryLimits";
 import {
   analyzeDramaComposition,
   assembleDramaClips,
   captionTiming,
   clipForShot,
   clipOrderChanges,
+  DEFAULT_DRAMA_RESOLUTION,
+  dramaDeliveryBudget,
   dramaTimeline,
+  type DramaResolution,
   EMPTY_EDIT,
   moveClipToShotOrder,
 } from "./comicDramaTimeline";
@@ -78,7 +83,10 @@ export function ComicDramaEdit({
   const intent = useExportIntents(state => state.entries[intentId]);
   const setIntent = useExportIntents(state => state.put);
   const [selectedId, setSelectedId] = useState(shotId);
-  const [burnCaptions, setBurnCaptions] = useState(true);
+  const [burnCaptions, setBurnCaptions] = useState(intent?.input.burnCaptions ?? true);
+  const [resolution, setResolution] = useState<DramaResolution>(
+    intent?.input.composition.output?.resolution ?? DEFAULT_DRAMA_RESOLUTION,
+  );
   const [captionError, setCaptionError] = useState(false);
   const edit = episode.edit ?? EMPTY_EDIT;
   const orderChanges = clipOrderChanges(episode);
@@ -88,30 +96,50 @@ export function ComicDramaEdit({
       ? selectedId
       : edit.clips[0]?.shotId;
   useEffect(() => setSelectedId(shotId), [shotId]);
-  const duration = timeline.at(-1)?.end ?? 0;
+  const capabilities = useDramaDeliveryLimits(projectId, { refresh: true });
+  const limits = capabilities.data;
   const planInput = useMemo(
-    () => analyzeDramaComposition(episode, narrationVoice, style),
-    [episode, narrationVoice, style],
+    () => analyzeDramaComposition(episode, narrationVoice, style, resolution),
+    [episode, narrationVoice, style, resolution],
   );
+  const budget = limits && dramaDeliveryBudget(episode, planInput, limits);
   const readyVisuals = !planInput.missingPictures.length && !planInput.staleClips.length && !!edit.clips.length;
+  const canPlan =
+    capabilities.isSuccess &&
+    !capabilities.isFetching &&
+    !!limits &&
+    limits.resolutions.includes(resolution) &&
+    !!budget &&
+    !budget.previewExceeded &&
+    !planInput.staleClips.length &&
+    !!edit.clips.length;
   const plan = useQuery({
     queryKey: ["comic-drama", projectId, "preview", planInput.request],
     queryFn: ({ signal }) => previewVideoComposition(projectId, planInput.request, signal),
-    enabled: !planInput.staleClips.length && !!edit.clips.length,
+    enabled: canPlan,
     retry: false,
   });
-  // Keep missing shots as timed placeholders. Position available audio against the full edit.
-  const previewPlan = plan.data && {
-    ...plan.data,
-    shots: plan.data.shots.map((shot, index) => ({
-      ...shot,
-      timelineStartMs: timeline.find(item => item.shot.id === edit.clips[index]?.shotId)?.start ?? shot.timelineStartMs,
-    })),
-  };
+  // Only the placeholder preview needs new offsets. Complete edits retain server millisecond rounding.
+  const schedule = canPlan && plan.isSuccess ? plan.data : undefined;
+  const previewPlan =
+    schedule && !readyVisuals
+      ? {
+          ...schedule,
+          shots: schedule.shots.map((shot, index) => ({
+            ...shot,
+            timelineStartMs: Math.floor(
+              timeline.find(item => item.shot.id === edit.clips[index]?.shotId)?.start ?? shot.timelineStartMs,
+            ),
+          })),
+        }
+      : schedule;
+  const duration = readyVisuals && schedule ? schedule.durationMs : Math.floor(timeline.at(-1)?.end ?? 0);
   const captions = captionTiming(previewPlan, planInput.orderedLines, edit.captions);
+  // Without a voice schedule the list can contain only manual edits, not the complete preview SRT.
+  const missingTiming = !previewPlan && planInput.orderedLines.some(lines => lines.length > 0);
   const invalidCaptions =
     captions.length > 0 &&
-    (!validSubtitleCues(captions, Math.ceil(duration)) || captions.some(caption => /[\t\r]/u.test(caption.text)));
+    (!validSubtitleCues(captions, duration) || captions.some(caption => /[\t\r]/u.test(caption.text)));
   const operationsKey = ["comic-drama-operations", projectId, "exports", episode.id];
   const exportJob = useMutation({
     mutationFn: ({ input, key }: ExportIntent) => exportComicDrama(projectId, input, key),
@@ -144,7 +172,9 @@ export function ComicDramaEdit({
   const exports = receipt && !history.some(item => item.id === receipt.id) ? [receipt, ...history] : history;
   const canExport =
     readyVisuals &&
-    plan.isSuccess &&
+    !!schedule &&
+    !plan.isFetching &&
+    budget?.exceeded === false &&
     !planInput.stalePictures.length &&
     !planInput.staleNativeVoices.length &&
     !planInput.missingLines.length &&
@@ -193,7 +223,7 @@ export function ComicDramaEdit({
   }
   function downloadCaptions() {
     try {
-      downloadSubtitleFile(encodeSubtitleFile(captions, Math.ceil(duration), "SRT"), "SRT");
+      downloadSubtitleFile(encodeSubtitleFile(captions, duration, "SRT"), "SRT");
       setCaptionError(false);
     } catch {
       setCaptionError(true);
@@ -374,7 +404,7 @@ export function ComicDramaEdit({
             onShot={onShot}
           />
           {plan.isFetching && readyVisuals ? <LoadingState compact label={t("video.edit.preparingPreview")} /> : null}
-          {plan.error ? (
+          {canPlan && plan.error ? (
             <Notice tone="warning">
               <p>{plan.error.message}</p>
               <Button type="button" size="sm" variant="outline" onClick={() => void plan.refetch()}>
@@ -399,6 +429,7 @@ export function ComicDramaEdit({
                       size="sm"
                       variant="outline"
                       disabled={readOnly}
+                      id={`comic-clip-sync-${shot.id}`}
                       onClick={() => syncClip(shot.id)}
                     >
                       {t("comicDrama.syncClip")} · {shot.title}
@@ -454,6 +485,114 @@ export function ComicDramaEdit({
           ) : null}
         </Panel>
         <Panel
+          title={t("video.edit.outputSettings")}
+          actions={
+            <Button
+              type="button"
+              disabled={readOnly || exportJob.isPending || (!canExport && !intent)}
+              onClick={requestExport}
+            >
+              {intent ? t("comicDrama.checkExport") : t("comicDrama.exportMp4")}
+            </Button>
+          }
+        >
+          {capabilities.isFetching ? <LoadingState compact label={t("video.edit.readingCapabilities")} /> : null}
+          {capabilities.error ? (
+            <Notice tone="danger">
+              <p>{capabilities.error.message}</p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={capabilities.isFetching}
+                onClick={() => void capabilities.refetch()}
+              >
+                {t("common.retryRead")}
+              </Button>
+            </Notice>
+          ) : null}
+          {limits && budget ? (
+            <>
+              <FieldGroup className="comic-drama-field-row flex-row">
+                <DramaField label={t("video.edit.resolution")}>
+                  {id => (
+                    <Select
+                      id={id}
+                      disabled={readOnly || !!intent || !capabilities.isSuccess || capabilities.isFetching}
+                      value={resolution}
+                      onChange={event => {
+                        const selected = limits.resolutions.find(item => item === event.target.value);
+                        if (selected) setResolution(selected);
+                      }}
+                    >
+                      {limits.resolutions.map(value => {
+                        const { width, height } = compositionOutput(value, "9:16");
+                        return (
+                          <option key={value} value={value}>
+                            {value.toLowerCase()} · {width} × {height}
+                          </option>
+                        );
+                      })}
+                    </Select>
+                  )}
+                </DramaField>
+                <Field orientation="horizontal" className="comic-drama-checkbox">
+                  <Checkbox
+                    checked={burnCaptions}
+                    disabled={readOnly || !!intent}
+                    id="comic-burn-captions"
+                    onCheckedChange={checked => setBurnCaptions(checked === true)}
+                  />
+                  <FieldLabel htmlFor="comic-burn-captions">{t("comicDrama.burnCaptions")}</FieldLabel>
+                </Field>
+              </FieldGroup>
+              <div className="comic-drama-actions">
+                <StatusBadge tone={budget.overDuration ? "danger" : "neutral"}>
+                  {t("comicDrama.deliveryDuration", {
+                    0: formatNumber(budget.durationMs / 1000),
+                    1: formatNumber(Math.floor(frameTimeMs(limits.maxFrames)) / 1000),
+                  })}
+                </StatusBadge>
+                <StatusBadge tone={budget.overShots ? "danger" : "neutral"}>
+                  {t("comicDrama.deliveryShots", { 0: budget.shots, 1: limits.maxShots })}
+                </StatusBadge>
+                <StatusBadge tone={budget.overLines ? "danger" : "neutral"}>
+                  {t("comicDrama.deliveryLines", { 0: budget.lines, 1: limits.maxLines })}
+                </StatusBadge>
+                <StatusBadge tone={budget.overSubtitles ? "danger" : "neutral"}>
+                  {t("comicDrama.deliverySubtitles", { 0: budget.subtitles, 1: limits.maxSubtitles })}
+                </StatusBadge>
+              </div>
+              {budget.exceeded ? (
+                <Notice tone="danger" title={t("comicDrama.deliveryOverBudget")}>
+                  {budget.overDuration ? (
+                    <p>{t("comicDrama.deliveryTrim", { 0: budget.frames - limits.maxFrames })}</p>
+                  ) : null}
+                  {budget.overShots ? (
+                    <p>{t("comicDrama.deliveryReduceShots", { 0: budget.shots - limits.maxShots })}</p>
+                  ) : null}
+                  {budget.overLines ? (
+                    <p>{t("comicDrama.deliveryReduceLines", { 0: budget.lines - limits.maxLines })}</p>
+                  ) : null}
+                  {budget.overSubtitles ? (
+                    <p>{t("comicDrama.deliveryReduceSubtitles", { 0: budget.subtitles - limits.maxSubtitles })}</p>
+                  ) : null}
+                </Notice>
+              ) : null}
+            </>
+          ) : null}
+          {intent && !exportJob.isPending ? (
+            <Notice tone="warning">
+              {t("comicDrama.deliveryPending", {
+                0: intent.input.expectedVersion,
+                1: (intent.input.composition.output?.resolution ?? DEFAULT_DRAMA_RESOLUTION).toLowerCase(),
+              })}
+            </Notice>
+          ) : null}
+          {unsaved && !intent ? <p>{t("comicDrama.saveBeforeExport")}</p> : null}
+          {exportJob.error ? <Notice tone="danger">{exportJob.error.message}</Notice> : null}
+        </Panel>
+        <Panel
           title={t("video.edit.captionsTab")}
           actions={
             <Button
@@ -470,7 +609,7 @@ export function ComicDramaEdit({
                       id: createClientId(),
                       text: "",
                       startMs: 0,
-                      endMs: Math.max(100, Math.min(1000, Math.floor(duration))),
+                      endMs: Math.max(100, Math.min(1000, duration)),
                     },
                   ],
                 }))
@@ -509,14 +648,14 @@ export function ComicDramaEdit({
                           label={t("comicDrama.clipStart")}
                           value={caption.startMs}
                           min={0}
-                          max={Math.ceil(duration)}
+                          max={duration}
                           onChange={startMs => updateCaption({ startMs })}
                         />
                         <NumberField
                           label={t("comicDrama.captionEnd")}
                           value={caption.endMs}
                           min={1}
-                          max={Math.ceil(duration)}
+                          max={duration}
                           onChange={endMs => updateCaption({ endMs })}
                         />
                       </div>
@@ -542,19 +681,10 @@ export function ComicDramaEdit({
               );
             })}
           </ol>
-          <Field orientation="horizontal" className="comic-drama-checkbox">
-            <Checkbox
-              checked={burnCaptions}
-              disabled={readOnly}
-              id="comic-burn-captions"
-              onCheckedChange={checked => setBurnCaptions(checked === true)}
-            />
-            <FieldLabel htmlFor="comic-burn-captions">{t("comicDrama.burnCaptions")}</FieldLabel>
-          </Field>
           <Button
             type="button"
             variant="outline"
-            disabled={!captions.length || invalidCaptions}
+            disabled={!captions.length || missingTiming || invalidCaptions}
             onClick={downloadCaptions}
           >
             {t("comicDrama.downloadPreviewSrt")}
@@ -563,20 +693,7 @@ export function ComicDramaEdit({
         </Panel>
       </section>
       <section className="comic-drama-stack comic-drama-export">
-        <Panel
-          title={t("comicDrama.exports")}
-          actions={
-            <Button
-              type="button"
-              disabled={readOnly || exportJob.isPending || (!canExport && !intent)}
-              onClick={requestExport}
-            >
-              {intent ? t("comicDrama.checkExport") : t("comicDrama.exportMp4")}
-            </Button>
-          }
-        >
-          {unsaved ? <p>{t("comicDrama.saveBeforeExport")}</p> : null}
-          {exportJob.error ? <Notice tone="danger">{exportJob.error.message}</Notice> : null}
+        <Panel title={t("comicDrama.exports")}>
           {operations.isPending ? <LoadingState compact label={t("common.loading")} /> : null}
           {operations.error ? (
             <Notice tone="danger">

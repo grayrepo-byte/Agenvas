@@ -7,6 +7,7 @@ import {
   assembleDramaClips,
   captionTiming,
   clipOrderChanges,
+  dramaDeliveryBudget,
   dramaTimeline,
   moveClipToShotOrder,
 } from "./comicDramaTimeline";
@@ -35,6 +36,68 @@ function example() {
 }
 
 describe("Comic drama timelines", () => {
+  it("counts frames per clip, shared lines once and only additional authored subtitles", () => {
+    const episode = example();
+    const line = episode.scenes[0]?.lines[0];
+    if (!line) throw new Error("Missing voice");
+    const edit = {
+      ...episode.edit,
+      clips: episode.edit.clips.map(clip => ({ ...clip, durationMs: 166 })),
+      captions: [
+        { id: line.id, text: "Correction", startMs: 10, endMs: 100 },
+        { id: "manual", text: "Location", startMs: 110, endMs: 260 },
+      ],
+    };
+    const draft = { ...episode, edit };
+    const plan = analyzeDramaComposition(draft, "reader", "ink", "2160P");
+    const limits = { maxFrames: 8, maxLines: 1, maxShots: 2, maxSubtitles: 2 };
+    expect(plan.request.output).toEqual({ resolution: "2160P", aspectRatio: "9:16" });
+    expect(dramaDeliveryBudget(draft, plan, limits)).toMatchObject({
+      shots: 2,
+      lines: 1,
+      subtitles: 2,
+      frames: 8,
+      durationMs: 266,
+      exceeded: false,
+      previewExceeded: false,
+    });
+    expect(dramaDeliveryBudget(draft, plan, { ...limits, maxSubtitles: 1 })).toMatchObject({
+      overSubtitles: true,
+      exceeded: true,
+      previewExceeded: false,
+    });
+    expect(dramaDeliveryBudget(draft, plan, { maxFrames: 7, maxLines: 0, maxShots: 1, maxSubtitles: 1 })).toMatchObject(
+      {
+        overDuration: true,
+        overShots: true,
+        overLines: true,
+        overSubtitles: true,
+        exceeded: true,
+        previewExceeded: true,
+      },
+    );
+  });
+
+  it("reserves missing shots for final output without preventing preview of the available clips", () => {
+    const episode = example();
+    const draft = { ...episode, edit: { ...episode.edit, clips: episode.edit.clips.slice(0, 1) } };
+    const plan = analyzeDramaComposition(draft, "reader", "ink");
+    expect(plan.request.output).toEqual({ resolution: "720P", aspectRatio: "9:16" });
+    expect(
+      dramaDeliveryBudget(draft, plan, { maxFrames: 150, maxLines: 1, maxShots: 1, maxSubtitles: 1 }),
+    ).toMatchObject({
+      shots: 2,
+      frames: 300,
+      durationMs: 10_000,
+      lines: 1,
+      subtitles: 1,
+      overDuration: true,
+      overShots: true,
+      exceeded: true,
+      previewExceeded: false,
+    });
+  });
+
   it("places shared narration once across a still-to-video cut and tracks native dialogue independently", () => {
     const episode = example();
     const [still, video] = episode.shots;
