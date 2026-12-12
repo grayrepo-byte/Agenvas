@@ -1,6 +1,6 @@
 import { useContext, useEffect, useMemo, useState } from "react";
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError, assetContentUrl, getTask, listArtifactVersions, previewVideoComposition } from "@/shared/api/client";
+import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError, assetContentUrl, previewVideoComposition } from "@/shared/api/client";
 import { create } from "zustand";
 import {
   exportComicDrama,
@@ -19,7 +19,7 @@ import { LoadingState } from "@/shared/ui/LoadingState";
 import { Select } from "@/shared/ui/Select";
 import { compositionOutput, frameTimeMs } from "../canvas/compositionTimeline";
 import { downloadSubtitleFile, encodeSubtitleFile, validSubtitleCues } from "../canvas/subtitles/subtitleExchange";
-import type { SubtitleCue } from "../canvas/subtitles/subtitleTimeline";
+import { deliveryStem, episodeCode, readDeliveryArchive } from "./comicDramaDeliveryStatus";
 import { CollectionActions, DramaField, NumberField, TextField } from "./ComicDramaControls";
 import { ComicDramaPreview } from "./ComicDramaPreview";
 import type { PickDramaResource, ResolveDramaResource } from "./ComicDramaScript";
@@ -54,6 +54,7 @@ export function ComicDramaEdit({
   projectId,
   ownerId,
   episode,
+  episodeNumber = 1,
   style,
   narrationVoice,
   savedVersion,
@@ -67,6 +68,7 @@ export function ComicDramaEdit({
   projectId: string;
   ownerId: string;
   episode: ComicDramaEpisode;
+  episodeNumber?: number;
   style: string;
   narrationVoice: string;
   savedVersion: number;
@@ -146,6 +148,7 @@ export function ComicDramaEdit({
     onSuccess: () => {
       setIntent(intentId, undefined);
       void queryClient.invalidateQueries({ queryKey: operationsKey });
+      void queryClient.invalidateQueries({ queryKey: ["comic-drama-operations", projectId, "delivery"] });
       void queryClient.invalidateQueries({ queryKey: ["comic-drama-operations", projectId, "activity"] });
     },
     onError: error => {
@@ -223,7 +226,11 @@ export function ComicDramaEdit({
   }
   function downloadCaptions() {
     try {
-      downloadSubtitleFile(encodeSubtitleFile(captions, duration, "SRT"), "SRT");
+      downloadSubtitleFile(
+        encodeSubtitleFile(captions, duration, "SRT"),
+        "SRT",
+        `${episodeCode(episodeNumber)}_preview_${resolution}`,
+      );
       setCaptionError(false);
     } catch {
       setCaptionError(true);
@@ -730,18 +737,13 @@ export function ComicDramaEdit({
                 </StatusBadge>
                 {operation.errorCode ? <small>{operation.errorCode}</small> : null}
                 {operation.resultAssetId ? (
-                  <Button variant="outline" size="sm" asChild>
-                    <a href={assetContentUrl(projectId, operation.resultAssetId)} download={`${episode.title}.mp4`}>
-                      {t("videoStudio.download")}
-                    </a>
-                  </Button>
-                ) : null}
-                {operation.status === "SUCCEEDED" && operation.resultVersionId && operation.resultAssetId ? (
-                  <ArchivedExportCaptions
+                  <ArchivedExport
                     ownerId={ownerId}
                     projectId={projectId}
+                    episodeNumber={episodeNumber}
+                    basisVersion={operation.basisVersion}
                     taskId={operation.taskId}
-                    versionId={operation.resultVersionId}
+                    versionId={operation.status === "SUCCEEDED" ? operation.resultVersionId : null}
                     assetId={operation.resultAssetId}
                   />
                 ) : null}
@@ -765,96 +767,79 @@ export function ComicDramaEdit({
   );
 }
 
-function ArchivedExportCaptions({
+function ArchivedExport({
   ownerId,
   projectId,
+  episodeNumber,
+  basisVersion,
   taskId,
   versionId,
   assetId,
 }: {
   ownerId: string;
   projectId: string;
+  episodeNumber: number;
+  basisVersion: number;
   taskId: string;
-  versionId: string;
+  versionId: string | null;
   assetId: string;
 }) {
   const [requested, setRequested] = useState(false);
   const archived = useQuery({
-    queryKey: ["comic-drama-export-captions", ownerId, projectId, taskId, versionId],
-    queryFn: () => readArchivedSrt(projectId, taskId, versionId, assetId),
-    enabled: requested,
+    queryKey: ["comic-drama-export-captions", ownerId, projectId, taskId, versionId, assetId],
+    queryFn: versionId ? ({ signal }) => readDeliveryArchive(projectId, taskId, versionId, assetId, signal) : skipToken,
+    enabled: requested && !!versionId,
     staleTime: Infinity,
     retry: false,
   });
-  if (requested && archived.isSuccess && archived.data === null) {
-    return <small role="status">{t("comicDrama.noArchivedCaptions")}</small>;
-  }
+  const stem = deliveryStem(episodeNumber, basisVersion, archived.data?.resolution);
+  const url = assetContentUrl(projectId, assetId);
   return (
     <>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        disabled={requested && archived.isFetching}
-        onClick={() => {
-          if (archived.data) downloadSubtitleFile(archived.data, "SRT");
-          else if (requested) void archived.refetch();
-          else setRequested(true);
-        }}
-      >
-        {archived.data
-          ? t("comicDrama.downloadArchivedSrt")
-          : requested && archived.isFetching
-            ? t("common.loading")
-            : requested && archived.isError
-              ? t("common.retryRead")
-              : t("comicDrama.viewArchivedCaptions")}
+      <Button variant="outline" size="sm" asChild>
+        <a
+          href={url}
+          download={`${stem}.mp4`}
+          onClick={async event => {
+            if (!versionId || archived.data || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            // Fetch metadata lazily. An unavailable subtitle track must not prevent a video download.
+            event.preventDefault();
+            const result = await archived.refetch({ cancelRefetch: false });
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = `${deliveryStem(episodeNumber, basisVersion, result.data?.resolution)}.mp4`;
+            document.body.append(link);
+            link.click();
+            link.remove();
+          }}
+        >
+          {t("videoStudio.download")}
+        </a>
       </Button>
+      {!versionId ? null : archived.data?.srt === null ? (
+        <small role="status">{t("comicDrama.noArchivedCaptions")}</small>
+      ) : (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={archived.isFetching}
+          onClick={() => {
+            if (archived.data?.srt) downloadSubtitleFile(archived.data.srt, "SRT", stem);
+            else if (requested) void archived.refetch();
+            else setRequested(true);
+          }}
+        >
+          {archived.data?.srt
+            ? t("comicDrama.downloadArchivedSrt")
+            : archived.isFetching
+              ? t("common.loading")
+              : requested && archived.isError
+                ? t("common.retryRead")
+                : t("comicDrama.viewArchivedCaptions")}
+        </Button>
+      )}
       {requested && archived.error ? <small role="alert">{archived.error.message}</small> : null}
     </>
-  );
-}
-
-async function readArchivedSrt(projectId: string, taskId: string, versionId: string, assetId: string) {
-  const task = await getTask(projectId, taskId);
-  const artifactId = task.output?.artifactId;
-  // The receipt and the Task both point at the immutable render that produced this download.
-  if (task.status !== "SUCCEEDED" || !artifactId || task.output?.artifactVersionId !== versionId) {
-    throw new Error(t("comicDrama.archivedCaptionsUnavailable"));
-  }
-  const versions = await listArtifactVersions(projectId, artifactId);
-  const content = versions.items.find(item => item.id === versionId)?.content;
-  if (!content || !("sourceTaskId" in content) || content.sourceTaskId !== taskId || content.assetId !== assetId) {
-    throw new Error(t("comicDrama.archivedCaptionsUnavailable"));
-  }
-  const composition = content.parameters.videoComposition;
-  if (typeof composition !== "object" || composition === null || !("subtitles" in composition)) return null;
-  const { subtitles } = composition;
-  if (Array.isArray(subtitles) && subtitles.length === 0) return null;
-  if (
-    !Array.isArray(subtitles) ||
-    !subtitles.every(isSubtitleCue) ||
-    !("durationMs" in composition) ||
-    typeof composition.durationMs !== "number"
-  ) {
-    throw new Error(t("comicDrama.archivedCaptionsUnavailable"));
-  }
-  try {
-    return encodeSubtitleFile(subtitles, composition.durationMs, "SRT");
-  } catch {
-    throw new Error(t("comicDrama.archivedCaptionsUnavailable"));
-  }
-}
-
-function isSubtitleCue(value: unknown): value is SubtitleCue {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "text" in value &&
-    typeof value.text === "string" &&
-    "startMs" in value &&
-    typeof value.startMs === "number" &&
-    "endMs" in value &&
-    typeof value.endMs === "number"
   );
 }

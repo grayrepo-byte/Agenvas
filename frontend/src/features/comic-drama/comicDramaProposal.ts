@@ -57,6 +57,7 @@ function sceneFrom(value: unknown, operationId: string, index: number): ComicDra
     title: text(scene.title, 160, true),
     location: text(scene.location, 160),
     time: text(scene.time, 120),
+    ...(scene.weather ? { weather: text(scene.weather, 120) } : {}),
     action: text(scene.action, 4_000),
     lines: items(scene.lines, 60).map((value, lineIndex) => {
       const line = object(value);

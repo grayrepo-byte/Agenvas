@@ -55,7 +55,7 @@ export function appearanceBasis(shot: DramaShot, episode: ComicDramaEpisode, sty
     shot.description,
     shot.framing,
     shot.referenceVersionIds,
-    scene ? [scene.title, scene.location, scene.time, scene.action] : [],
+    scene ? [scene.title, scene.location, scene.time, scene.action, ...(scene.weather ? [scene.weather] : [])] : [],
     shot.characterLooks?.map(look => [look.characterId, look.characterVersion, look.lookId]) ?? [],
   ]);
 }

@@ -6,6 +6,8 @@ type Schemas = components["schemas"];
 
 export type ComicDramaWorkspace = Schemas["ComicDramaWorkspace"];
 export type ComicDramaDocument = Schemas["ComicDramaDocument"];
+export type ComicDramaBudget = Schemas["ComicDramaBudget"];
+export type ComicDramaReview = Schemas["ComicDramaReview"];
 export type ComicDramaChapter = Schemas["ComicDramaChapter"];
 export type ComicDramaChapterProgress = Schemas["ComicDramaChapterProgress"];
 export type ComicDramaEpisode = Schemas["ComicDramaEpisode"];
@@ -61,8 +63,12 @@ export function listComicDramaRevisions(projectId: string, beforeVersion?: numbe
   return readJson(`${path(projectId)}/revisions${suffix}`, t("api.errors.projectResourcesUnavailable"));
 }
 
-export function getComicDramaRevision(projectId: string, version: number): Promise<ComicDramaWorkspace> {
-  return readJson(`${path(projectId)}/revisions/${version}`, t("api.errors.projectResourcesUnavailable"));
+export function getComicDramaRevision(
+  projectId: string,
+  version: number,
+  signal?: AbortSignal,
+): Promise<ComicDramaWorkspace> {
+  return readJson(`${path(projectId)}/revisions/${version}`, t("api.errors.projectResourcesUnavailable"), signal);
 }
 
 export function getComicDramaChapterRevision(
@@ -101,6 +107,7 @@ export function listComicDramaOperations(
     activeOnly?: boolean;
     beforeOperationId?: string;
   } = {},
+  signal?: AbortSignal,
 ): Promise<ComicDramaOperation[]> {
   const query = new URLSearchParams();
   if (filters.episodeId) query.set("episodeId", filters.episodeId);
@@ -111,7 +118,7 @@ export function listComicDramaOperations(
   if (filters.rangeEnd !== undefined) query.set("rangeEnd", String(filters.rangeEnd));
   if (filters.activeOnly) query.set("activeOnly", "true");
   if (filters.beforeOperationId) query.set("beforeOperationId", filters.beforeOperationId);
-  return readJson(`${path(projectId)}/operations?${query}`, t("api.errors.projectResourcesUnavailable"));
+  return readJson(`${path(projectId)}/operations?${query}`, t("api.errors.projectResourcesUnavailable"), signal);
 }
 
 export function getComicDramaOperation(projectId: string, operationId: string): Promise<ComicDramaOperation> {

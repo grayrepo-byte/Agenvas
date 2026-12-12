@@ -44,13 +44,13 @@ export function encodeSubtitleFile(cues: readonly SubtitleCue[], durationMs: num
   if (new TextEncoder().encode(contents).byteLength > SUBTITLE_MAX_FILE_BYTES) throw new Error("SUBTITLE_INVALID_FILE");
   return contents;
 }
-export function downloadSubtitleFile(contents: string, format: SubtitleFormat) {
+export function downloadSubtitleFile(contents: string, format: SubtitleFormat, stem = "subtitles") {
   const url = URL.createObjectURL(
     new Blob([contents], { type: format === "VTT" ? "text/vtt;charset=utf-8" : "application/x-subrip;charset=utf-8" }),
   );
   const link = document.createElement("a");
   link.href = url;
-  link.download = `subtitles.${format.toLowerCase()}`;
+  link.download = `${stem}.${format.toLowerCase()}`;
   document.body.append(link);
   link.click();
   link.remove();

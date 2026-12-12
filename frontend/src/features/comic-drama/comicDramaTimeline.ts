@@ -162,7 +162,7 @@ export function analyzeDramaComposition(
   };
 }
 
-function clipFrames(durationMs: number) {
+export function clipFrames(durationMs: number) {
   return Math.floor((durationMs * COMPOSITION_FPS) / 1000);
 }
 

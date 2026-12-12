@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useBeforeUnload, useLocation, useParams, useSearchParams } from "react-router";
 import { ArrowLeft, ClockCounterClockwise, FloppyDisk, Stack } from "@/shared/ui/icons";
@@ -32,6 +32,9 @@ import { ComicDramaEdit } from "./ComicDramaEdit";
 import { ComicDramaResourcePicker, type ChosenResource } from "./ComicDramaResourcePicker";
 import { ComicDramaTextCandidates } from "./ComicDramaTextCandidates";
 import { ComicDramaActivity } from "./ComicDramaActivity";
+import { ComicDramaRecovery, DRAMA_AUTOSAVE_MS } from "./ComicDramaRecovery";
+import { backupDraft, removeBackup } from "./comicDramaBackup";
+import { ComicDramaSplit } from "./ComicDramaSplit";
 import { ComicDramaProduction } from "./ComicDramaProduction";
 import { ComicDramaMediaPanel } from "./ComicDramaMediaPanel";
 import { ComicDramaReadOnly } from "./comicDramaReadOnly";
@@ -47,6 +50,7 @@ import {
   parseAnalysisScope,
   replaceById,
   useComicDramaDrafts,
+  type DramaDraft,
   type DramaSource,
   type DramaUpdate,
 } from "./comicDramaDraft";
@@ -69,6 +73,7 @@ export function ComicDramaPage() {
 }
 
 function ComicDramaWorkspacePage({ projectId }: { projectId: string }) {
+  const client = useQueryClient();
   const session = useQuery({ queryKey: ["auth", "me"], queryFn: getCurrentUser, retry: false });
   useComicDramaEvents(projectId, session.isSuccess);
   const project = useQuery({
@@ -79,7 +84,12 @@ function ComicDramaWorkspacePage({ projectId }: { projectId: string }) {
   });
   const workspace = useQuery({
     queryKey: ["comic-drama", projectId],
-    queryFn: ({ signal }) => getComicDrama(projectId, signal),
+    queryFn: async ({ signal }) => {
+      const result = await getComicDrama(projectId, signal);
+      // A GET begun before a successful PUT can finish afterwards, especially on SSE reconnect.
+      const current = client.getQueryData<ComicDramaWorkspace>(["comic-drama", projectId]);
+      return current && current.version > result.version ? current : result;
+    },
     enabled: session.isSuccess,
     retry: false,
   });
@@ -116,6 +126,7 @@ function ComicDramaWorkspacePage({ projectId }: { projectId: string }) {
           <ComicDramaEditor
             projectId={projectId}
             ownerId={session.data.id}
+            projectName={project.data.name}
             saved={workspace.data}
             archived={project.data.status === "ARCHIVED"}
           />
@@ -128,11 +139,13 @@ function ComicDramaWorkspacePage({ projectId }: { projectId: string }) {
 function ComicDramaEditor({
   projectId,
   ownerId,
+  projectName,
   saved,
   archived,
 }: {
   projectId: string;
   ownerId: string;
+  projectName: string;
   saved: ComicDramaWorkspace;
   archived: boolean;
 }) {
@@ -169,8 +182,14 @@ function ComicDramaEditor({
   const sceneId = params.get("scene") ?? undefined;
   const shotId = params.get("shot") ?? undefined;
   const { data: limits } = useDramaDeliveryLimits(projectId, {
-    enabled: section === "shots" && !!episode?.shots.length,
+    enabled: (section === "shots" || section === "edit") && !!episode?.shots.length,
   });
+
+  // An episode may have been open as an unsaved split. Its old targets only become
+  // visible to the history endpoint after this revision has reached the server.
+  useEffect(() => {
+    void queryClient.invalidateQueries({ queryKey: ["comic-drama-operations", projectId, "media-history"] });
+  }, [queryClient, projectId, saved.version]);
 
   useBeforeUnload(event => {
     if (draft) {
@@ -237,11 +256,25 @@ function ComicDramaEditor({
     );
     void queryClient.invalidateQueries({ queryKey: ["comic-drama", projectId, "revisions"] });
   }
+  const [cleanupFailed, setCleanupFailed] = useState(false);
+  const lastSave = useRef<{ slot: string; result: ComicDramaWorkspace } | null>(null);
+  function clearBackup(snapshot: DramaDraft) {
+    if (typeof indexedDB === "undefined") return;
+    void removeBackup(snapshot.slot).catch(() => setCleanupFailed(true));
+  }
   const save = useMutation({
-    mutationFn: (request: { expectedVersion: number; document: typeof current }) => saveComicDrama(projectId, request),
-    onSuccess: result => {
+    mutationFn: ({ snapshot }: { snapshot: DramaDraft; automatic: boolean }) =>
+      saveComicDrama(projectId, { expectedVersion: snapshot.base.version, document: snapshot.document }),
+    onSuccess: (result, { snapshot }) => {
       recordWorkspace(result);
-      useComicDramaDrafts.getState().discard(key);
+      useComicDramaDrafts.getState().acknowledge(key, snapshot, result);
+      lastSave.current = { slot: snapshot.slot, result };
+      const active = useComicDramaDrafts.getState().drafts[key];
+      if (active?.slot !== snapshot.slot) clearBackup(snapshot);
+      else if (active.base === result) {
+        // The editor may already have unmounted. Persist the advanced base even then.
+        void backupDraft(key, active).catch(() => setCleanupFailed(true));
+      }
       setComparison(undefined);
     },
     onError: error => {
@@ -259,9 +292,15 @@ function ComicDramaEditor({
       select("story", result.document.episodes[0]?.id);
     },
   });
-  const writable = !archived && !save.isPending && !example.isPending;
-  const patch = (update: DramaUpdate) => {
-    if (writable) useComicDramaDrafts.getState().change(key, saved, update);
+  const blockingSave = save.isPending && !save.variables.automatic;
+  const writable = !archived && !blockingSave && !example.isPending;
+  const patch = (update: DramaUpdate, manual = false) => {
+    if (!writable) return;
+    // A resource picker can retain its callback beyond the save that cleared this branch.
+    // Reuse only our own acknowledgement, never an unrelated server snapshot.
+    const accepted = lastSave.current;
+    const base = accepted && accepted.slot === draft?.slot ? accepted.result : saved;
+    useComicDramaDrafts.getState().change(key, base, update, manual);
   };
   const updateEpisode = (update: (episode: ComicDramaEpisode) => ComicDramaEpisode) => {
     if (episode) patch(document => ({ ...document, episodes: replaceById(document.episodes, episode.id, update) }));
@@ -286,7 +325,7 @@ function ComicDramaEditor({
       else if (value) next.set(field, value);
     }
     setParams(next, { replace: true });
-    // Keep navigation only. Text, references and command inputs stay out of browser storage.
+    // Keep this location pointer independent of the scoped IndexedDB recovery document.
     const remembered = new URLSearchParams();
     for (const key of ["view", "episode", "scene", "shot"]) {
       const value = next.get(key);
@@ -309,6 +348,12 @@ function ComicDramaEditor({
     if (writable) setPicker({ kind, choose });
   };
   const versionConflict = Boolean(draft && saved.version > draft.base.version);
+  const { mutate: submitSave, isPending: saving, isError: saveFailed } = save;
+  useEffect(() => {
+    if (!draft || draft.manual || !writable || saving || saveFailed || versionConflict || comparison || picker) return;
+    const timer = window.setTimeout(() => submitSave({ snapshot: draft, automatic: true }), DRAMA_AUTOSAVE_MS);
+    return () => window.clearTimeout(timer);
+  }, [draft, writable, saving, saveFailed, versionConflict, comparison, picker, submitSave]);
   const comparingLatest = versionConflict && comparison?.version === saved.version;
   const changes = comparingLatest && draft ? compareEpisodeDraft(draft, saved) : undefined;
   const sourceAction =
@@ -367,19 +412,39 @@ function ComicDramaEditor({
           >
             <ClockCounterClockwise aria-hidden />
           </Button>
-          <span className="comic-drama-save-state" role="status">
+          <span
+            className="comic-drama-save-state"
+            role="status"
+            title={
+              archived || draft?.manual || versionConflict || saveFailed
+                ? undefined
+                : t("comicDrama.autosaveHint", { 0: DRAMA_AUTOSAVE_MS / 1000 })
+            }
+          >
             {save.isPending ? t("comicDrama.saving") : draft ? t("common.unsavedChanges") : t("common.saved")}
           </span>
           <Button
             type="button"
-            disabled={!draft || !writable || versionConflict}
-            onClick={() => save.mutate({ expectedVersion: workspace.version, document: current })}
+            disabled={!draft || !writable || saving || versionConflict}
+            onClick={() => draft && submitSave({ snapshot: draft, automatic: false })}
           >
             <FloppyDisk data-icon="inline-start" aria-hidden />
             {t("comicDrama.save")}
           </Button>
         </div>
       </div>
+      {!archived ? (
+        <ComicDramaRecovery
+          scope={key}
+          projectId={projectId}
+          saved={saved}
+          draft={draft}
+          busy={saving || !writable}
+          onRecover={save.reset}
+        />
+      ) : null}
+      {cleanupFailed ? <Notice tone="warning">{t("comicDrama.cleanupFailed")}</Notice> : null}
+      {draft?.manual && !versionConflict ? <Notice>{t("comicDrama.manualDraft")}</Notice> : null}
       {save.error ? (
         <Notice tone="danger" title={t("storyboard.saveFailed")}>
           <p>{save.error.message}</p>
@@ -419,7 +484,28 @@ function ComicDramaEditor({
           </Button>
         </Notice>
       ) : null}
-      <div inert={save.isPending || example.isPending} className="comic-drama-content">
+      {!archived && episode && episode.shots.length > 1 && limits && (section === "edit" || section === "shots") ? (
+        <ComicDramaSplit
+          key={episode.id}
+          episode={episode}
+          limits={limits}
+          episodeCount={current.episodes.length}
+          narrationVoice={current.narrationVoice}
+          disabled={!writable || saving || versionConflict}
+          onApply={parts => {
+            patch(
+              document => ({
+                ...document,
+                episodes: document.episodes.flatMap(item => (item.id === episode.id ? parts : [item])),
+              }),
+              true,
+            );
+            select(section, episode.id, { shot: null, scene: null });
+            setShotFilters(ALL_SHOTS);
+          }}
+        />
+      ) : null}
+      <div inert={blockingSave || example.isPending} className="comic-drama-content">
         {example.error ? <Notice tone="danger">{example.error.message}</Notice> : null}
         {example.isPending ? <LoadingState compact label={t("common.loading")} /> : null}
         <ComicDramaTextCandidates
@@ -526,6 +612,8 @@ function ComicDramaEditor({
                     episode={episode}
                     shotId={activeShotId}
                     disabled={!writable || !!draft}
+                    resolve={resolve}
+                    saving={!writable && !archived}
                     onAdopt={patch}
                   />
                 )}
@@ -538,6 +626,7 @@ function ComicDramaEditor({
         <TabsContent value="edit">
           {episode ? (
             <ComicDramaEdit
+              episodeNumber={current.episodes.indexOf(episode) + 1}
               key={episode.id}
               projectId={projectId}
               ownerId={ownerId}
@@ -581,6 +670,8 @@ function ComicDramaEditor({
       ) : null}
       {production && episode ? (
         <ComicDramaProduction
+          projectName={projectName}
+          onUpdate={patch}
           projectId={projectId}
           document={current}
           episodeId={episode.id}
@@ -659,8 +750,9 @@ function ComicDramaEditor({
                   <Button
                     type="button"
                     variant="outline"
-                    disabled={!comparingLatest || !writable}
+                    disabled={!comparingLatest || !writable || saving}
                     onClick={() => {
+                      if (draft) clearBackup(draft);
                       useComicDramaDrafts.getState().discard(key);
                       save.reset();
                       setComparison(undefined);
@@ -671,7 +763,7 @@ function ComicDramaEditor({
                   {draft && changes?.merged ? (
                     <Button
                       type="button"
-                      disabled={!writable}
+                      disabled={!writable || saving}
                       onClick={() => {
                         useComicDramaDrafts.getState().rebase(key, draft, saved);
                         save.reset();
@@ -685,9 +777,9 @@ function ComicDramaEditor({
               ) : (
                 <Button
                   type="button"
-                  disabled={!writable}
+                  disabled={!writable || saving}
                   onClick={() => {
-                    patch(() => comparison.document);
+                    patch(() => comparison.document, true);
                     setComparison(undefined);
                   }}
                 >
@@ -700,7 +792,7 @@ function ComicDramaEditor({
       ) : null}
     </Tabs>
   );
-  return <ComicDramaReadOnly value={archived}>{editor}</ComicDramaReadOnly>;
+  return <ComicDramaReadOnly value={archived || blockingSave}>{editor}</ComicDramaReadOnly>;
 }
 
 function NoEpisode({ onBack }: { onBack: () => void }) {

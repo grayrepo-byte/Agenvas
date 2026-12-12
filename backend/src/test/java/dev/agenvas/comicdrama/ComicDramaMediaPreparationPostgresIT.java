@@ -165,6 +165,48 @@ class ComicDramaMediaPreparationPostgresIT {
     }
 
     @Test
+    void productionMetadataSurvivesAReopenAndSplittingDoesNotClearAnUnknownCharge() throws Exception {
+        var f = fixture();
+        var request = mediaRequest(f, Kind.KEYFRAME, f.shot(), Task.Kind.IMAGE_GENERATION);
+        var original = generate(f, request, operations.quote(owner.userId(), f.project(), request));
+        var old = workbenches.get(owner.userId(), f.project()).document();
+        var first = old.episodes().getFirst();
+        var scene = first.scenes().getFirst();
+        var weather = new ComicDramaWorkspace.Scene(scene.id(), scene.title(), scene.location(), scene.time(),
+                scene.action(), scene.lines(), List.of(), "Drizzle");
+        var review = new ComicDramaWorkspace.Review(UUID.randomUUID(), f.shot(),
+                ComicDramaWorkspace.ReviewKind.KEYFRAME,
+                f.image(), ComicDramaWorkspace.Decision.REWORK, "Move the light",
+                java.time.Instant.parse("2026-01-01T00:00:00Z"));
+        var moved = new Episode(UUID.randomUUID(), "Next", "", "", BigDecimal.TEN, first.sources(), List.of(weather),
+                first.shots(), null, List.of(review));
+        var budget = new ComicDramaWorkspace.Budget(moved.id(), "CNY", "95.300001");
+        var doc = new ComicDramaWorkspace.Document(old.style(), old.narrationVoice(), old.chapters(), List.of(moved),
+                old.references(), old.narrativePreference(), List.of(budget));
+        var both = new ComicDramaWorkspace.Document(old.style(), old.narrationVoice(), old.chapters(),
+                List.of(first, moved), old.references(), old.narrativePreference(), List.of(budget));
+        var legacy = workbenches.save(owner.userId(), f.project(), f.version(), both);
+        assertThat(operations.list(owner.userId(), f.project(), moved.id(), Kind.KEYFRAME)).isEmpty();
+        assertThat(operations.list(owner.userId(), f.project(), first.id(), Kind.KEYFRAME)).hasSize(1);
+        var saved = workbenches.save(owner.userId(), f.project(), legacy.version(), doc);
+        assertThat(workbenches.get(owner.userId(), f.project()).document()).isEqualTo(doc);
+        assertThat(operations.list(owner.userId(), f.project(), moved.id(), null))
+                .extracting(ComicDramaOperations.Operation::episodeId).containsExactly(f.episode());
+        var next = new MediaRequest(saved.version(), moved.id(), request.kind(), request.targetId(),
+                request.capabilityId(),
+                request.expectedCapabilityVersion(), request.parameters(), null);
+        assertThatThrownBy(() -> operations.quote(owner.userId(), f.project(), next))
+                .isInstanceOfSatisfying(ApiProblemException.class,
+                        failure -> assertThat(failure.code()).isEqualTo("COMIC_DRAMA_MEDIA_ACTIVE"));
+        jdbc.sql("update task set status='UNKNOWN', error_code='PROVIDER_SUBMISSION_UNKNOWN' where id=:id")
+                .param("id", original.taskId()).update();
+        var quote = operations.quote(owner.userId(), f.project(), next);
+        assertThat(quote.mayDuplicate()).isTrue();
+        assertThat(quote.details().prompt()).contains("Drizzle").doesNotContain("Move the light");
+        assertThat(taskCount(f.project())).isOne();
+    }
+
+    @Test
     void quotesBeforeCreatingCardsAndRoutesEachAcceptedResultToItsTarget() throws Exception {
         var fixture = fixture();
         var keyframe = mediaRequest(fixture, Kind.KEYFRAME, fixture.shot(), Task.Kind.IMAGE_GENERATION);

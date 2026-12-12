@@ -144,6 +144,14 @@ export function ComicDramaScript({
                   maxLength={240}
                   onChange={time => changeScenes(items => replaceById(items, scene.id, item => ({ ...item, time })))}
                 />
+                <TextField
+                  label={t("comicDrama.weather")}
+                  value={scene.weather ?? ""}
+                  maxLength={120}
+                  onChange={weather =>
+                    changeScenes(items => replaceById(items, scene.id, item => ({ ...item, weather })))
+                  }
+                />
               </div>
               <TextField
                 label={t("comicDrama.action")}

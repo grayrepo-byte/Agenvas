@@ -42,6 +42,8 @@ final class ComicDramaValidation {
     private static final int MAX_ALIAS_LENGTH = 80;
     private static final int MAX_SHOT_REFERENCES = 30;
     private static final int MAX_SHOT_CHARACTERS = 12;
+    private static final int MAX_BUDGETS = 2_000;
+    private static final int MAX_REVIEWS = 5_000;
     private static final int MAX_CAPTIONS = 500;
     private static final int MAX_TIMELINE_MS = 3_600_000;
 
@@ -60,6 +62,16 @@ final class ComicDramaValidation {
         list(document.chapters(), MAX_CHAPTERS, "chapters");
         list(document.episodes(), MAX_EPISODES, "episodes");
         list(document.references(), MAX_SHARED_REFERENCES, "references");
+        list(document.budgets(), MAX_BUDGETS, "budgets");
+        Set<String> scopes = new HashSet<>();
+        for (var budget : document.budgets()) {
+            text(budget.amount(), 19, "budget.amount");
+            text(budget.currency(), 3, "budget.currency");
+            if (!budget.amount().matches("(0|[1-9][0-9]{0,11})([.][0-9]{1,6})?")
+                    || !budget.currency().matches("[A-Z]{3}")
+                    || !scopes.add(budget.episodeId() + "/" + budget.currency()))
+                throw invalid("budgets");
+        }
         var references = new HashMap<UUID, Set<Artifact.Kind>>();
         identities(document.chapters(), ComicDramaWorkspace.Chapter::id, "chapter.id");
         int total = 0;
@@ -111,6 +123,7 @@ final class ComicDramaValidation {
             text(scene.title(), MAX_TITLE, "scene.title");
             text(scene.location(), MAX_TITLE, "scene.location");
             text(scene.time(), MAX_TITLE, "scene.time");
+            text(scene.weather(), 120, "scene.weather");
             text(scene.action(), MAX_TEXT, "scene.action");
             list(scene.lines(), MAX_LINES, "scene.lines");
             validateActionRows(scene);
@@ -155,6 +168,19 @@ final class ComicDramaValidation {
             identities(shot.referenceVersionIds(), Function.identity(), "shot.referenceVersionIds")
                     .forEach(id -> reference(references, id, Artifact.Kind.IMAGE, Artifact.Kind.VIDEO,
                             Artifact.Kind.AUDIO));
+        }
+        // Keep decisions for removed shots, but never allow a foreign version to enter the history.
+        list(episode.reviews(), MAX_REVIEWS, "episode.reviews");
+        identities(episode.reviews(), ComicDramaWorkspace.Review::id, "review.id");
+        for (var review : episode.reviews()) {
+            text(review.reason(), 500, "review.reason");
+            if (review.shotId() == null || review.kind() == null || review.decision() == null
+                    || review.createdAt() == null
+                    || (review.decision() != ComicDramaWorkspace.Decision.REWORK && review.versionId() == null)
+                    || (review.decision() != ComicDramaWorkspace.Decision.ADOPTED && review.reason().isBlank()))
+                throw invalid("review");
+            reference(references, review.versionId(),
+                    review.kind() == ComicDramaWorkspace.ReviewKind.VIDEO ? Artifact.Kind.VIDEO : Artifact.Kind.IMAGE);
         }
         if (episode.edit() != null)
             validateEdit(episode.edit(), references);

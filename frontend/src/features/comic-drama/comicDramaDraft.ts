@@ -33,6 +33,7 @@ export function parseAnalysisScope(value: string | null): DramaSource | undefine
 }
 
 type Draft = { base: ComicDramaWorkspace; document: ComicDramaDocument };
+export type DramaDraft = Draft & { slot: string; manual?: boolean };
 
 /** Shared settings, chapter ranges and episode ordering can affect multiple cuts. Only combine
  * edits to disjoint existing episodes, with all shared data and the sequence unchanged. */
@@ -63,8 +64,10 @@ export function compareEpisodeDraft(draft: Draft, latest: ComicDramaWorkspace) {
 }
 
 type DraftStore = {
-  drafts: Record<string, Draft | undefined>;
-  change: (id: string, base: ComicDramaWorkspace, update: DramaUpdate) => void;
+  drafts: Record<string, DramaDraft | undefined>;
+  acknowledge: (id: string, sent: DramaDraft, result: ComicDramaWorkspace) => void;
+  recover: (id: string, value: DramaDraft) => void;
+  change: (id: string, base: ComicDramaWorkspace, update: DramaUpdate, manual?: boolean) => void;
   rebase: (id: string, compared: Draft, latest: ComicDramaWorkspace) => void;
   discard: (id: string) => void;
 };
@@ -72,13 +75,18 @@ type DraftStore = {
 /** Server snapshots remain in Query. This store retains edits while visiting another project view. */
 export const useComicDramaDrafts = create<DraftStore>(set => ({
   drafts: {},
-  change: (id, base, update) =>
+  change: (id, base, update, manual) =>
     set(state => {
       const draft = state.drafts[id];
       return {
         drafts: {
           ...state.drafts,
-          [id]: { base: draft?.base ?? base, document: update(draft?.document ?? base.document) },
+          [id]: {
+            base: draft?.base ?? base,
+            document: update(draft?.document ?? base.document),
+            slot: draft?.slot ?? createClientId(),
+            manual: manual || draft?.manual,
+          },
         },
       };
     }),
@@ -87,7 +95,48 @@ export const useComicDramaDrafts = create<DraftStore>(set => ({
       if (state.drafts[id] !== compared) return state;
       const document = compareEpisodeDraft(compared, latest)?.merged;
       if (!document) return state;
-      return { drafts: { ...state.drafts, [id]: { base: latest, document } } };
+      return { drafts: { ...state.drafts, [id]: { ...state.drafts[id]!, base: latest, document, manual: true } } };
+    }),
+  recover: (id, value) => set(state => (state.drafts[id] ? state : { drafts: { ...state.drafts, [id]: value } })),
+  acknowledge: (id, sent, result) =>
+    set(state => {
+      const active = state.drafts[id];
+      if (!active || active.slot !== sent.slot || active.base !== sent.base) return state;
+      if (active === sent) return { drafts: { ...state.drafts, [id]: undefined } };
+      // Typing may continue during a background save. Keep newer edits and only advance the
+      // pinned chapter versions and source ranges that the server normalized in the sent snapshot.
+      const chapters = new Map(result.document.chapters.map(chapter => [chapter.id, chapter]));
+      const previous = new Map(sent.base.document.chapters.map(chapter => [chapter.id, chapter]));
+      const edited = new Map(active.document.chapters.map(chapter => [chapter.id, chapter]));
+      const sources = new Set(sent.document.episodes.flatMap(episode => episode.sources));
+      const document = {
+        ...active.document,
+        chapters: active.document.chapters.map(chapter => {
+          const saved = chapters.get(chapter.id);
+          return saved ? { ...chapter, version: saved.version } : chapter;
+        }),
+        episodes: active.document.episodes.map(episode => ({
+          ...episode,
+          sources: episode.sources.map(source => {
+            const saved = chapters.get(source.chapterId);
+            if (!saved) return source;
+            if (sources.has(source))
+              return source.chapterVersion === 0 ? { ...source, chapterVersion: saved.version } : source;
+            // A newly picked draft range may have predicted the very revision this save
+            // just consumed. Recalculate it against the new base without moving older pins.
+            const before = previous.get(source.chapterId);
+            const chapter = edited.get(source.chapterId);
+            if (
+              !chapter ||
+              source.chapterVersion <= (before?.version ?? 0) ||
+              source.chapterVersion !== chapterDraftVersion(chapter, before)
+            )
+              return source;
+            return { ...source, chapterVersion: chapterDraftVersion(chapter, saved) };
+          }),
+        })),
+      };
+      return { drafts: { ...state.drafts, [id]: { ...active, base: result, document } } };
     }),
   discard: id => set(state => ({ drafts: { ...state.drafts, [id]: undefined } })),
 }));
@@ -201,7 +250,12 @@ export function chapterDraftVersion(chapter: ComicDramaChapter, saved?: ComicDra
 export function replaceSceneScript(scene: DramaScene, next: DramaScene): DramaScene {
   const sameSlots =
     scene.lines.length === next.lines.length && scene.action.split("\n").length === next.action.split("\n").length;
-  return { ...next, id: scene.id, actionRowsBeforeLines: sameSlots ? scene.actionRowsBeforeLines : undefined };
+  return {
+    ...next,
+    id: scene.id,
+    weather: next.weather ?? scene.weather,
+    actionRowsBeforeLines: sameSlots ? scene.actionRowsBeforeLines : undefined,
+  };
 }
 
 export function appendSceneLine(scene: DramaScene): DramaScene {

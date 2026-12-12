@@ -433,6 +433,15 @@ export function CharacterManagerDialog({
                       />
                     </Field>
                     <Field>
+                      <FieldLabel htmlFor={`${id}-${look.id}-ageStage`}>{t("character.ageStage")}</FieldLabel>
+                      <Input
+                        id={`${id}-${look.id}-ageStage`}
+                        maxLength={120}
+                        value={look.ageStage ?? ""}
+                        onChange={event => updateLook(look.id, value => ({ ...value, ageStage: event.target.value }))}
+                      />
+                    </Field>
+                    <Field>
                       <FieldLabel htmlFor={`${id}-${look.id}-clothing`}>{t("character.clothing")}</FieldLabel>
                       <Input
                         id={`${id}-${look.id}-clothing`}
@@ -461,6 +470,13 @@ export function CharacterManagerDialog({
                         }
                       />
                     </Field>
+                    {look === content.looks[0] ? (
+                      <datalist id={`${id}-view-angles`}>
+                        {(["media.card.front", "media.card.leftProfile", "media.card.back"] as const).map(label => (
+                          <option key={label} value={t(label)} />
+                        ))}
+                      </datalist>
+                    ) : null}
                     {look.views.map((view, viewIndex) => (
                       <FieldGroup className="rounded-lg border p-2" key={`${view.versionId}-${viewIndex}`}>
                         <CharacterReferencePreview projectId={projectId} versionId={view.versionId} kind="IMAGE" />
@@ -472,6 +488,7 @@ export function CharacterManagerDialog({
                             id={`${id}-${look.id}-${viewIndex}-purpose`}
                             required
                             maxLength={120}
+                            list={`${id}-view-angles`}
                             value={view.purpose}
                             onChange={event =>
                               updateLook(look.id, value => ({

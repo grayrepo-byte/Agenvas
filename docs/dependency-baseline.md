@@ -40,6 +40,8 @@ Spring AI 2.0 不再提供旧教程常见的 `spring-ai-core` 直接模块名；
 
 ## 前端直接依赖
 
+2026-12-13 漫剧整季交付增加 [`client-zip` 2.6.0](https://github.com/Touffy/client-zip)（MIT），固定正式版本，无传递运行依赖。使用浏览器原生 Streams 与 ZIP64 按集打包，支持文件选择器的浏览器可直接写盘，其他浏览器以 Blob 下载，受浏览器可用存储与内存限制。验证范围为定向 Mock HTTP 交付测试、TypeScript、lint 与构建，实际结果见开发清单。未引入外部打包服务。
+
 2026-10-02 shadcn 迁移新增精确版本：`radix-ui` 1.6.7、`class-variance-authority` 0.7.1、`cmdk` 1.1.1、`cn` 0.4.0。组件源码位于 `frontend/src/shared/ui/primitives`；CLI 为开发时工具，不加入生产 Node 服务。`components.json` 保持 Radix 与 Phosphor，未升级已有依赖的大版本。验证范围为相关前端组件/页面测试、TypeScript、lint、Vite 构建与隔离 Mock 浏览器；详见 迁移验证（开发记录不随源码公开）。
 
 运行依赖：React/React DOM 19.3.0、React Router 7.18.4、TanStack Query 5.103.2、Zustand 5.0.15、React Flow 12.11.6、Phosphor React 2.1.10（画布线性图标，MIT）。

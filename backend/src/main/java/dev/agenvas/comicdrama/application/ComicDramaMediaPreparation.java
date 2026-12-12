@@ -266,7 +266,7 @@ public class ComicDramaMediaPreparation {
                 .orElse(null);
         var sceneContext = scene == null
                 ? Stream.<String>empty()
-                : Stream.of(scene.title(), scene.location(), scene.time(), scene.action());
+                : Stream.of(scene.title(), scene.location(), scene.time(), scene.weather(), scene.action());
         Stream<String> dialogue = Stream.empty();
         if (video && !shot.lineIds().isEmpty()) {
             var lines = episode.scenes().stream().flatMap(item -> item.lines().stream())

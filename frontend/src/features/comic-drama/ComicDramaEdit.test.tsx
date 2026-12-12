@@ -220,6 +220,7 @@ describe("ComicDramaEdit delivery settings", () => {
     expect(download).toHaveBeenLastCalledWith(
       "1\n00:00:00,000 --> 00:00:00,133\n站台\n\n2\n00:00:00,166 --> 00:00:00,266\n到了\n\n",
       "SRT",
+      "EP01_preview_720P",
     );
   });
 
@@ -298,7 +299,11 @@ it("shows the storyboard order change and moves the chosen clip on demand", asyn
 function makeVersion(id: string, subtitles: (typeof ARCHIVED_CUE)[]) {
   return {
     id,
-    content: { sourceTaskId: TASK, assetId: ASSET, parameters: { videoComposition: { durationMs: 3000, subtitles } } },
+    content: {
+      sourceTaskId: TASK,
+      assetId: ASSET,
+      parameters: { videoComposition: { durationMs: 3000, output: { resolution: "1080P" }, subtitles } },
+    },
   };
 }
 
@@ -306,6 +311,7 @@ function openHistory(
   readVersions: () => ReturnType<typeof makeVersion>[],
   readOperations: (params: URLSearchParams, operation: ComicDramaOperation) => Response = (_, operation) =>
     HttpResponse.json([operation]),
+  episodeNumber = 1,
 ) {
   const episode = {
     ...newEpisode("第一集"),
@@ -342,6 +348,7 @@ function openHistory(
         projectId="project"
         ownerId="owner"
         episode={episode}
+        episodeNumber={episodeNumber}
         style=""
         narrationVoice=""
         savedVersion={3}
@@ -359,6 +366,19 @@ function openHistory(
 describe("ComicDramaEdit export history", () => {
   beforeEach(() => download.mockReset());
 
+  it("names a direct video download and matching SRT from the same archived resolution and episode number", async () => {
+    const { user, taskRead } = openHistory(() => [makeVersion(VERSION, [ARCHIVED_CUE])], undefined, 7);
+    const filenames: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      filenames.push(this.download);
+    });
+    await user.click(await screen.findByRole("link", { name: "下载原视频" }));
+    await waitFor(() => expect(filenames).toEqual(["EP07_v02_1080P.mp4"]));
+    await user.click(await screen.findByRole("button", { name: "下载成片 SRT" }));
+    expect(download).toHaveBeenCalledWith(expect.any(String), "SRT", "EP07_v02_1080P");
+    expect(taskRead).toHaveBeenCalledOnce();
+  });
+
   it("downloads the precise archived timings even after the edit and artifact have newer versions", async () => {
     const { user, taskRead } = openHistory(() => [
       makeVersion("newer-version", [CURRENT_CUE]),
@@ -367,11 +387,20 @@ describe("ComicDramaEdit export history", () => {
     const load = await screen.findByRole("button", { name: "读取成片字幕" });
     expect(taskRead).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "导出预览 SRT" }));
-    expect(download).toHaveBeenLastCalledWith("1\n00:00:01,900 --> 00:00:02,300\n后来改过的字幕\n\n", "SRT");
+    expect(download).toHaveBeenLastCalledWith(
+      "1\n00:00:01,900 --> 00:00:02,300\n后来改过的字幕\n\n",
+      "SRT",
+      "EP01_preview_720P",
+    );
 
     await user.click(load);
     await user.click(await screen.findByRole("button", { name: "下载成片 SRT" }));
-    expect(download).toHaveBeenLastCalledWith("1\n00:00:00,743 --> 00:00:01,619\n成片拍摄时的字幕\n\n", "SRT");
+    expect(screen.getByRole("link", { name: "下载原视频" })).toHaveAttribute("download", "EP01_v02_1080P.mp4");
+    expect(download).toHaveBeenLastCalledWith(
+      "1\n00:00:00,743 --> 00:00:01,619\n成片拍摄时的字幕\n\n",
+      "SRT",
+      "EP01_v02_1080P",
+    );
   });
 
   it("retries an unavailable result version and shows when the recovered version has no archived cues", async () => {
@@ -426,6 +455,10 @@ describe("ComicDramaEdit export history", () => {
     expect(requests.every(params => params.get("kind") === "EXPORT" && params.get("episodeId"))).toBe(true);
     await user.click(history.getByRole("button", { name: "读取成片字幕" }));
     await user.click(await history.findByRole("button", { name: "下载成片 SRT" }));
-    expect(download).toHaveBeenLastCalledWith("1\n00:00:00,743 --> 00:00:01,619\n成片拍摄时的字幕\n\n", "SRT");
+    expect(download).toHaveBeenLastCalledWith(
+      "1\n00:00:00,743 --> 00:00:01,619\n成片拍摄时的字幕\n\n",
+      "SRT",
+      "EP01_v02_1080P",
+    );
   });
 });

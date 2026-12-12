@@ -20,6 +20,23 @@ class ComicDramaOpenApiTest {
     }
 
     @Test
+    void productionMetadataIsBackwardCompatibleAndBudgetsUseExactDecimalAmounts() {
+        var schemas = contract.at("/components/schemas");
+        assertThat(schemas.at("/ComicDramaDocument/properties/budgets/items/$ref").asText())
+                .endsWith("/ComicDramaBudget");
+        assertThat(schemas.at("/ComicDramaBudget/properties/amount/type").asText()).isEqualTo("string");
+        assertThat(schemas.at("/ComicDramaEpisode/properties/reviews/maxItems").asInt()).isEqualTo(5000);
+        assertThat(schemas.at("/ComicDramaReview/properties/decision/enum").valueStream().map(JsonNode::asText))
+                .containsExactly("ADOPTED", "REJECTED", "REWORK");
+        assertThat(schemas.at("/ComicDramaOperation/properties/modelId/maxLength").asInt()).isEqualTo(160);
+        for (var type : new String[]{"CharacterLook", "CharacterLibraryLook", "ComicDramaScene"}) {
+            String key = type.equals("ComicDramaScene") ? "weather" : "ageStage";
+            assertThat(schemas.path(type).path("required").valueStream().map(JsonNode::asText)).doesNotContain(key);
+            assertThat(schemas.path(type).at("/properties/" + key + "/maxLength").asInt()).isEqualTo(120);
+        }
+    }
+
+    @Test
     void mutationsHaveExplicitStableCommandsAndTheStatusReadDoesNotSubmitWork() {
         for (String suffix : new String[]{"/sample", "/proposals", "/media", "/exports",
                 "/episodes/{episodeId}/import-storyboard"}) {

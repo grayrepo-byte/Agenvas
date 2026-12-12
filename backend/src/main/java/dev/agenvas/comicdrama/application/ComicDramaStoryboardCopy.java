@@ -49,7 +49,7 @@ final class ComicDramaStoryboardCopy {
         groups.values()
                 .forEach(scene -> scenes.add(new Scene(scene.id, scene.title, "", "", "", List.copyOf(scene.lines))));
         return new Episode(target.id(), target.title(), target.outline(), target.handoff(), target.targetSeconds(),
-                target.sources(), List.copyOf(scenes), List.copyOf(shots), target.edit());
+                target.sources(), List.copyOf(scenes), List.copyOf(shots), target.edit(), target.reviews());
     }
 
     private static Production selected(Storyboard.Shot shot, Role role) {

@@ -32,7 +32,7 @@ export function ProjectCharacterProfilePreview({
             <FieldSet key={look.id}>
               <FieldLegend>{look.name}</FieldLegend>
               <FieldDescription>
-                {[look.clothing, look.expression, look.description].filter(Boolean).join(" · ")}
+                {[look.ageStage, look.clothing, look.expression, look.description].filter(Boolean).join(" · ")}
               </FieldDescription>
               {look.views.length ? (
                 look.views.map((view, index) => (

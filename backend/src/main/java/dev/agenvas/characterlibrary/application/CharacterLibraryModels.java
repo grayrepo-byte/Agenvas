@@ -1,5 +1,6 @@
 package dev.agenvas.characterlibrary.application;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import dev.agenvas.character.application.CharacterModels.AffectedItem;
 import java.time.Instant;
 import java.util.List;
@@ -23,7 +24,14 @@ public final class CharacterLibraryModels {
     }
     public record Voice(UUID mediaId, String speakerId, String description) {
     }
-    public record Look(UUID id, String name, String clothing, String expression, String description, List<View> views) {
+    public record Look(UUID id, String name, String clothing, String expression, String description, List<View> views,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) String ageStage) {
+        public Look {
+            ageStage = ageStage == null ? "" : ageStage;
+        }
+        public Look(UUID id, String name, String clothing, String expression, String description, List<View> views) {
+            this(id, name, clothing, expression, description, views, "");
+        }
     }
     public record Content(String name, String persona, String appearance, List<View> identityViews, List<Look> looks,
             Voice voice) {

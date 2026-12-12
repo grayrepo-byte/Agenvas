@@ -167,11 +167,17 @@ export function CharacterLibraryEditor({ initial, onClose }: { initial?: Library
             id={`${id}-${prefix}-${index}-purpose`}
             required
             maxLength={prefix === "identity" ? 101 : 120}
+            list={`${id}-${prefix}-${index}-angles`}
             value={view.purpose}
             onChange={event =>
               update(views.map((item, i) => (i === index ? { ...item, purpose: event.target.value } : item)))
             }
           />
+          <datalist id={`${id}-${prefix}-${index}-angles`}>
+            {(["media.card.front", "media.card.leftProfile", "media.card.back"] as const).map(label => (
+              <option key={label} value={t(label)} />
+            ))}
+          </datalist>
         </Field>
         <Field>
           <FieldLabel htmlFor={`${id}-${prefix}-${index}-description`}>{cl("mediaDescription")}</FieldLabel>
@@ -291,6 +297,15 @@ export function CharacterLibraryEditor({ initial, onClose }: { initial?: Library
                       maxLength={160}
                       value={look.name}
                       onChange={event => changeLook(look.id, value => ({ ...value, name: event.target.value }))}
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor={`${id}-${look.id}-ageStage`}>{t("character.ageStage")}</FieldLabel>
+                    <Input
+                      id={`${id}-${look.id}-ageStage`}
+                      maxLength={120}
+                      value={look.ageStage ?? ""}
+                      onChange={event => changeLook(look.id, value => ({ ...value, ageStage: event.target.value }))}
                     />
                   </Field>
                   <Field>

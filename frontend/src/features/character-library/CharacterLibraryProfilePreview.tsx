@@ -56,7 +56,7 @@ export function CharacterLibraryProfilePreview({ content }: { content: LibraryCh
         <FieldSet key={look.id}>
           <FieldLegend>{look.name}</FieldLegend>
           <FieldDescription>
-            {[look.clothing, look.expression, look.description].filter(Boolean).join(" · ")}
+            {[look.ageStage, look.clothing, look.expression, look.description].filter(Boolean).join(" · ")}
           </FieldDescription>
           {look.views.length ? <Views views={look.views} /> : <FieldDescription>{cl("noneImages")}</FieldDescription>}
         </FieldSet>

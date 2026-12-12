@@ -19,9 +19,16 @@ public record ComicDramaWorkspace(long version, Document document) {
     }
 
     public record Document(String style, String narrationVoice, List<Chapter> chapters,
-            List<Episode> episodes, List<Reference> references, String narrativePreference) {
+            List<Episode> episodes, List<Reference> references, String narrativePreference,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<Budget> budgets) {
         public Document {
             narrativePreference = Objects.requireNonNullElse(narrativePreference, "");
+            budgets = Objects.requireNonNullElse(budgets, List.of());
+        }
+
+        public Document(String style, String narrationVoice, List<Chapter> chapters,
+                List<Episode> episodes, List<Reference> references, String narrativePreference) {
+            this(style, narrationVoice, chapters, episodes, references, narrativePreference, List.of());
         }
 
         public Document(String style, String narrationVoice, List<Chapter> chapters,
@@ -30,11 +37,11 @@ public record ComicDramaWorkspace(long version, Document document) {
         }
 
         public Document withChapters(List<Chapter> chapters) {
-            return new Document(style, narrationVoice, chapters, episodes, references, narrativePreference);
+            return new Document(style, narrationVoice, chapters, episodes, references, narrativePreference, budgets);
         }
 
         public Document withEpisodes(List<Episode> episodes) {
-            return new Document(style, narrationVoice, chapters, episodes, references, narrativePreference);
+            return new Document(style, narrationVoice, chapters, episodes, references, narrativePreference, budgets);
         }
     }
 
@@ -54,18 +61,52 @@ public record ComicDramaWorkspace(long version, Document document) {
     public record Source(UUID chapterId, long chapterVersion, int start, int end) {
     }
 
+    /** A missing episodeId applies to the series. Amounts use decimal strings like the usage ledger. */
+    public record Budget(UUID episodeId, String currency, String amount) {
+    }
+
+    public enum ReviewKind {
+        KEYFRAME, VIDEO
+    }
+
+    public enum Decision {
+        ADOPTED, REJECTED, REWORK
+    }
+
+    /** Editorial history, never an approval for a paid generation. */
+    public record Review(UUID id, UUID shotId, ReviewKind kind, UUID versionId, Decision decision,
+            String reason, Instant createdAt) {
+    }
+
     public record Episode(UUID id, String title, String outline, String handoff, BigDecimal targetSeconds,
-            List<Source> sources, List<Scene> scenes, List<Shot> shots, Edit edit) {
+            List<Source> sources, List<Scene> scenes, List<Shot> shots, Edit edit,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<Review> reviews) {
+        public Episode {
+            reviews = Objects.requireNonNullElse(reviews, List.of());
+        }
+
+        public Episode(UUID id, String title, String outline, String handoff, BigDecimal targetSeconds,
+                List<Source> sources, List<Scene> scenes, List<Shot> shots, Edit edit) {
+            this(id, title, outline, handoff, targetSeconds, sources, scenes, shots, edit, List.of());
+        }
+
         public Episode withSources(List<Source> sources) {
-            return new Episode(id, title, outline, handoff, targetSeconds, sources, scenes, shots, edit);
+            return new Episode(id, title, outline, handoff, targetSeconds, sources, scenes, shots, edit, reviews);
         }
     }
 
     /** Optional screenplay order. Omit empty metadata so existing sample command fingerprints stay valid. */
     public record Scene(UUID id, String title, String location, String time, String action, List<Line> lines,
-            @JsonInclude(JsonInclude.Include.NON_EMPTY) @JsonDeserialize(contentUsing = ActionRowCount.class) List<Integer> actionRowsBeforeLines) {
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) @JsonDeserialize(contentUsing = ActionRowCount.class) List<Integer> actionRowsBeforeLines,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) String weather) {
         public Scene {
             actionRowsBeforeLines = Objects.requireNonNullElse(actionRowsBeforeLines, List.of());
+            weather = Objects.requireNonNullElse(weather, "");
+        }
+
+        public Scene(UUID id, String title, String location, String time, String action, List<Line> lines,
+                List<Integer> actionRowsBeforeLines) {
+            this(id, title, location, time, action, lines, actionRowsBeforeLines, "");
         }
 
         public Scene(UUID id, String title, String location, String time, String action, List<Line> lines) {

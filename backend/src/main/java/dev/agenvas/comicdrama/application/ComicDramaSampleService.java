@@ -167,11 +167,11 @@ public class ComicDramaSampleService {
             clips.add(new Clip(shot.id(), VisualKind.IMAGE, version, 0, shot.durationMs(), false));
         }
         var filledScene = new Scene(scene.id(), scene.title(), scene.location(), scene.time(), scene.action(),
-                List.copyOf(lines), scene.actionRowsBeforeLines());
+                List.copyOf(lines), scene.actionRowsBeforeLines(), scene.weather());
         var edit = new Edit(List.copyOf(clips), null, new BigDecimal("0.2"), List.of());
         var filledEpisode = new Episode(first.id(), first.title(), first.outline(), first.handoff(),
                 first.targetSeconds(),
-                first.sources(), List.of(filledScene), List.copyOf(shots), edit);
+                first.sources(), List.of(filledScene), List.copyOf(shots), edit, first.reviews());
         return document.withEpisodes(List.of(filledEpisode, document.episodes().getLast()));
     }
 

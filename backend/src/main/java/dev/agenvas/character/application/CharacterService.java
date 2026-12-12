@@ -658,7 +658,7 @@ public class CharacterService {
                         base.clothing(),
                         base.expression(),
                         base.description(),
-                        snapshot.look().views());
+                        snapshot.look().views(), base.ageStage());
                 if (!expected.equals(snapshot.look())
                         || !base.views().containsAll(snapshot.look().views())
                         || snapshot.look().views().stream()
@@ -817,7 +817,8 @@ public class CharacterService {
                         text(view.description(), 2000, false)));
             }
             looks.add(new CharacterLook(look.id(), text(look.name(), 160, true), text(look.clothing(), 2000, false),
-                    text(look.expression(), 2000, false), text(look.description(), 4000, false), List.copyOf(views)));
+                    text(look.expression(), 2000, false), text(look.description(), 4000, false), List.copyOf(views),
+                    text(look.ageStage(), 120, false)));
         }
         CharacterVoice voice = content.voice();
         if (voice != null) {

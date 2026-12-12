@@ -28,7 +28,8 @@ final class ComicDramaCharacterLooks {
         if (look.views().isEmpty())
             throw invalid("shot.characterLooks");
         return new PinnedLook(look.views().stream().map(CharacterView::versionId).distinct().toList(),
-                List.of(profile.content().name(), profile.content().description(), look.name(), look.clothing(),
+                List.of(profile.content().name(), profile.content().description(), look.name(), look.ageStage(),
+                        look.clothing(),
                         look.expression(), look.description()));
     }
 }

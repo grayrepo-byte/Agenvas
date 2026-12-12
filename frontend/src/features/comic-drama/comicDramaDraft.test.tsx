@@ -9,6 +9,7 @@ import { ComicDramaScript } from "./ComicDramaScript";
 import {
   appendSceneLine,
   compareEpisodeDraft,
+  newChapter,
   newEpisode,
   newScene,
   newShot,
@@ -28,6 +29,59 @@ describe("episode draft conflicts", () => {
   };
   const local = { ...base.document, episodes: [{ ...first, outline: "修改了上集" }, second] };
   const saved = { ...base.document, episodes: [first, { ...second, handoff: "修改了下集" }] };
+
+  it("keeps edits typed during autosave, ignores stale responses, and clears only the acknowledged draft", () => {
+    const key = "autosave";
+    const store = useComicDramaDrafts.getState();
+    const current = () => useComicDramaDrafts.getState().drafts[key];
+    store.change(key, base, () => local);
+    const sent = current()!;
+    store.change(key, base, d => ({ ...d, style: "newer" }));
+    const saved = { version: 4, document: local };
+    store.acknowledge(key, sent, saved);
+    expect(current()?.base).toBe(saved);
+    expect(current()?.document.style).toBe("newer");
+    const newer = current()!;
+    store.acknowledge(key, sent, saved);
+    expect(current()).toBe(newer);
+    store.acknowledge(key, newer, { version: 5, document: newer.document });
+    expect(current()).toBeUndefined();
+    store.change(key, base, () => local, true);
+    store.acknowledge(key, sent, saved);
+    expect(current()?.slot).not.toBe(sent.slot);
+    expect(current()?.manual).toBe(true);
+    store.discard(key);
+  });
+
+  it("advances only new draft chapter ranges chosen while an earlier revision was being saved", () => {
+    const chapter = newChapter("原文", "甲");
+    const key = "chapter-save";
+    const original = { ...base, document: { ...base.document, chapters: [chapter] } };
+    const sentChapter = { ...chapter, text: "甲乙" };
+    const sentSource = { chapterId: chapter.id, chapterVersion: 2, start: 0, end: 2 };
+    const oldSource = { ...sentSource, chapterVersion: 1, end: 1 };
+    const nextSource = { ...sentSource, end: 3 };
+    const store = useComicDramaDrafts.getState();
+    store.change(key, original, doc => ({
+      ...doc,
+      chapters: [sentChapter],
+      episodes: [{ ...first, sources: [oldSource, sentSource] }],
+    }));
+    const sent = useComicDramaDrafts.getState().drafts[key]!;
+    store.change(key, original, doc => ({
+      ...doc,
+      chapters: [{ ...chapter, text: "甲乙丙" }],
+      episodes: [{ ...first, sources: [oldSource, sentSource, nextSource] }],
+    }));
+    store.acknowledge(key, sent, {
+      version: 4,
+      document: { ...sent.document, chapters: [{ ...sentChapter, version: 2 }] },
+    });
+    const draft = useComicDramaDrafts.getState().drafts[key]!;
+    expect(draft.document.episodes[0]?.sources).toEqual([oldSource, sentSource, { ...nextSource, chapterVersion: 3 }]);
+    expect(draft.document.chapters[0]?.text).toBe("甲乙丙");
+    store.discard(key);
+  });
 
   it("refuses overlapping episode edits, changes to shared data and reordered or removed episodes", () => {
     const draft = { base, document: local };

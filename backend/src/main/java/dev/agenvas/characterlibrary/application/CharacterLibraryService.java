@@ -233,7 +233,8 @@ public class CharacterLibraryService {
                     .map(v -> new View(copy.apply(v), "Identity baseline", "")).toList();
             var looks = source.content().looks().stream().map(l -> new Look(l.id(), l.name(), l.clothing(),
                     l.expression(), l.description(), l.views().stream()
-                            .map(v -> new View(copy.apply(v.versionId()), v.purpose(), v.description())).toList()))
+                            .map(v -> new View(copy.apply(v.versionId()), v.purpose(), v.description())).toList(),
+                    l.ageStage()))
                     .toList();
             var voice = source.content().voice();
             Content content = normalize(
@@ -604,7 +605,8 @@ public class CharacterLibraryService {
                                 throw invalid();
                         });
             looks.add(new Look(look.id(), text(look.name(), 160, true), text(look.clothing(), 2000, false),
-                    text(look.expression(), 2000, false), text(look.description(), 4000, false), views));
+                    text(look.expression(), 2000, false), text(look.description(), 4000, false), views,
+                    text(look.ageStage(), 120, false)));
         }
         Voice voice = value.voice();
         if (voice != null) {
@@ -656,7 +658,7 @@ public class CharacterLibraryService {
                             mergedDescription(identity.description(), v)));
             });
             return new CharacterModels.CharacterLook(look.id(), look.name(), look.clothing(), look.expression(),
-                    look.description(), List.copyOf(views.values()));
+                    look.description(), List.copyOf(views.values()), look.ageStage());
         }).toList();
         Voice voice = content.voice();
         return new CharacterModels.CharacterContent(content.name(),

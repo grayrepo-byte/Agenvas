@@ -2459,7 +2459,10 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** 读取漫剧工作台近期已受理的任务 */
+        /**
+         * 读取漫剧工作台近期已受理的任务
+         * @description 按集查询时同时返回当前镜头和台词在拆集前的生成记录，回执保留受理时的剧集身份。
+         */
         get: operations["listComicDramaOperations"];
         put?: never;
         post?: never;
@@ -6230,6 +6233,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+            /** @description 造型对应的年龄阶段 */
+            ageStage?: string;
             clothing: string;
             expression: string;
             description: string;
@@ -6789,6 +6794,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+            /** @description 造型对应的年龄阶段 */
+            ageStage?: string;
             clothing: string;
             expression: string;
             description: string;
@@ -8133,6 +8140,8 @@ export interface components {
             basisVersion: number;
             /** Format: uuid */
             taskId: string;
+            /** @description 任务受理时固定的模型标识，无法确认时为空 */
+            modelId?: string | null;
             status: components["schemas"]["TaskStatus"];
             errorCode: string | null;
             /**
@@ -8255,6 +8264,16 @@ export interface components {
             chapters: components["schemas"]["ComicDramaChapter"][];
             episodes: components["schemas"]["ComicDramaEpisode"][];
             references: components["schemas"]["ComicDramaReference"][];
+            budgets?: components["schemas"]["ComicDramaBudget"][];
+        };
+        ComicDramaBudget: {
+            /**
+             * Format: uuid
+             * @description 为空时表示全剧预算，每个范围和币种最多一条
+             */
+            episodeId: string | null;
+            currency: string;
+            amount: string;
         };
         ComicDramaChapterProgress: {
             /** Format: uuid */
@@ -8305,6 +8324,26 @@ export interface components {
             scenes: components["schemas"]["ComicDramaScene"][];
             shots: components["schemas"]["ComicDramaShot"][];
             edit: components["schemas"]["ComicDramaEdit"] | null;
+            reviews?: components["schemas"]["ComicDramaReview"][];
+        };
+        ComicDramaReview: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            shotId: string;
+            /** @enum {string} */
+            kind: "KEYFRAME" | "VIDEO";
+            /**
+             * Format: uuid
+             * @description 仅无候选的返工记录允许为空
+             */
+            versionId: string | null;
+            /** @enum {string} */
+            decision: "ADOPTED" | "REJECTED" | "REWORK";
+            /** @description 驳回与返工需填写原因 */
+            reason: string;
+            /** Format: date-time */
+            createdAt: string;
         };
         ComicDramaScene: {
             /** Format: uuid */
@@ -8312,6 +8351,8 @@ export interface components {
             title: string;
             location: string;
             time: string;
+            /** @description 镜头连续性及画面生成使用的天气设定 */
+            weather?: string;
             action: string;
             lines: components["schemas"]["ComicDramaLine"][];
             /** @description 每句台词之前累计出现的动作原文行数，按换行符分行并保留空行。非空时与台词一一对应，非递减且不超过动作总行数。省略或为空时不指定动作与台词的交错顺序。 */

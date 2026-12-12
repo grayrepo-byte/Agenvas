@@ -1,6 +1,7 @@
 import type { VideoCompositionCapabilities } from "@/shared/api/client";
 import type { ComicDramaDocument, ComicDramaEpisode } from "@/shared/api/comicDrama";
 import { t } from "@/shared/i18n";
+import { pendingReviewShots } from "./comicDramaScreening";
 import { audioBasis } from "./ComicDramaScript";
 import { visualNeedsReview } from "./ComicDramaShots";
 import { analyzeDramaComposition, clipOrderChanges, dramaDeliveryBudget } from "./comicDramaTimeline";
@@ -23,6 +24,7 @@ export function episodeProduction(
   const plan = analyzeDramaComposition(episode, narrationVoice, style);
   const budget = limits && dramaDeliveryBudget(episode, plan, limits);
   const issues: ProductionIssue[] = [];
+  const rework = pendingReviewShots(episode);
   const clips = new Map(episode.edit?.clips.map(clip => [clip.shotId, clip]));
   const stale = new Set(plan.staleClips.map(clip => clip.shotId));
   const reviewNative = new Set(plan.staleNativeVoices.map(shot => shot.id));
@@ -44,6 +46,7 @@ export function episodeProduction(
     const clip = clips.get(shot.id);
     const kind = clip?.kind === "IMAGE" && shot.imageVersionId ? "IMAGE" : shot.videoVersionId ? "VIDEO" : "IMAGE";
     const target = { view: "shots", shot: shot.id, scene: shot.sceneId } as const;
+    if (rework.has(shot.id)) issues.push({ reason: t("comicDrama.screenRework"), label, target });
     if (!shot.imageVersionId && !shot.videoVersionId) {
       issues.push({ reason: t("comicDrama.missingVisual"), label, target });
       return;
@@ -101,5 +104,15 @@ export function episodeProduction(
       }
     });
   }
-  return { episode, pictures, synced, voiced, lines, issues, budget, orderChanged: clipOrderChanges(episode).size > 0 };
+  return {
+    episode,
+    pictures,
+    rework,
+    synced,
+    voiced,
+    lines,
+    issues,
+    budget,
+    orderChanged: clipOrderChanges(episode).size > 0,
+  };
 }

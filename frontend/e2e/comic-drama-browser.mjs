@@ -109,7 +109,15 @@ async function checkShotPlanning(path, projectId, episodeId) {
   await cdp("Page.navigate", {
     url: new URL(`/projects/${projectId}/comic-drama?view=script&episode=${episodeId}`, origin).href,
   });
-  await click("button", locale["comicDrama.importScript"]);
+  await waitFor(
+    label => [...document.querySelectorAll("button")].some(button => button.textContent === label),
+    locale["comicDrama.importScript"],
+  );
+  // The activity strip can finish loading above the toolbar between pointer down and up.
+  await page(
+    label => [...document.querySelectorAll("button")].find(button => button.textContent === label).click(),
+    locale["comicDrama.importScript"],
+  );
   await fill('[role="dialog"] textarea', "第一场 南站\n林汐：找到了吗？\n林汐撑开旧伞。\n林汐：再找一次。");
   await click('[role="dialog"] button', locale["storyboard.validateImport"]);
   await click('[role="dialog"] button', locale["comicDrama.appendScenes"]);
@@ -119,6 +127,7 @@ async function checkShotPlanning(path, projectId, episodeId) {
   await fill('.ui-dialog textarea[id$="-description"]', "车站管理员");
   await click(".ui-dialog button", locale["character.addLook"]);
   await fill('.ui-dialog input[id$="-name"]', "制服", 1);
+  await fill('.ui-dialog input[id$="-ageStage"]', "青年");
   await click(".ui-dialog button", locale["character.addImage"]);
   await click('.comic-drama-resources[data-kind="IMAGE"] li:first-child button');
   await fill('.ui-dialog input[id$="-purpose"]', "正面");
@@ -132,6 +141,7 @@ async function checkShotPlanning(path, projectId, episodeId) {
   const characterId = character.id;
   const lookId = character.content.looks[0].id;
   assert.equal(character.content.name, "林汐");
+  assert.equal(character.content.looks[0].ageStage, "青年");
   assert.equal(character.content.looks[0].name, "制服");
   async function addReference(action, index, title, alias) {
     await click("button", locale[action]);
@@ -250,6 +260,114 @@ async function checkShotPlanning(path, projectId, episodeId) {
   assert.deepEqual(await get(`${path}/operations?episodeId=${episodeId}`), []);
   await cdp("Page.reload");
   await waitFor(() => document.querySelectorAll(".comic-drama-reference-tags li").length === 2);
+}
+
+async function closeDialog() {
+  for (const type of ["keyDown", "keyUp"])
+    await cdp("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await waitFor(() => !document.querySelector('[role="dialog"]'));
+}
+
+async function checkDelivery(version) {
+  const stem = `EP01_v${String(version).padStart(2, "0")}_1080P`;
+  await click(".comic-drama-export button", locale["comicDrama.viewArchivedCaptions"]);
+  await waitFor(file => document.querySelector(".comic-drama-export a[download]")?.download === file, stem + ".mp4");
+  await page(() => {
+    window.showSaveFilePicker = undefined;
+    const native = URL.createObjectURL;
+    URL.createObjectURL = blob => {
+      if (blob.type === "application/zip") window.testArchive = blob;
+      return native(blob);
+    };
+  });
+  await click("button", locale["comicDrama.progress"]);
+  await click(".comic-production button", locale["comicDrama.seasonPartial"].replace("{0}", "1"));
+  await waitFor(() => !!window.testArchive || !!document.querySelector(".comic-production [role=alert]"));
+  const archive = await page(async () => {
+    if (!window.testArchive) return { error: document.querySelector(".comic-production")?.innerText };
+    const bytes = new Uint8Array(await window.testArchive.slice(-4096).arrayBuffer());
+    return { size: window.testArchive.size, tail: new TextDecoder().decode(bytes) };
+  });
+  assert.ok(archive.size > 4096, archive.error);
+  for (const file of [stem + ".mp4", stem + ".srt", "EP01/cover.png", "EP01.txt", "EP01.csv"])
+    assert.ok(archive.tail.includes(file), file);
+  assert.ok(!archive.tail.includes("EP02/"));
+  await closeDialog();
+}
+
+async function checkStudio(path) {
+  const before = await get(path);
+  const episode = before.document.episodes[1];
+  const outline = "保留这张票，等雨停再出发。";
+  await fill(".comic-drama-episode-fields textarea", outline);
+  await waitFor(
+    async (path, outline) => (await (await fetch(path)).json()).document.episodes[1].outline === outline,
+    path,
+    outline,
+  );
+  const auto = await get(path);
+  assert.equal(auto.version, before.version + 1);
+  await click("button", locale["comicDrama.progress"]);
+  await waitFor(() => document.querySelector(".comic-production-episodes")?.innerText.includes("需重新导出"));
+  await click(".comic-production [role=tab]", locale["comicDrama.costTitle"]);
+  await fill('.comic-cost-fields input[inputmode="decimal"]', "126.50");
+  await click(".comic-production button", locale["comicDrama.costAddBudget"]);
+  await closeDialog();
+  await click("button", locale["comicDrama.save"]);
+  await waitFor(() => document.querySelector(".comic-drama-save-state")?.textContent === "已保存");
+  const budget = await get(path);
+  assert.equal(budget.document.budgets[0].amount, "126.50");
+  await click("[role=tab]", locale["comicDrama.shots"]);
+  await click("button", locale["comicDrama.screenTitle"]);
+  await waitFor(() => document.querySelectorAll(".comic-screening-wall li").length === 3);
+  await click(".comic-screening-wall li:nth-child(3) [role=checkbox]");
+  await fill(".comic-screening input[maxlength='500']", "伞的位置需要复核");
+  await click(".comic-screening button", locale["comicDrama.screenMark"]);
+  await waitFor(() => document.querySelector(".comic-screening input[maxlength='500']")?.value === "");
+  await closeDialog();
+  await click("[role=tab]", locale["comicDrama.edit"]);
+  await click("button", locale["comicDrama.splitTitle"]);
+  await setNumericControl("[role=dialog] input[type=number]", 2);
+  await click("[role=dialog] button", locale["comicDrama.splitApply"]);
+  await waitFor(() => !document.querySelector("[role=dialog]"));
+  // Wait for IndexedDB completion, then force a fresh JavaScript context before any server save.
+  await waitFor(async () => {
+    const db = await new Promise(resolve => {
+      const open = indexedDB.open("agenvas-comic-drama");
+      open.onsuccess = () => resolve(open.result);
+    });
+    const copies = await new Promise(resolve => {
+      const read = db.transaction("drafts").objectStore("drafts").getAll();
+      read.onsuccess = () => resolve(read.result);
+    });
+    db.close();
+    return copies.some(copy => copy.document.episodes.length === 3);
+  });
+  assert.equal((await get(path)).document.episodes.length, 2);
+  const reloading = cdp("Page.reload");
+  await new Promise(resolve => setTimeout(resolve, 120));
+  await cdp("Page.handleJavaScriptDialog", { accept: true }).catch(error => {
+    if (!String(error).includes("No dialog")) throw error;
+  });
+  await reloading;
+  await click("button", locale["comicDrama.backupRecover"]);
+  await click("button", locale["comicDrama.save"]);
+  await waitFor(() => document.querySelector(".comic-drama-save-state")?.textContent === "已保存");
+  const recovered = await get(path);
+  const pieces = recovered.document.episodes.slice(1);
+  assert.equal(pieces.length, 2);
+  assert.deepEqual(
+    pieces.flatMap(part => part.shots),
+    episode.shots,
+  );
+  assert.deepEqual(
+    pieces.flatMap(part => part.reviews ?? []).map(item => [item.shotId, item.reason]),
+    [[episode.shots[2].id, "伞的位置需要复核"]],
+  );
+  assert.deepEqual(await get(`${path}/operations?episodeId=${pieces[1].id}`), []);
+  await cdp("Page.reload");
+  await waitFor(() => !!document.querySelector(".comic-drama-edit"));
+  assert.ok(!(await page(label => document.body.innerText.includes(label), locale["comicDrama.backupFound"])));
 }
 
 async function checkEpisodeMerge(path) {
@@ -591,7 +709,12 @@ async function readArchivedSrt() {
       return native(blob);
     };
   });
-  await click(".comic-drama-export button", locale["comicDrama.viewArchivedCaptions"]);
+  const ready = await page(
+    label =>
+      [...document.querySelectorAll(".comic-drama-export button")].some(button => button.textContent.trim() === label),
+    locale["comicDrama.downloadArchivedSrt"],
+  );
+  if (!ready) await click(".comic-drama-export button", locale["comicDrama.viewArchivedCaptions"]);
   await click(".comic-drama-export button", locale["comicDrama.downloadArchivedSrt"]);
   await waitFor(() => window.comicDramaSrt !== null);
   return parseSrt(await page(() => window.comicDramaSrt));
@@ -710,6 +833,7 @@ try {
 
   await cdp("Page.reload");
   await waitFor(() => Boolean(document.querySelector(".comic-drama-export a[download]")));
+  await checkDelivery(originalExports[0].basisVersion);
   const source = first.sources[0];
   const excerpt = original.document.chapters
     .find(chapter => chapter.id === source.chapterId)
@@ -822,10 +946,11 @@ try {
   await cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 960, deviceScaleFactor: 1, mobile: false });
   await checkShotPlanning(path, projectId, remapped.document.episodes[1].id);
   await checkEpisodeMerge(path);
+  await checkStudio(path);
   await checkReadOnlyProject(projectId, first.id, boundaryTexts[0], archive.subtitles);
   assert.deepEqual(browser.exceptions, []);
   console.log(
-    "Comic drama browser smoke passed: two-chapter remapping, pinned sources, 1080 × 1920 export and SRT, receipt replay, restored clip order and settings, cold paused trim seek, mobile layout, shared assets, screenplay order, timing edits, incremental storyboarding, batch reference matching, untried selection, production overview navigation, independent episode merge, archived preview and downloads.",
+    "Comic drama browser smoke passed: two-chapter remapping, pinned sources, 1080 × 1920 export and SRT, receipt replay, restored clip order and settings, cold paused trim seek, mobile layout, shared assets, screenplay order, timing edits, incremental storyboarding, batch reference matching, untried selection, production overview navigation, independent episode merge, budget, screening, autosave, recovery, episode split, ZIP, archived preview and downloads.",
   );
   console.log(
     `Sample preview ${previewMs} ms, local export ${exportMs} ms, zero manual media transfers and zero automatic generation tasks after edit.`,

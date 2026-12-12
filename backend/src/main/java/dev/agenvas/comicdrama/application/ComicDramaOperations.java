@@ -25,6 +25,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -102,7 +103,7 @@ public class ComicDramaOperations {
     public record Operation(UUID id, Kind kind, UUID episodeId, UUID targetId, long basisVersion, UUID taskId,
             Task.Status status, String errorCode, UUID resultVersionId, UUID resultAssetId, Instant createdAt,
             long chapterVersion, Integer rangeStart, Integer rangeEnd, boolean analysisUsable,
-            List<ComicDramaTaskResults.Result> results, Long pollRecoveryVersion) {
+            List<ComicDramaTaskResults.Result> results, Long pollRecoveryVersion, String modelId) {
     }
 
     public record Candidate(Operation operation, String text, boolean mock) {
@@ -224,7 +225,7 @@ public class ComicDramaOperations {
     private QuotedMedia quote(UUID owner, UUID project, MediaRequest request, ComicDramaWorkspace snapshot) {
         var details = media.prepare(owner, project, snapshot, request.episodeId(), request.kind(), request.targetId(),
                 request.capabilityId(), request.expectedCapabilityVersion(), request.parameters());
-        var priorTasks = targetTaskIds(project, request.episodeId(), request.kind(), request.targetId());
+        var priorTasks = targetTaskIds(project, request.kind(), request.targetId());
         var taskKind = switch (request.kind()) {
             case KEYFRAME -> Task.Kind.IMAGE_GENERATION;
             case VIDEO -> Task.Kind.VIDEO_GENERATION;
@@ -278,7 +279,7 @@ public class ComicDramaOperations {
             return listAnalysis(owner, project, chapter, rangeStart, rangeEnd);
         }
         var scope = COMIC_DRAMA_OPERATION.PROJECT_ID.eq(project)
-                .and(episodeId == null ? DSL.noCondition() : COMIC_DRAMA_OPERATION.EPISODE_ID.eq(episodeId))
+                .and(episodeScope(owner, project, episodeId, kind))
                 .and(kind == null ? DSL.noCondition() : COMIC_DRAMA_OPERATION.KIND.eq(kind.name()))
                 .and(targetId == null ? DSL.noCondition() : COMIC_DRAMA_OPERATION.TARGET_ID.eq(targetId));
         var before = DSL.noCondition();
@@ -305,6 +306,35 @@ public class ComicDramaOperations {
                 .orderBy(COMIC_DRAMA_OPERATION.CREATED_AT.desc(), COMIC_DRAMA_OPERATION.ID.desc())
                 .limit(kind == Kind.ANALYSIS && targetId != null ? 100 : HISTORY_LIMIT)
                 .fetch().map(row -> projection(owner, row));
+    }
+
+    /** Receipts retain the original episode. Only media for a moved target follows the cut. */
+    private org.jooq.Condition episodeScope(UUID owner, UUID project, UUID episodeId, Kind kind) {
+        if (episodeId == null)
+            return DSL.noCondition();
+        var original = COMIC_DRAMA_OPERATION.EPISODE_ID.eq(episodeId);
+        if (kind != null && !kind.isGeneratedMedia())
+            return original;
+        var episodes = workbenches.get(owner, project).document().episodes();
+        var current = episodes.stream().filter(episode -> episode.id().equals(episodeId)).findFirst().orElse(null);
+        if (current == null)
+            return original;
+        // Legacy data only guarantees unique IDs within an episode. If two live cuts still
+        // use one ID we cannot infer a move, so keep each cut's own receipts.
+        var shots = new HashSet<UUID>();
+        var lines = new HashSet<UUID>();
+        current.shots().forEach(shot -> shots.add(shot.id()));
+        current.scenes().forEach(scene -> scene.lines().forEach(line -> lines.add(line.id())));
+        for (var episode : episodes) {
+            if (episode.id().equals(episodeId))
+                continue;
+            episode.shots().forEach(shot -> shots.remove(shot.id()));
+            episode.scenes().forEach(scene -> scene.lines().forEach(line -> lines.remove(line.id())));
+        }
+        return original.or(COMIC_DRAMA_OPERATION.KIND.in(Kind.KEYFRAME.name(), Kind.VIDEO.name())
+                .and(COMIC_DRAMA_OPERATION.TARGET_ID.in(shots)))
+                .or(COMIC_DRAMA_OPERATION.KIND.eq(Kind.DUBBING.name())
+                        .and(COMIC_DRAMA_OPERATION.TARGET_ID.in(lines)));
     }
 
     /** Coverage is derived from usable summaries for the same saved version and its canonical fragments. */
@@ -463,10 +493,12 @@ public class ComicDramaOperations {
         }).orElse(null);
     }
 
-    private Set<UUID> targetTaskIds(UUID project, UUID episode, Kind kind, UUID targetId) {
+    // A cut can move a shot or line into a new episode. Keep the safety check conservative
+    // even for ambiguous legacy IDs: duplicating a target cannot erase charge uncertainty.
+    private Set<UUID> targetTaskIds(UUID project, Kind kind, UUID targetId) {
         return database.select(COMIC_DRAMA_OPERATION.TASK_ID).from(COMIC_DRAMA_OPERATION)
                 .where(COMIC_DRAMA_OPERATION.PROJECT_ID.eq(project))
-                .and(COMIC_DRAMA_OPERATION.EPISODE_ID.eq(episode)).and(COMIC_DRAMA_OPERATION.KIND.eq(kind.name()))
+                .and(COMIC_DRAMA_OPERATION.KIND.eq(kind.name()))
                 .and(COMIC_DRAMA_OPERATION.TARGET_ID.eq(targetId)).fetchSet(COMIC_DRAMA_OPERATION.TASK_ID);
     }
 
@@ -505,7 +537,22 @@ public class ComicDramaOperations {
                 excerpt == null ? null : excerpt.path("start").asInt(),
                 excerpt == null ? null : excerpt.path("end").asInt(),
                 usable, archived,
-                kind.isGeneratedMedia() && task.canResumeBlockedProviderPoll() ? task.version() : null);
+                kind.isGeneratedMedia() && task.canResumeBlockedProviderPoll() ? task.version() : null,
+                frozenModel(task.input()));
+    }
+
+    /** Only project pinned model identifiers. Never expose a prompt, provider settings or a live model name. */
+    static String frozenModel(JsonNode input) {
+        if (input == null)
+            return null;
+        for (String pointer : List.of("/modelId", "/mediaInput/parameters/native/model",
+                "/mediaInput/parameters/kling/model")) {
+            var model = input.at(pointer);
+            if (model.isTextual() && model.asText().matches("[A-Za-z0-9][A-Za-z0-9._:/-]{0,159}")
+                    && !model.asText().contains("://"))
+                return model.asText();
+        }
+        return null;
     }
 
     private static boolean isActive(Task.Status status) {
@@ -590,6 +637,8 @@ public class ComicDramaOperations {
                 for (var scene : scenes) {
                     var item = sceneInput.addObject().put("id", scene.id().toString()).put("title", scene.title())
                             .put("location", scene.location()).put("time", scene.time()).put("action", scene.action());
+                    if (!scene.weather().isEmpty())
+                        item.put("weather", scene.weather());
                     var lines = item.putArray("lines");
                     for (var line : scene.lines())
                         lines.addObject().put("id", line.id().toString()).put("speaker", line.speaker())

@@ -75,6 +75,7 @@ function setup(simulateConflict = false, initial?: ComicDramaWorkspace) {
       return HttpResponse.json(stored);
     }),
     http.get(`${ADDRESS}/operations`, () => HttpResponse.json([])),
+    http.get(`/api/v1/projects/${PROJECT}/usage`, () => HttpResponse.json([])),
     http.get(`${ADDRESS}/analysis-progress`, () => HttpResponse.json([])),
     http.get(`/api/v1/projects/${PROJECT}/resources`, () => HttpResponse.json({ items: [], nextCursor: null })),
   );
@@ -93,6 +94,58 @@ function setup(simulateConflict = false, initial?: ComicDramaWorkspace) {
 }
 
 describe("ComicDramaPage", () => {
+  it("continues a voice selection opened during autosave from the acknowledged revision", async () => {
+    const line = { ...newLine(), text: "原对白" };
+    const episode = { ...newEpisode(), scenes: [{ ...newScene(), lines: [line] }] };
+    const { open, user } = setup(false, {
+      version: 4,
+      document: { style: "", narrationVoice: "", chapters: [], episodes: [episode], references: [] },
+    });
+    const sent: SaveComicDramaRequest[] = [];
+    let finish!: () => void;
+    const pending = new Promise<void>(resolve => {
+      finish = resolve;
+    });
+    server.use(
+      http.get(`/api/v1/projects/${PROJECT}/resources`, () =>
+        HttpResponse.json({
+          items: [
+            {
+              versionId: "voice-take",
+              versionNo: 1,
+              title: "录音片段",
+              kind: "AUDIO",
+              content: { sourceType: "UPLOAD", assetId: "asset" },
+            },
+          ],
+          nextCursor: null,
+        }),
+      ),
+      http.put(ADDRESS, async ({ request }) => {
+        const input = (await request.json()) as SaveComicDramaRequest;
+        sent.push(input);
+        await pending;
+        return HttpResponse.json({ version: input.expectedVersion + 1, document: input.document });
+      }),
+    );
+    open(`/projects/${PROJECT}/comic-drama?view=script`);
+    fireEvent.change(await screen.findByDisplayValue("原对白"), { target: { value: "新对白" } });
+    await waitFor(() => expect(sent).toHaveLength(1), { timeout: 7500 });
+    await user.click(screen.getByRole("button", { name: "选择配音" }));
+    const take = await screen.findByRole("button", { name: /录音片段/ });
+    finish();
+    await waitFor(() => expect(useComicDramaDrafts.getState().drafts[`admin/${PROJECT}`]).toBeUndefined());
+    await user.click(take);
+    expect(screen.getByDisplayValue("新对白")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "保存漫剧" }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]?.expectedVersion).toBe(5);
+    expect(sent[1]?.document.episodes[0]?.scenes[0]?.lines[0]).toMatchObject({
+      text: "新对白",
+      audioVersionId: "voice-take",
+    });
+  }, 12000);
+
   it("reviews the unsaved series and jumps to a precise line, shot or binding without triggering production", async () => {
     const line = { ...newLine(), text: "列车已经开走了。" };
     const scene = { ...newScene("月台"), lines: [{ ...newLine(), text: "门关了。" }, line] };
@@ -364,7 +417,7 @@ describe("ComicDramaPage", () => {
     await waitFor(() => expect(previews).toBeGreaterThan(0));
     expect(screen.getByRole("textbox", { name: "字幕文本" })).toHaveAttribute("readonly");
     expect(screen.getByRole("button", { name: "导出 MP4" })).toBeDisabled();
-    expect(await screen.findByRole("link", { name: "下载原视频" })).toHaveAttribute("download", `${episode.title}.mp4`);
+    expect(await screen.findByRole("link", { name: "下载原视频" })).toHaveAttribute("download", "EP01_v04.mp4");
     await user.click(screen.getByRole("button", { name: "读取成片字幕" }));
     expect(await screen.findByRole("button", { name: "下载成片 SRT" })).toBeEnabled();
     expect(saves).toHaveLength(0);

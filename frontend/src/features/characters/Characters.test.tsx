@@ -202,9 +202,12 @@ describe("project characters", () => {
     fireEvent.click(screen.getByText("Edit draft test"));
     await userEvent.click(screen.getByRole("button", { name: t("character.manage") }));
     await userEvent.click(await screen.findByRole("button", { name: "Mira" }));
+    fireEvent.change(screen.getAllByLabelText(t("character.ageStage"))[0]!, { target: { value: "Adult" } });
+    expect(screen.getAllByLabelText(t("character.imagePurpose"))[0]).toHaveAttribute("list");
     await userEvent.click(screen.getByRole("button", { name: t("character.previewSave") }));
     await screen.findByRole("button", { name: t("character.confirmSave") });
     expect(managerPreviews).toHaveLength(1);
+    expect(managerPreviews[0]?.content.looks[0]?.ageStage).toBe("Adult");
     await userEvent.keyboard("{Escape}");
     const parent = screen.getByRole("dialog", { name: t("character.bindingsTitle") });
     await waitFor(() =>

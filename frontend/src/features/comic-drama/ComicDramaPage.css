@@ -412,14 +412,14 @@
 }
 
 .comic-production.app-page {
-  width: min(94vw, 58rem);
-  max-width: min(94vw, 58rem);
+  width: min(94vw, 74rem);
+  max-width: min(94vw, 74rem);
   grid-template-columns: minmax(0, 1fr);
 }
 
 .comic-production-layout {
   display: grid;
-  grid-template-columns: minmax(12rem, 1fr) minmax(0, 2.3fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
   gap: var(--ui-space-4);
   min-height: 0;
 }
@@ -446,6 +446,30 @@
   justify-items: start;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--ui-space-1);
+}
+
+.comic-production-episodes button {
+  white-space: normal;
+  padding: var(--ui-space-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.comic-production-state,
+.comic-production-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-1) var(--ui-space-3);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.comic-production-row {
+  font-size: var(--ui-text-sm);
+  font-weight: normal;
+}
+
+.comic-production-detail {
+  align-content: start;
 }
 
 .comic-production-layout .truncate {

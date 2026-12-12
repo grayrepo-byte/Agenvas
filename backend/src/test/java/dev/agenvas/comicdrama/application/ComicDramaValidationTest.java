@@ -27,6 +27,41 @@ import tools.jackson.databind.ObjectMapper;
 
 class ComicDramaValidationTest {
     @Test
+    void checksProductionDecisionsBudgetPrecisionAndPinnedModels() {
+        var mapper = new ObjectMapper();
+        var version = UUID.randomUUID();
+        var data = mapper.valueToTree(document(List.of(), shot(null, List.of()), null));
+        var budget = ((tools.jackson.databind.node.ObjectNode) data).putArray("budgets");
+        var first = budget.addObject().putNull("episodeId").put("currency", "CNY").put("amount", "0.000001");
+        var episode = (tools.jackson.databind.node.ObjectNode) data.at("/episodes/0");
+        var review = episode.putArray("reviews").addObject().put("id", UUID.randomUUID().toString())
+                .put("shotId", episode.at("/shots/0/id").asText()).put("versionId", version.toString())
+                .put("decision", "REJECTED").put("kind", "KEYFRAME").put("reason", "Color mismatch")
+                .put("createdAt", "2026-01-01T00:00:00Z");
+        assertThat(ComicDramaValidation.validate(mapper.treeToValue(data, Document.class)))
+                .containsExactly(new ComicDramaValidation.ReferenceCheck(version, Set.of(Artifact.Kind.IMAGE)));
+        review.put("reason", " ");
+        rejects(mapper.treeToValue(data, Document.class));
+        review.put("reason", "Rework").putNull("versionId");
+        rejects(mapper.treeToValue(data, Document.class));
+        review.put("decision", "REWORK");
+        assertThat(ComicDramaValidation.validate(mapper.treeToValue(data, Document.class))).isEmpty();
+        for (String value : List.of("-1", "1.0000001", "01", "1e2", "1000000000000")) {
+            first.put("amount", value);
+            rejects(mapper.treeToValue(data, Document.class));
+        }
+        first.put("amount", "10.5");
+        budget.add(first.deepCopy());
+        rejects(mapper.treeToValue(data, Document.class));
+        var input = mapper.createObjectNode();
+        var nativeModel = input.putObject("mediaInput").putObject("parameters").putObject("native");
+        nativeModel.put("model", "model-v3");
+        assertThat(ComicDramaOperations.frozenModel(input)).isEqualTo("model-v3");
+        nativeModel.put("model", "invalid model input");
+        assertThat(ComicDramaOperations.frozenModel(input)).isNull();
+    }
+
+    @Test
     void acceptsLegacyScenesWithoutChangingTheSerializedContentUsedForCommandReplay() {
         var mapper = new ObjectMapper();
         var legacy = """
