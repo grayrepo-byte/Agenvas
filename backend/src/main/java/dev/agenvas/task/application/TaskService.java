@@ -35,6 +35,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.regex.Pattern;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -1527,6 +1528,24 @@ public class TaskService {
         });
     }
 
+    /** Resumes reconciliation after explicit confirmation, leaving the original attempt and provider binding intact. */
+    @Transactional
+    public Task resumeBlockedDirectProviderPoll(UUID ownerId, UUID projectId, UUID taskId, long expectedVersion) {
+        return events.recordChange(ownerId, projectId, () -> {
+            projects.requireActiveProject(ownerId, projectId);
+            Task current = tasks.find(ownerId, projectId, taskId).orElseThrow(this::notFound);
+            if (current.version() != expectedVersion || !current.canResumeBlockedProviderPoll()
+                    || !tasks.resumeBlockedDirectProviderPoll(current, clock.instant())) {
+                throw new ApiProblemException(HttpStatus.CONFLICT, "TASK_POLL_RECOVERY_CONFLICT",
+                        ApiMessage.of("api.task-service.poll-recovery-title"),
+                        ApiMessage.of("api.task-service.poll-recovery-conflict"), true);
+            }
+            tasks.clearProviderPollFailures(taskId);
+            Task resumed = tasks.findById(taskId).orElseThrow(this::notFound);
+            return ProjectEventService.Change.changed(resumed, taskEvent(resumed, true));
+        }).value();
+    }
+
     /** 在网络调用前以当前租约写入 SUBMITTING 和固定 requestKey，这是识别不确定提交的检查点。 */
     @Transactional
     public UUID beginSubmission(Task lease, String workerId) {
@@ -1823,11 +1842,12 @@ public class TaskService {
         }
         if (task.isVideoComposition()) {
             try {
-                for (String field : List.of("videos", "audios")) {
-                    var kind = field.equals("videos") ? Artifact.Kind.VIDEO : Artifact.Kind.AUDIO;
-                    for (JsonNode source : input.path("mediaInput").path(field)) {
+                var sources = Map.of("images", Artifact.Kind.IMAGE, "videos", Artifact.Kind.VIDEO,
+                        "audios", Artifact.Kind.AUDIO);
+                for (var entry : sources.entrySet()) {
+                    for (JsonNode source : input.path("mediaInput").path(entry.getKey())) {
                         var version = artifacts.requireMediaVersionForTask(ownerId, task.projectId(),
-                                UUID.fromString(source.path("versionId").asText()), kind);
+                                UUID.fromString(source.path("versionId").asText()), entry.getValue());
                         if (artifacts.get(ownerId, task.projectId(), version.artifactId()).artifact()
                                 .archivedAt() != null)
                             return false;

@@ -257,6 +257,62 @@ try {
     await page(() => getComputedStyle(document.querySelector(".projects-filter-actions [aria-label]")).backgroundColor),
     "rgba(0, 0, 0, 0)",
   );
+  const projectLayout = await page(() => {
+    const nav = document.querySelector(".app-sidebar nav");
+    const frames = [...document.querySelectorAll(".project-card .project-frame-outline")];
+    return {
+      navFits: nav.scrollHeight <= nav.clientHeight + 1,
+      aspects: frames.map(frame => {
+        const { width, height } = frame.getBoundingClientRect();
+        return [frame.dataset.aspect, width / height];
+      }),
+    };
+  });
+  assert.ok(projectLayout.navFits, "All navigation groups fit at desktop height");
+  for (const [aspect, ratio] of Object.entries({ LANDSCAPE_16_9: 16 / 9, PORTRAIT_9_16: 9 / 16, SQUARE_1_1: 1 })) {
+    assert.ok(
+      projectLayout.aspects.some(([key, value]) => key === aspect && Math.abs(value - ratio) < 0.01),
+      aspect,
+    );
+  }
+  for (const width of [1024, 390]) {
+    await navigate("/e2e/system-design.html?route=/projects", width, 844, width === 390);
+    await waitFor(() => !!document.querySelector(".project-card"));
+    const layout = await page(() => {
+      const actions = [...document.querySelectorAll(".projects-create-actions button")];
+      return {
+        fits: document.documentElement.scrollWidth <= innerWidth,
+        actionRows: actions.map(button => button.getBoundingClientRect().top),
+        searchWidth: document.querySelector(".projects-search").clientWidth,
+      };
+    });
+    assert.ok(layout.fits && layout.searchWidth >= 200, JSON.stringify(layout));
+    assert.equal(layout.actionRows.length, 2);
+    assert.equal(layout.actionRows[0], layout.actionRows[1], "Both creation actions share a row when labels fit");
+    const hitTargets = await page(() => {
+      const link = document.querySelector(".project-open");
+      const card = link.closest(".project-card");
+      const hit = element => {
+        const rect = element.getBoundingClientRect();
+        return document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+      };
+      return {
+        cover: link.contains(hit(card.querySelector(".project-card-cover"))),
+        actions: [...card.querySelectorAll(".project-card-actions button")].map(button => button.contains(hit(button))),
+      };
+    });
+    assert.deepEqual(hitTargets, { cover: true, actions: [true, true] });
+    await move('.projects-filter-actions [role="radio"]:last-child', true);
+    await waitFor(() => !!document.querySelector('.projects-grid[data-view="LIST"]'));
+    assert.ok(await page(() => document.documentElement.scrollWidth <= innerWidth));
+    await capture(`project-list-${width}`);
+    await move('.projects-create-actions [data-variant="default"]', true);
+    await waitFor(() => document.activeElement?.matches(".projects-create input"));
+    assert.equal(await page(() => document.querySelectorAll(".projects-aspects [role=radio]").length), 3);
+    await capture(`project-create-${width}`);
+    await key("Escape", "Escape", 27);
+    await waitFor(() => document.activeElement?.matches('.projects-create-actions [data-variant="default"]'));
+  }
   for (const width of [1440, 390]) {
     await navigate("/e2e/settings-design.html?route=/library", width, width === 390 ? 844 : 900, width === 390);
     await waitFor(() => !!document.querySelector(".library-favorite"));

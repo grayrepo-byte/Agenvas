@@ -1,0 +1,82 @@
+package dev.agenvas.comicdrama;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.config.YamlMapFactoryBean;
+import org.springframework.core.io.FileSystemResource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+class ComicDramaOpenApiTest {
+    private static JsonNode contract;
+
+    @BeforeAll
+    static void readContract() {
+        var yaml = new YamlMapFactoryBean();
+        yaml.setResources(new FileSystemResource("../contracts/openapi.yaml"));
+        contract = new ObjectMapper().valueToTree(yaml.getObject());
+    }
+
+    @Test
+    void mutationsHaveExplicitStableCommandsAndTheStatusReadDoesNotSubmitWork() {
+        for (String suffix : new String[]{"/sample", "/proposals", "/media", "/exports",
+                "/episodes/{episodeId}/import-storyboard"}) {
+            var endpoint = path(suffix);
+            assertThat(endpoint.path("post").at("/responses/409/$ref").asText())
+                    .isEqualTo("#/components/responses/Conflict");
+            assertThat(endpoint.path("parameters").valueStream()
+                    .filter(parameter -> "Idempotency-Key".equals(parameter.path("name").asText())))
+                    .singleElement().satisfies(parameter -> {
+                        assertThat(parameter.path("required").asBoolean()).isTrue();
+                        assertThat(parameter.at("/schema/format").asText()).isEqualTo("uuid");
+                    });
+        }
+        var operation = path("/operations/{operationId}");
+        assertThat(operation.has("post")).isFalse();
+        assertThat(operation.at("/get/responses/200/content/application~1json/schema/$ref").asText())
+                .isEqualTo("#/components/schemas/ComicDramaOperation");
+    }
+
+    @Test
+    void aMixedTrackAcceptsExactlyOneVisualVersionAndRequiresAnExplicitStillDuration() {
+        var shot = contract.at("/components/schemas/VideoCompositionRequest/properties/shots/items");
+        assertThat(shot.at("/oneOf/0/required").valueStream().map(JsonNode::asText))
+                .containsExactly("videoVersionId");
+        assertThat(shot.at("/oneOf/1/required").valueStream().map(JsonNode::asText))
+                .containsExactly("imageVersionId", "durationMs");
+        assertThat(shot.at("/properties/allowDialogueCarry/type").asText()).isEqualTo("boolean");
+        assertThat(shot.at("/properties/requireOriginalAudio/type").asText()).isEqualTo("boolean");
+    }
+
+    @Test
+    void documentsExplicitCasForResumingAnAcceptedProviderPoll() {
+        var resume = path("/operations/{operationId}/resume-poll").path("post");
+        var request = resume.at("/requestBody/content/application~1json/schema");
+        assertThat(request.path("required").valueStream().map(JsonNode::asText)).containsExactly("expectedTaskVersion");
+        assertThat(request.at("/properties/expectedTaskVersion/minimum").asInt()).isEqualTo(1);
+        assertThat(resume.at("/responses/409/$ref").asText()).isEqualTo("#/components/responses/Conflict");
+        assertThat(
+                contract.at("/components/schemas/ComicDramaOperation/properties/pollRecoveryVersion/minimum").asInt())
+                .isEqualTo(1);
+    }
+
+    @Test
+    void documentsPinnedSourceAndCharacterIdentitiesAndTheIndependentBurnOption() {
+        var schemas = contract.at("/components/schemas");
+        assertThat(schemas.at("/ComicDramaProposalRequest/properties/rangeEnd/minimum").asInt()).isEqualTo(1);
+        assertThat(schemas.at("/ComicDramaCharacterLook/required").valueStream().map(JsonNode::asText))
+                .containsExactly("characterId", "characterVersion", "lookId");
+        assertThat(schemas.at("/ComicDramaExportRequest/properties/burnCaptions/default").asBoolean()).isTrue();
+        assertThat(path("/analysis-progress").at("/get/responses/200/content/application~1json/schema/items/$ref")
+                .asText())
+                .isEqualTo("#/components/schemas/ComicDramaChapterProgress");
+        assertThat(schemas.at("/ComicDramaShot/properties/generatedVideoDialogueBasis/type/0").asText())
+                .isEqualTo("string");
+    }
+
+    private JsonNode path(String suffix) {
+        return contract.path("paths").path("/api/v1/projects/{projectId}/comic-drama" + suffix);
+    }
+}

@@ -1,0 +1,719 @@
+import { useContext, useRef, useState, type ReactNode } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { Plus } from "@/shared/ui/icons";
+import { getStoryboard, listCharacters, type CharacterProfile } from "@/shared/api/client";
+import {
+  importComicDramaStoryboard,
+  listComicDramaOperations,
+  type ComicDramaCharacterLook,
+  type ComicDramaEpisode,
+  type ComicDramaOperation,
+  type ComicDramaReference,
+  type ComicDramaWorkspace,
+} from "@/shared/api/comicDrama";
+import { t } from "@/shared/i18n";
+import { Button } from "@/shared/ui/primitives/button";
+import { Checkbox } from "@/shared/ui/primitives/checkbox";
+import { Field, FieldGroup, FieldLabel } from "@/shared/ui/primitives/field";
+import { EmptyState, Notice, Panel, StatusBadge } from "@/shared/ui/PagePrimitives";
+import { Select } from "@/shared/ui/Select";
+import { LoadingState } from "@/shared/ui/LoadingState";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/primitives/dialog";
+import { createClientId } from "@/shared/lib/clientId";
+import { CollectionActions, DramaField, NumberField, TextField } from "./ComicDramaControls";
+import { DramaPinnedLook } from "./ComicDramaCharacterLooks";
+import { DramaResourcePreview } from "./ComicDramaResourcePicker";
+import { ComicDramaReadOnly } from "./comicDramaReadOnly";
+import type { PickDramaResource, ResolveDramaResource } from "./ComicDramaScript";
+import { moveItem, newShot, replaceById, type DramaShot } from "./comicDramaDraft";
+
+const FILTERS = ["ALL", "UNSELECTED", "REVIEW", "READY", "FAILED", "UNKNOWN"] as const;
+const FILTER_LABELS = {
+  ALL: "comicDrama.allShots",
+  UNSELECTED: "comicDrama.unselectedShots",
+  REVIEW: "comicDrama.reviewShots",
+  READY: "comicDrama.readyShots",
+  FAILED: "comicDrama.taskFAILED",
+  UNKNOWN: "comicDrama.taskUNKNOWN",
+} as const;
+
+export function appearanceBasis(shot: DramaShot, episode: ComicDramaEpisode, style: string) {
+  const scene = episode.scenes.find(item => item.id === shot.sceneId);
+  return JSON.stringify([
+    style,
+    shot.title,
+    shot.description,
+    shot.framing,
+    shot.referenceVersionIds,
+    scene ? [scene.title, scene.location, scene.time, scene.action] : [],
+    shot.characterLooks?.map(look => [look.characterId, look.characterVersion, look.lookId]) ?? [],
+  ]);
+}
+
+export function visualNeedsReview(shot: DramaShot, episode: ComicDramaEpisode, style: string, kind: "IMAGE" | "VIDEO") {
+  const basis = appearanceBasis(shot, episode, style);
+  return kind === "IMAGE"
+    ? !!shot.imageVersionId && shot.appearanceBasis !== basis
+    : !!shot.videoVersionId && (shot.videoAppearanceBasis !== basis || generatedVideoDialogueChanged(shot, episode));
+}
+
+export function videoDialogueBasis(shot: DramaShot, episode: ComicDramaEpisode) {
+  const lines = new Map(episode.scenes.flatMap(scene => scene.lines.map(line => [line.id, line])));
+  return JSON.stringify(
+    shot.lineIds.flatMap(id => {
+      const line = lines.get(id);
+      return line ? [[id, line.kind, line.speaker, line.text]] : [];
+    }),
+  );
+}
+
+function generatedVideoDialogueChanged(shot: DramaShot, episode: ComicDramaEpisode) {
+  return (
+    typeof shot.generatedVideoDialogueBasis === "string" &&
+    shot.generatedVideoDialogueBasis !== videoDialogueBasis(shot, episode)
+  );
+}
+
+function mentionsReference(text: string, name: string) {
+  const normalized = name.trim().normalize("NFKC").toLowerCase();
+  if (!normalized) return false;
+  const context = text.normalize("NFKC").toLowerCase();
+  if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(normalized)) return context.includes(normalized);
+  const literal = normalized.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?:^|[^\\p{L}\\p{N}\\p{M}])${literal}(?:$|[^\\p{L}\\p{N}\\p{M}])`, "u").test(context);
+}
+
+function suggestShotReferences(
+  shot: DramaShot,
+  episode: ComicDramaEpisode,
+  characters: CharacterProfile[],
+  references: ComicDramaReference[],
+) {
+  const scene = episode.scenes.find(item => item.id === shot.sceneId);
+  const context = [shot.description, scene?.location].filter(Boolean).join("\n");
+  const speakers = new Set(
+    episode.scenes
+      .flatMap(item => item.lines)
+      .filter(line => shot.lineIds.includes(line.id))
+      .map(line => line.speaker.trim().toLowerCase()),
+  );
+  const looks = characters
+    .filter(
+      character =>
+        speakers.has(character.content.name.trim().toLowerCase()) || mentionsReference(context, character.content.name),
+    )
+    .flatMap(character =>
+      character.content.looks
+        .filter(look => look.views.length > 0 && !shot.characterLooks?.some(item => item.characterId === character.id))
+        .map(look => ({
+          id: `${character.id}/${look.id}`,
+          label: `${character.content.name} · ${look.name}`,
+          selection: { characterId: character.id, characterVersion: character.version, lookId: look.id },
+        })),
+    );
+  const shared = references
+    .filter(
+      reference =>
+        mentionsReference(context, reference.title) && !shot.referenceVersionIds.includes(reference.versionId),
+    )
+    .map(reference => ({ id: reference.id, label: reference.title, versionId: reference.versionId }));
+  return [...looks, ...shared];
+}
+
+function CharacterLooks({
+  characters,
+  onChoose,
+}: {
+  characters: CharacterProfile[];
+  onChoose: (selection: ComicDramaCharacterLook) => void;
+}) {
+  const [characterId, setCharacterId] = useState("");
+  const character = characters.find(item => item.id === characterId);
+  return (
+    <div className="comic-drama-field-row">
+      <DramaField label={t("comicDrama.characterReference")}>
+        {id => (
+          <Select id={id} value={characterId} onChange={event => setCharacterId(event.target.value)}>
+            <option value="">{t("comicDrama.chooseCharacter")}</option>
+            {characters.map(item => (
+              <option key={item.id} value={item.id}>
+                {item.content.name} · v{item.version}
+              </option>
+            ))}
+          </Select>
+        )}
+      </DramaField>
+      {character ? (
+        <DramaField label={t("comicDrama.look")}>
+          {id => (
+            <Select
+              id={id}
+              value=""
+              onChange={event => {
+                const look = character.content.looks.find(item => item.id === event.target.value);
+                if (look?.views.length)
+                  onChoose({ characterId: character.id, characterVersion: character.version, lookId: look.id });
+              }}
+            >
+              <option value="">{t("comicDrama.chooseLook")}</option>
+              {character.content.looks.map(item => (
+                <option disabled={item.views.length === 0} key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </Select>
+          )}
+        </DramaField>
+      ) : null}
+    </div>
+  );
+}
+
+function ImportStoryboard({
+  projectId,
+  episodeId,
+  expectedVersion,
+  onImport,
+  onClose,
+}: {
+  projectId: string;
+  episodeId: string;
+  expectedVersion: number;
+  onImport: (workspace: ComicDramaWorkspace) => void;
+  onClose: () => void;
+}) {
+  const board = useQuery({
+    queryKey: ["storyboard", projectId],
+    queryFn: () => getStoryboard(projectId),
+    retry: false,
+  });
+  const intent = useRef<{ key: string; expectedVersion: number; storyboardVersion: number } | undefined>(undefined);
+  const importBoard = useMutation({
+    mutationFn: ({ key, expectedVersion, storyboardVersion }: NonNullable<typeof intent.current>) =>
+      importComicDramaStoryboard(projectId, episodeId, { expectedVersion, storyboardVersion }, key),
+    onSuccess: workspace => {
+      onImport(workspace);
+      onClose();
+    },
+  });
+  return (
+    <Dialog
+      open
+      onOpenChange={open => {
+        if (!open && !importBoard.isPending) onClose();
+      }}
+    >
+      <DialogContent className="app-page comic-drama-dialog" aria-describedby={undefined}>
+        <DialogHeader>
+          <DialogTitle>{t("comicDrama.importStoryboard")}</DialogTitle>
+        </DialogHeader>
+        {board.isPending ? <LoadingState compact label={t("common.loading")} /> : null}
+        {board.error ? (
+          <Notice tone="danger">
+            <p>{board.error.message}</p>
+            <Button variant="outline" size="sm" onClick={() => void board.refetch()}>
+              {t("common.retryRead")}
+            </Button>
+          </Notice>
+        ) : null}
+        {importBoard.error ? <Notice tone="danger">{importBoard.error.message}</Notice> : null}
+        {board.data?.shots.length === 0 ? <EmptyState title={t("comicDrama.noShots")} /> : null}
+        <ol className="comic-drama-resources">
+          {board.data?.shots.map(shot => (
+            <li key={shot.id}>
+              {shot.code} · {shot.title || shot.description}
+            </li>
+          ))}
+        </ol>
+        <DialogFooter>
+          <Button
+            type="button"
+            disabled={!board.data?.shots.length || importBoard.isPending}
+            onClick={() => {
+              if (!board.data) return;
+              intent.current ??= { key: createClientId(), expectedVersion, storyboardVersion: board.data.version };
+              importBoard.mutate(intent.current);
+            }}
+          >
+            {t(importBoard.error ? "common.retry" : "comicDrama.copyShots")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function ComicDramaShots({
+  projectId,
+  episode,
+  style,
+  references,
+  shotId,
+  sceneId,
+  sourceAction,
+  savedVersion,
+  unsaved,
+  onShot,
+  onUpdate,
+  onPick,
+  resolve,
+  onOpenEdit,
+  onImported,
+  renderMedia,
+}: {
+  projectId: string;
+  episode: ComicDramaEpisode;
+  style: string;
+  references: ComicDramaReference[];
+  shotId?: string;
+  sceneId?: string;
+  sourceAction?: ReactNode;
+  savedVersion: number;
+  unsaved: boolean;
+  onShot: (id: string) => void;
+  onUpdate: (update: (episode: ComicDramaEpisode) => ComicDramaEpisode) => void;
+  onPick: PickDramaResource;
+  resolve: ResolveDramaResource;
+  onOpenEdit: (shotId: string) => void;
+  onImported: (workspace: ComicDramaWorkspace) => void;
+  renderMedia: (shotId?: string) => ReactNode;
+}) {
+  const readOnly = useContext(ComicDramaReadOnly);
+  const [filter, setFilter] = useState<(typeof FILTERS)[number]>("ALL");
+  const [sceneFilter, setSceneFilter] = useState("");
+  const [importing, setImporting] = useState(false);
+  const characters = useQuery({
+    queryKey: ["characters", projectId],
+    queryFn: () => listCharacters(projectId),
+    retry: false,
+  });
+  const operations = useQuery({
+    queryKey: ["comic-drama-operations", projectId, "media", episode.id],
+    queryFn: () => listComicDramaOperations(projectId, { episodeId: episode.id }),
+  });
+  const latest = new Map<string, ComicDramaOperation>();
+  operations.data?.forEach(operation => {
+    if ((operation.kind !== "KEYFRAME" && operation.kind !== "VIDEO") || !operation.targetId) return;
+    const key = `${operation.kind}/${operation.targetId}`;
+    if (!latest.has(key)) latest.set(key, operation);
+  });
+  const scene = episode.scenes.find(item => item.id === sceneId) ?? episode.scenes[0];
+  const needsReview = (shot: DramaShot) =>
+    visualNeedsReview(shot, episode, style, "IMAGE") || visualNeedsReview(shot, episode, style, "VIDEO");
+  const visibleShots = episode.shots.filter(shot => {
+    if (sceneFilter && shot.sceneId !== sceneFilter) return false;
+    if (filter === "FAILED" || filter === "UNKNOWN")
+      return latest.get(`KEYFRAME/${shot.id}`)?.status === filter || latest.get(`VIDEO/${shot.id}`)?.status === filter;
+    if (filter === "REVIEW") return needsReview(shot);
+    if (filter === "UNSELECTED") return !shot.imageVersionId && !shot.videoVersionId;
+    if (filter === "READY") return Boolean((shot.imageVersionId || shot.videoVersionId) && !needsReview(shot));
+    return true;
+  });
+  const shot = visibleShots.find(item => item.id === shotId) ?? visibleShots[0];
+  const reviewShot = shot && needsReview(shot);
+  const lines = episode.scenes.flatMap(item => item.lines);
+  const changeShots = (update: (shots: DramaShot[]) => DramaShot[]) =>
+    onUpdate(value => ({ ...value, shots: update(value.shots) }));
+  const patchShot = (fields: Partial<DramaShot>) => {
+    if (shot) changeShots(items => replaceById(items, shot.id, item => ({ ...item, ...fields })));
+  };
+  function addShot() {
+    const item = newShot(sceneFilter || scene?.id || null);
+    changeShots(items => [...items, item]);
+    setFilter("ALL");
+    onShot(item.id);
+  }
+  const referenceTitles = new Map(references.map(item => [item.versionId, item.title]));
+  const activeCharacters = characters.data?.characters.filter(item => !item.archived) ?? [];
+  const suggestions = shot ? suggestShotReferences(shot, episode, activeCharacters, references) : [];
+  function applyLook(selection: ComicDramaCharacterLook) {
+    const prior = shot?.characterLooks ?? [];
+    if (prior.length >= 12 || prior.some(item => item.characterId === selection.characterId)) return;
+    patchShot({ characterLooks: [...prior, selection] });
+  }
+  const storyboard = (
+    <div className="comic-drama-columns">
+      <Panel title={t("comicDrama.shots")} className="comic-drama-index" actions={shot ? undefined : sourceAction}>
+        <Select
+          aria-label={t("comicDrama.filterShots")}
+          value={filter}
+          onChange={event => {
+            const selected = FILTERS.find(item => item === event.target.value);
+            if (selected) setFilter(selected);
+          }}
+        >
+          {FILTERS.map(value => (
+            <option key={value} value={value}>
+              {t(FILTER_LABELS[value])}
+            </option>
+          ))}
+        </Select>
+        {episode.scenes.length > 1 ? (
+          <Select
+            aria-label={t("comicDrama.scene")}
+            value={sceneFilter}
+            onChange={event => setSceneFilter(event.target.value)}
+          >
+            <option value="">{t("comicDrama.allScenes")}</option>
+            {episode.scenes.map(item => (
+              <option value={item.id} key={item.id}>
+                {item.title}
+              </option>
+            ))}
+          </Select>
+        ) : null}
+        <ol>
+          {visibleShots.map(item => {
+            const index = episode.shots.findIndex(entry => entry.id === item.id);
+            return (
+              <li key={item.id}>
+                <Button
+                  type="button"
+                  variant={item.id === shot?.id ? "secondary" : "ghost"}
+                  aria-pressed={item.id === shot?.id}
+                  onClick={() => onShot(item.id)}
+                >
+                  <span className="truncate">
+                    {index + 1}. {item.title}
+                  </span>
+                </Button>
+                <CollectionActions
+                  item={item.title}
+                  index={index}
+                  length={episode.shots.length}
+                  onMove={offset => changeShots(items => moveItem(items, index, offset))}
+                  onRemove={() => changeShots(items => items.filter(entry => entry.id !== item.id))}
+                />
+              </li>
+            );
+          })}
+        </ol>
+        <div className="comic-drama-actions">
+          <Button type="button" variant="outline" disabled={readOnly} onClick={addShot}>
+            <Plus data-icon="inline-start" aria-hidden />
+            {t("comicDrama.newShot")}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={readOnly || unsaved || savedVersion === 0}
+            onClick={() => setImporting(true)}
+          >
+            {t("comicDrama.importStoryboard")}
+          </Button>
+        </div>
+      </Panel>
+      {shot ? (
+        <section className="comic-drama-stack">
+          <Panel
+            title={t("comicDrama.shot")}
+            actions={
+              reviewShot || sourceAction ? (
+                <>
+                  {reviewShot ? <StatusBadge tone="warning">{t("comicDrama.reviewShots")}</StatusBadge> : null}
+                  {sourceAction}
+                </>
+              ) : undefined
+            }
+          >
+            <FieldGroup>
+              <TextField
+                label={t("storyboard.field.title")}
+                value={shot.title}
+                maxLength={240}
+                onChange={title => patchShot({ title })}
+              />
+              <div className="comic-drama-field-row">
+                <DramaField label={t("comicDrama.scene")}>
+                  {id => (
+                    <Select
+                      id={id}
+                      value={shot.sceneId ?? ""}
+                      disabled={readOnly}
+                      onChange={event => patchShot({ sceneId: event.target.value || null })}
+                    >
+                      <option value="">{t("comicDrama.noScene")}</option>
+                      {episode.scenes.map(item => (
+                        <option value={item.id} key={item.id}>
+                          {item.title}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </DramaField>
+                <TextField
+                  label={t("comicDrama.framing")}
+                  value={shot.framing}
+                  maxLength={240}
+                  onChange={framing => patchShot({ framing })}
+                />
+                <NumberField
+                  label={t("comicDrama.durationMs")}
+                  value={shot.durationMs}
+                  min={100}
+                  max={3_600_000}
+                  step={100}
+                  onChange={durationMs => patchShot({ durationMs })}
+                />
+              </div>
+              <TextField
+                label={t("comicDrama.shotDescription")}
+                value={shot.description}
+                multiline
+                maxLength={20_000}
+                onChange={description => patchShot({ description })}
+              />
+              {lines.length ? (
+                <div className="comic-drama-stack">
+                  <h3>{t("comicDrama.lines")}</h3>
+                  {lines.map(line => (
+                    <Field key={line.id} orientation="horizontal" className="comic-drama-checkbox">
+                      <Checkbox
+                        id={`comic-line-${line.id}`}
+                        checked={shot.lineIds.includes(line.id)}
+                        disabled={readOnly}
+                        onCheckedChange={checked =>
+                          patchShot({
+                            lineIds:
+                              checked === true ? [...shot.lineIds, line.id] : shot.lineIds.filter(id => id !== line.id),
+                          })
+                        }
+                      />
+                      <FieldLabel htmlFor={`comic-line-${line.id}`}>
+                        {line.speaker && `${line.speaker} · `}
+                        {line.text}
+                      </FieldLabel>
+                    </Field>
+                  ))}
+                </div>
+              ) : null}
+            </FieldGroup>
+          </Panel>
+          <Panel title={t("comicDrama.references")}>
+            {!readOnly && suggestions.length ? (
+              <div className="comic-drama-stack">
+                <h3>{t("comicDrama.referenceSuggestions")}</h3>
+                <div className="comic-drama-actions">
+                  {suggestions.map(candidate => (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      key={candidate.id}
+                      onClick={() =>
+                        "selection" in candidate
+                          ? applyLook(candidate.selection)
+                          : patchShot({ referenceVersionIds: [...shot.referenceVersionIds, candidate.versionId] })
+                      }
+                      disabled={"selection" in candidate && (shot.characterLooks?.length ?? 0) >= 12}
+                    >
+                      <Plus data-icon="inline-start" aria-hidden />
+                      {candidate.label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            {!readOnly && activeCharacters.length > 0 && (shot.characterLooks?.length ?? 0) < 12 ? (
+              <CharacterLooks
+                characters={activeCharacters.filter(
+                  character => !shot.characterLooks?.some(look => look.characterId === character.id),
+                )}
+                onChoose={applyLook}
+              />
+            ) : null}
+            {shot.characterLooks?.length ? (
+              <ul className="comic-drama-reference-tags">
+                {shot.characterLooks.map(look => (
+                  <li key={look.characterId}>
+                    <DramaPinnedLook
+                      projectId={projectId}
+                      selection={look}
+                      profile={activeCharacters.find(item => item.id === look.characterId)}
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={readOnly}
+                      onClick={() =>
+                        patchShot({
+                          characterLooks: shot.characterLooks?.filter(item => item.characterId !== look.characterId),
+                        })
+                      }
+                    >
+                      {t("storyboard.remove")}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {!readOnly && references.length ? (
+              <DramaField label={t("comicDrama.sharedReferences")}>
+                {id => (
+                  <Select
+                    id={id}
+                    value=""
+                    onChange={event => {
+                      const found = references.find(item => item.id === event.target.value);
+                      if (found && !shot.referenceVersionIds.includes(found.versionId))
+                        patchShot({ referenceVersionIds: [...shot.referenceVersionIds, found.versionId] });
+                    }}
+                  >
+                    <option value="">{t("comicDrama.chooseAsset")}</option>
+                    {references.map(reference => (
+                      <option value={reference.id} key={reference.id}>
+                        {reference.title}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </DramaField>
+            ) : null}
+            <ul className="comic-drama-reference-tags">
+              {shot.referenceVersionIds.map(id => (
+                <li key={id}>
+                  <span>{referenceTitles.get(id) ?? resolve(id)?.title ?? t("comicDrama.referenceVersion")}</span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={readOnly}
+                    onClick={() =>
+                      patchShot({ referenceVersionIds: shot.referenceVersionIds.filter(item => item !== id) })
+                    }
+                  >
+                    {t("storyboard.remove")}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+            <Button
+              variant="outline"
+              type="button"
+              size="sm"
+              disabled={readOnly}
+              onClick={() =>
+                onPick("IMAGE", resource => {
+                  if (!shot.referenceVersionIds.includes(resource.versionId))
+                    patchShot({ referenceVersionIds: [...shot.referenceVersionIds, resource.versionId] });
+                })
+              }
+            >
+              {t("storyboard.chooseReference")}
+            </Button>
+          </Panel>
+          <Panel title={t("comicDrama.selectedVisual")}>
+            <div className="comic-drama-field-row">
+              {(["IMAGE", "VIDEO"] as const).map(kind => {
+                const field = kind === "IMAGE" ? "imageVersionId" : "videoVersionId";
+                const approval = kind === "IMAGE" ? "appearanceBasis" : "videoAppearanceBasis";
+                const resource = resolve(shot[field]);
+                const changedDialogue = kind === "VIDEO" && generatedVideoDialogueChanged(shot, episode);
+                return (
+                  <div className="comic-drama-stack" key={kind}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={readOnly}
+                      onClick={() =>
+                        onPick(kind, chosen =>
+                          patchShot({
+                            [field]: chosen.versionId,
+                            [approval]: appearanceBasis(shot, episode, style),
+                            ...(kind === "VIDEO"
+                              ? {
+                                  videoDialogueBasis: videoDialogueBasis(shot, episode),
+                                  generatedVideoDialogueBasis:
+                                    chosen.versionId === shot.videoVersionId &&
+                                    typeof shot.generatedVideoDialogueBasis === "string"
+                                      ? videoDialogueBasis(shot, episode)
+                                      : null,
+                                }
+                              : {}),
+                          }),
+                        )
+                      }
+                    >
+                      {t(kind === "IMAGE" ? "comicDrama.chooseKeyframe" : "comicDrama.chooseVideo")}
+                    </Button>
+                    {resource ? <DramaResourcePreview projectId={projectId} resource={resource} /> : null}
+                    {changedDialogue ? (
+                      <p className="ui-muted">{t("comicDrama.generatedVideoDialogueChanged")}</p>
+                    ) : null}
+                    {visualNeedsReview(shot, episode, style, kind) ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={readOnly}
+                        onClick={() =>
+                          patchShot({
+                            [approval]: appearanceBasis(shot, episode, style),
+                            ...(changedDialogue
+                              ? { generatedVideoDialogueBasis: videoDialogueBasis(shot, episode) }
+                              : {}),
+                          })
+                        }
+                      >
+                        {t(kind === "IMAGE" ? "comicDrama.keepKeyframe" : "comicDrama.keepVideo")}
+                      </Button>
+                    ) : null}
+                    {shot[field] ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={readOnly}
+                        onClick={() =>
+                          patchShot({
+                            [field]: null,
+                            ...(kind === "VIDEO"
+                              ? { generatedVideoDialogueBasis: null, videoDialogueBasis: null }
+                              : {}),
+                          })
+                        }
+                      >
+                        {t("storyboard.remove")}
+                      </Button>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          </Panel>
+          <Button type="button" onClick={() => onOpenEdit(shot.id)}>
+            {t("comicDrama.openEdit")}
+          </Button>
+        </section>
+      ) : (
+        <EmptyState
+          title={t(episode.shots.length ? "resources.emptySearch" : "comicDrama.noShots")}
+          action={
+            <Button type="button" disabled={readOnly} onClick={addShot}>
+              {t("comicDrama.newShot")}
+            </Button>
+          }
+        />
+      )}
+      {importing && !readOnly ? (
+        <ImportStoryboard
+          projectId={projectId}
+          episodeId={episode.id}
+          expectedVersion={savedVersion}
+          onClose={() => setImporting(false)}
+          onImport={result => {
+            onImported(result);
+            setFilter("ALL");
+          }}
+        />
+      ) : null}
+    </div>
+  );
+  return (
+    <>
+      {storyboard}
+      {renderMedia(shot?.id)}
+    </>
+  );
+}

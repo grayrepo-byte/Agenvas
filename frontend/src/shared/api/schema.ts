@@ -2262,6 +2262,394 @@ export interface paths {
         patch: operations["updateProject"];
         trace?: never;
     };
+    "/api/v1/projects/{projectId}/comic-drama": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description 支持 en、zh、ru、ja 及其地区变体，按质量权重选择；缺失、不支持或无效时回退 zh。
+                 * @example ru-RU, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        /** 读取项目漫剧工作台，尚未保存时返回零版 */
+        get: operations["getComicDrama"];
+        /** 按预期版本保存工作台并追加不可变修订 */
+        put: operations["saveComicDrama"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{projectId}/comic-drama/sample": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description 支持 en、zh、ru、ja 及其地区变体，按质量权重选择；缺失、不支持或无效时回退 zh。
+                 * @example ru-RU, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                "Idempotency-Key": string;
+            };
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 为未建立漫剧的项目准备内置示例和合成素材，无外部模型调用 */
+        post: operations["loadComicDramaSample"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{projectId}/comic-drama/revisions": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description 支持 en、zh、ru、ja 及其地区变体，按质量权重选择；缺失、不支持或无效时回退 zh。
+                 * @example ru-RU, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        /** 读取最近的工作台修订 */
+        get: operations["listComicDramaRevisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{projectId}/comic-drama/revisions/{version}": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description 支持 en、zh、ru、ja 及其地区变体，按质量权重选择；缺失、不支持或无效时回退 zh。
+                 * @example ru-RU, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+                version: number;
+            };
+            cookie?: never;
+        };
+        /** 读取一个已保存的工作台修订 */
+        get: operations["getComicDramaRevision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{projectId}/comic-drama/chapters/{chapterId}/revisions/{version}": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description 支持 en、zh、ru、ja 及其地区变体，按质量权重选择；缺失、不支持或无效时回退 zh。
+                 * @example ru-RU, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+                chapterId: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        /** 读取分集实际采用的原文章节版本 */
+        get: operations["getComicDramaChapterRevision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{projectId}/comic-drama/episodes/{episodeId}/import-storyboard": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description 支持 en、zh、ru、ja 及其地区变体，按质量权重选择；缺失、不支持或无效时回退 zh。
+                 * @example ru-RU, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                "Idempotency-Key": string;
+            };
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+                episodeId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 将当前项目固定版本的普通分镜板复制到指定剧集 */
+        post: operations["importComicDramaStoryboard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{projectId}/comic-drama/analysis-progress": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description 支持 en、zh、ru、ja 及其地区变体，按质量权重选择；缺失、不支持或无效时回退 zh。
+                 * @example ru-RU, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        /** 读取当前已保存各章节的完整分析进度 */
+        get: operations["getComicDramaAnalysisProgress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{projectId}/comic-drama/operations": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description 支持 en、zh、ru、ja 及其地区变体，按质量权重选择；缺失、不支持或无效时回退 zh。
+                 * @example ru-RU, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        /** 读取漫剧工作台近期已受理的任务 */
+        get: operations["listComicDramaOperations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{projectId}/comic-drama/operations/{operationId}": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description 支持 en、zh、ru、ja 及其地区变体，按质量权重选择；缺失、不支持或无效时回退 zh。
+                 * @example ru-RU, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+                operationId: string;
+            };
+            cookie?: never;
+        };
+        /** 核对已受理任务和已归档候选，包含晚到结果 */
+        get: operations["getComicDramaOperation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{projectId}/comic-drama/operations/{operationId}/resume-poll": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description 支持 en、zh、ru、ja 及其地区变体，按质量权重选择；缺失、不支持或无效时回退 zh。
+                 * @example ru-RU, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+                operationId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 继续核对已受理的原媒体任务与归档结果 */
+        post: operations["resumeComicDramaPoll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{projectId}/comic-drama/proposals": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description 支持 en、zh、ru、ja 及其地区变体，按质量权重选择；缺失、不支持或无效时回退 zh。
+                 * @example ru-RU, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                "Idempotency-Key": string;
+            };
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 从固定工作台修订创建可审阅的分集、剧本或分镜候选 */
+        post: operations["proposeComicDramaText"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{projectId}/comic-drama/proposals/{operationId}": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description 支持 en、zh、ru、ja 及其地区变体，按质量权重选择；缺失、不支持或无效时回退 zh。
+                 * @example ru-RU, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+                operationId: string;
+            };
+            cookie?: never;
+        };
+        /** 读取固定文字候选及其任务状态 */
+        get: operations["getComicDramaCandidate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{projectId}/comic-drama/exports": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description 支持 en、zh、ru、ja 及其地区变体，按质量权重选择；缺失、不支持或无效时回退 zh。
+                 * @example ru-RU, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                "Idempotency-Key": string;
+            };
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 受理固定剧集剪辑修订的本地成片任务 */
+        post: operations["exportComicDrama"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{projectId}/comic-drama/media/quote": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description 支持 en、zh、ru、ja 及其地区变体，按质量权重选择；缺失、不支持或无效时回退 zh。
+                 * @example ru-RU, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 预检所选镜头或台词的模型、精确素材及报价，不创建任务 */
+        post: operations["quoteComicDramaMedia"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{projectId}/comic-drama/media": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description 支持 en、zh、ru、ja 及其地区变体，按质量权重选择；缺失、不支持或无效时回退 zh。
+                 * @example ru-RU, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                "Idempotency-Key": string;
+            };
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 确认预检后受理一项关键帧、视频或逐句配音任务 */
+        post: operations["generateComicDramaMedia"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{projectId}/storyboard": {
         parameters: {
             query?: never;
@@ -3301,7 +3689,10 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** 读取当前服务端本地成片预算与可用输出规格 */
+        /**
+         * 读取当前服务端本地成片预算与可用输出规格
+         * @description 项目所有者可以读取活动和已归档项目的能力。
+         */
         get: operations["getVideoCompositionCapabilities"];
         put?: never;
         post?: never;
@@ -3330,7 +3721,7 @@ export interface paths {
         put?: never;
         /**
          * 只读分析剪辑配音的精确时间表
-         * @description 复用导出的取源授权、声音活动分析与配音排布，不创建任务、节点、事件或费用；在事务外执行有界FFmpeg分析，每实例最多两个并发预览。仅返回时间与字体，不返回本机路径或媒体正文。浏览器以此同步配音，修改镜头后需重新读取；字幕、配乐与画幅变化无需重新分析。规划端点不执行最终atempo编码，实际导出保留其完整音频边界校验。
+         * @description 项目所有者可以预览活动和已归档项目中的精确素材版本。复用导出的取源授权、声音活动分析与配音排布，不创建任务、节点、事件或费用；在事务外执行有界FFmpeg分析，每实例最多两个并发预览。仅返回时间与字体，不返回本机路径或媒体正文。浏览器以此同步配音，修改镜头后需重新读取；字幕、配乐与画幅变化无需重新分析。规划端点不执行最终atempo编码，实际导出保留其完整音频边界校验。
          */
         post: operations["previewVideoComposition"];
         delete?: never;
@@ -7723,6 +8114,292 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        ComicDramaWorkspace: {
+            /** Format: int64 */
+            version: number;
+            document: components["schemas"]["ComicDramaDocument"];
+        };
+        /** @enum {string} */
+        ComicDramaOperationKind: "ANALYSIS" | "OUTLINE" | "SCRIPT" | "STORYBOARD" | "EXPORT" | "KEYFRAME" | "VIDEO" | "DUBBING";
+        ComicDramaOperation: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["ComicDramaOperationKind"];
+            /** Format: uuid */
+            episodeId: string | null;
+            /** Format: uuid */
+            targetId: string | null;
+            /** Format: int64 */
+            basisVersion: number;
+            /** Format: uuid */
+            taskId: string;
+            status: components["schemas"]["TaskStatus"];
+            errorCode: string | null;
+            /**
+             * Format: int64
+             * @description 原媒体任务可继续核对时的任务版本
+             */
+            pollRecoveryVersion?: number | null;
+            /** Format: uuid */
+            resultVersionId: string | null;
+            /** Format: uuid */
+            resultAssetId: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: int64 */
+            chapterVersion?: number;
+            rangeStart?: number | null;
+            rangeEnd?: number | null;
+            analysisUsable?: boolean;
+            results?: {
+                /** Format: uuid */
+                versionId: string;
+                /** Format: uuid */
+                assetId: string;
+                late: boolean;
+            }[];
+        };
+        ComicDramaProposalRequest: {
+            /** Format: int64 */
+            expectedVersion: number;
+            /** @enum {string} */
+            kind: "ANALYSIS" | "OUTLINE" | "SCRIPT" | "STORYBOARD";
+            /** Format: uuid */
+            episodeId?: string | null;
+            /** Format: uuid */
+            targetId?: string | null;
+            /**
+             * Format: int64
+             * @description ANALYSIS 使用的精确章节版本，缺省为当前修订中的章节
+             */
+            chapterVersion?: number | null;
+            chapterIds?: string[];
+            instruction?: string;
+            /** @description 原文分析在固定章节内的 UTF-16 区间起点 */
+            offset?: number;
+            /** @description 原文分析的 UTF-16 区间结束位置，不含该位置 */
+            rangeEnd?: number;
+        };
+        ComicDramaCandidate: {
+            operation: components["schemas"]["ComicDramaOperation"];
+            text: string | null;
+            mock: boolean;
+        };
+        ComicDramaExportRequest: {
+            /** Format: int64 */
+            expectedVersion: number;
+            /** Format: uuid */
+            episodeId: string;
+            /**
+             * @description 从已保存的字幕文字及实际配音时序烧录字幕
+             * @default true
+             */
+            burnCaptions: boolean;
+            /** @description 与已保存剪辑一致的合成输入。字幕由服务端生成，提交时省略 subtitles。 */
+            composition: components["schemas"]["VideoCompositionRequest"];
+        };
+        ComicDramaMediaRequest: {
+            /** Format: int64 */
+            expectedVersion: number;
+            /** Format: uuid */
+            episodeId: string;
+            /** @enum {string} */
+            kind: "KEYFRAME" | "VIDEO" | "DUBBING";
+            /** Format: uuid */
+            targetId: string;
+            /** Format: uuid */
+            capabilityId: string;
+            expectedCapabilityVersion: number;
+            parameters?: {
+                [key: string]: unknown;
+            };
+            /** @description 提交生成时必须提供原预检确认凭据 */
+            quoteToken?: string | null;
+            /** @description 明确确认原请求的供应商结果尚未核实，重新生成可能重复计费 */
+            acknowledgeUnknown?: boolean;
+        };
+        ComicDramaQuotedMedia: {
+            token: string;
+            /** @description 存在尚未核实结果的原请求，发起新尝试可能重复计费 */
+            mayDuplicate: boolean;
+            details: {
+                title: string;
+                prompt: string;
+                /** Format: uuid */
+                capabilityId: string;
+                capabilityVersion: number;
+                connectionVersion: number;
+                inputVersionIds: string[];
+                durationSeconds: number | null;
+                estimatedCost: number | null;
+                currency: string | null;
+                priceUnknown: boolean;
+            };
+        };
+        SaveComicDramaRequest: {
+            /** Format: int64 */
+            expectedVersion: number;
+            document: components["schemas"]["ComicDramaDocument"];
+        };
+        ComicDramaRevision: {
+            /** Format: int64 */
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ComicDramaDocument: {
+            style: string;
+            narrationVoice: string;
+            /** @description 全剧叙事偏好，缺省为空 */
+            narrativePreference?: string;
+            chapters: components["schemas"]["ComicDramaChapter"][];
+            episodes: components["schemas"]["ComicDramaEpisode"][];
+            references: components["schemas"]["ComicDramaReference"][];
+        };
+        ComicDramaChapterProgress: {
+            /** Format: uuid */
+            chapterId: string;
+            /** Format: int64 */
+            chapterVersion: number;
+            /** @enum {string} */
+            status: "EMPTY" | "UNANALYZED" | "PARTIAL" | "IN_PROGRESS" | "FAILED" | "COMPLETE";
+            /** @description 已完整分析的规范区间覆盖的 UTF-16 单元数 */
+            coveredUnits: number;
+            /** @description 该已保存正文的 UTF-16 长度 */
+            totalUnits: number;
+        };
+        ComicDramaChapter: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            text: string;
+            /** Format: uuid */
+            sourceVersionId: string | null;
+            /**
+             * Format: int64
+             * @description 对已有章节由服务端固定，新增章节提交 0
+             */
+            version: number;
+        };
+        ComicDramaSource: {
+            /** Format: uuid */
+            chapterId: string;
+            /**
+             * Format: int64
+             * @description 0 指本次保存的章节草稿
+             */
+            chapterVersion: number;
+            /** @description 所采用精确原文的 UTF-16 起始位置，含该位置 */
+            start: number;
+            /** @description 所采用精确原文的 UTF-16 结束位置，不含该位置 */
+            end: number;
+        };
+        ComicDramaEpisode: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            outline: string;
+            handoff: string;
+            targetSeconds: number;
+            sources: components["schemas"]["ComicDramaSource"][];
+            scenes: components["schemas"]["ComicDramaScene"][];
+            shots: components["schemas"]["ComicDramaShot"][];
+            edit: components["schemas"]["ComicDramaEdit"] | null;
+        };
+        ComicDramaScene: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            location: string;
+            time: string;
+            action: string;
+            lines: components["schemas"]["ComicDramaLine"][];
+        };
+        ComicDramaLine: {
+            /** Format: uuid */
+            id: string;
+            text: string;
+            speaker: string;
+            voice: string;
+            /** @enum {string} */
+            kind: "DIALOGUE" | "NARRATION";
+            /** Format: uuid */
+            audioVersionId: string | null;
+            /** @description 选用声音时记录的台词输入 */
+            audioBasis: string | null;
+        };
+        ComicDramaShot: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            sceneId: string | null;
+            title: string;
+            description: string;
+            framing: string;
+            durationMs: number;
+            lineIds: string[];
+            /** Format: uuid */
+            imageVersionId: string | null;
+            /** Format: uuid */
+            videoVersionId: string | null;
+            referenceVersionIds: string[];
+            /** @description 确认静帧时固定的画面依据 */
+            appearanceBasis?: string | null;
+            /** @description 确认视频时固定的画面依据 */
+            videoAppearanceBasis?: string | null;
+            characterLooks?: components["schemas"]["ComicDramaCharacterLook"][];
+            /** @description 确认保留视频原声时对应的逐句对白依据 */
+            videoDialogueBasis?: string | null;
+            /** @description 采用生成视频时所依赖的台词，手工复核后更新 */
+            generatedVideoDialogueBasis?: string | null;
+            /**
+             * Format: uuid
+             * @description 复制分镜时保留的精确文字来源
+             */
+            sourceVersionId?: string | null;
+        };
+        ComicDramaCharacterLook: {
+            /** Format: uuid */
+            characterId: string;
+            /** Format: int64 */
+            characterVersion: number;
+            /** Format: uuid */
+            lookId: string;
+        };
+        ComicDramaReference: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            /** @enum {string} */
+            kind: "SCENE" | "PROP";
+            /** Format: uuid */
+            versionId: string;
+        };
+        ComicDramaEdit: {
+            clips: components["schemas"]["ComicDramaClip"][];
+            /** Format: uuid */
+            musicVersionId: string | null;
+            musicVolume: number;
+            captions: components["schemas"]["ComicDramaCaption"][];
+        };
+        ComicDramaClip: {
+            /** Format: uuid */
+            shotId: string;
+            /** @enum {string} */
+            kind: "IMAGE" | "VIDEO";
+            /** Format: uuid */
+            versionId: string;
+            startMs: number;
+            durationMs: number;
+            keepAudio: boolean;
+        };
+        ComicDramaCaption: {
+            /** Format: uuid */
+            id: string;
+            text: string;
+            startMs: number;
+            endMs: number;
+        };
         Storyboard: {
             /** Format: uuid */
             projectId: string;
@@ -8158,9 +8835,12 @@ export interface components {
             durationMs: number;
             frames: number;
             fontFamily: string;
-            shots: {
+            shots: ({
                 /** Format: uuid */
-                videoVersionId: string;
+                videoVersionId?: string;
+                /** Format: uuid */
+                imageVersionId?: string;
+                keepAudio?: boolean;
                 timelineStartMs: number;
                 durationMs: number;
                 lines: {
@@ -8172,7 +8852,7 @@ export interface components {
                     trimEndMs: number;
                     speed: number;
                 }[];
-            }[];
+            } & (unknown | unknown))[];
         };
         LocalAsrVersionRequest: {
             /** Format: int64 */
@@ -8312,9 +8992,20 @@ export interface components {
                 startMs: number;
                 endMs: number;
             }[];
-            shots: {
+            shots: ({
                 /** Format: uuid */
-                videoVersionId: string;
+                videoVersionId?: string;
+                /**
+                 * Format: uuid
+                 * @description 固定静帧素材，需给出时长，源起点为零，速度为一，且没有原声
+                 */
+                imageVersionId?: string;
+                /** @description 设为 true 保留该镜原声，false 静音，未设置沿用全片原声模式 */
+                keepAudio?: boolean;
+                /** @description 本镜原声承载必要对白时，要求选定视频片段含可用原声 */
+                requireOriginalAudio?: boolean;
+                /** @description 允许该镜的对白跨后续画面切点，未设置时关闭，仍受整片时长约束 */
+                allowDialogueCarry?: boolean;
                 /** @default 0 */
                 sourceStartMs: number;
                 /** @description 取源时长；省略时取素材剩余长度；成片时长按速度换算并受当前服务端成片预算约束 */
@@ -8332,7 +9023,7 @@ export interface components {
                     /** @description 可选镜内锚点；省略时依声音活动自动排布 */
                     startMs?: number;
                 }[];
-            }[];
+            } & (unknown | unknown))[];
         };
         RunAudioTrimRequest: {
             /** Format: uuid */
@@ -15267,6 +15958,574 @@ export interface operations {
             400: components["responses"]["ValidationError"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getComicDrama: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description 支持 en、zh、ru、ja 及其地区变体，按质量权重选择；缺失、不支持或无效时回退 zh。
+                 * @example ru-RU, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前工作台 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComicDramaWorkspace"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    saveComicDrama: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description 支持 en、zh、ru、ja 及其地区变体，按质量权重选择；缺失、不支持或无效时回退 zh。
+                 * @example ru-RU, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveComicDramaRequest"];
+            };
+        };
+        responses: {
+            /** @description 服务端确认的工作台，包括固定章节版本 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComicDramaWorkspace"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    loadComicDramaSample: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description 支持 en、zh、ru、ja 及其地区变体，按质量权重选择；缺失、不支持或无效时回退 zh。
+                 * @example ru-RU, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                "Idempotency-Key": string;
+            };
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveComicDramaRequest"];
+            };
+        };
+        responses: {
+            /** @description 已附静帧、演示音频和剪辑初稿的示例 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComicDramaWorkspace"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listComicDramaRevisions: {
+        parameters: {
+            query?: {
+                beforeVersion?: number;
+                limit?: number;
+            };
+            header?: {
+                /**
+                 * @description 支持 en、zh、ru、ja 及其地区变体，按质量权重选择；缺失、不支持或无效时回退 zh。
+                 * @example ru-RU, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 最近的修订目录 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComicDramaRevision"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getComicDramaRevision: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description 支持 en、zh、ru、ja 及其地区变体，按质量权重选择；缺失、不支持或无效时回退 zh。
+                 * @example ru-RU, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 固定的工作台历史 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComicDramaWorkspace"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getComicDramaChapterRevision: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description 支持 en、zh、ru、ja 及其地区变体，按质量权重选择；缺失、不支持或无效时回退 zh。
+                 * @example ru-RU, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+                chapterId: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 固定的章节原文 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComicDramaChapter"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    importComicDramaStoryboard: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description 支持 en、zh、ru、ja 及其地区变体，按质量权重选择；缺失、不支持或无效时回退 zh。
+                 * @example ru-RU, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                "Idempotency-Key": string;
+            };
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+                episodeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: int64 */
+                    expectedVersion: number;
+                    /** Format: int64 */
+                    storyboardVersion: number;
+                };
+            };
+        };
+        responses: {
+            /** @description 幂等复制对应的工作台修订 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComicDramaWorkspace"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getComicDramaAnalysisProgress: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description 支持 en、zh、ru、ja 及其地区变体，按质量权重选择；缺失、不支持或无效时回退 zh。
+                 * @example ru-RU, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 按章节顺序返回已保存版本和实际覆盖范围 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComicDramaChapterProgress"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listComicDramaOperations: {
+        parameters: {
+            query?: {
+                episodeId?: string;
+                kind?: components["schemas"]["ComicDramaOperationKind"];
+                targetId?: string;
+                /** @description 仅用于指定章节的 ANALYSIS 进度 */
+                chapterVersion?: number;
+                /** @description 所查询原文区间的 UTF-16 起点，须与 rangeEnd 同时传入 */
+                rangeStart?: number;
+                /** @description 所查询原文区间的 UTF-16 结束位置，不含该位置 */
+                rangeEnd?: number;
+                /** @description 仅返回在途任务，不适用于固定章节版本的分析查询 */
+                activeOnly?: boolean;
+                /** @description 读取同一筛选范围中早于此回执的一页记录，不适用于固定章节版本的分析查询 */
+                beforeOperationId?: string;
+            };
+            header?: {
+                /**
+                 * @description 支持 en、zh、ru、ja 及其地区变体，按质量权重选择；缺失、不支持或无效时回退 zh。
+                 * @example ru-RU, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 最近任务及准确结果版本 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComicDramaOperation"][];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getComicDramaOperation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description 支持 en、zh、ru、ja 及其地区变体，按质量权重选择；缺失、不支持或无效时回退 zh。
+                 * @example ru-RU, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+                operationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前任务状态和已安全归档的结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComicDramaOperation"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    resumeComicDramaPoll: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description 支持 en、zh、ru、ja 及其地区变体，按质量权重选择；缺失、不支持或无效时回退 zh。
+                 * @example ru-RU, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+                operationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: int64 */
+                    expectedTaskVersion: number;
+                };
+            };
+        };
+        responses: {
+            /** @description 原任务已排入核对队列，保留供应商原请求 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComicDramaOperation"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    proposeComicDramaText: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description 支持 en、zh、ru、ja 及其地区变体，按质量权重选择；缺失、不支持或无效时回退 zh。
+                 * @example ru-RU, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                "Idempotency-Key": string;
+            };
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComicDramaProposalRequest"];
+            };
+        };
+        responses: {
+            /** @description 异步文字任务回执 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComicDramaOperation"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getComicDramaCandidate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description 支持 en、zh、ru、ja 及其地区变体，按质量权重选择；缺失、不支持或无效时回退 zh。
+                 * @example ru-RU, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+                operationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 等待状态或已归档候选正文 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComicDramaCandidate"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    exportComicDrama: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description 支持 en、zh、ru、ja 及其地区变体，按质量权重选择；缺失、不支持或无效时回退 zh。
+                 * @example ru-RU, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                "Idempotency-Key": string;
+            };
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComicDramaExportRequest"];
+            };
+        };
+        responses: {
+            /** @description 单集导出任务回执 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComicDramaOperation"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    quoteComicDramaMedia: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description 支持 en、zh、ru、ja 及其地区变体，按质量权重选择；缺失、不支持或无效时回退 zh。
+                 * @example ru-RU, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+            };
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComicDramaMediaRequest"];
+            };
+        };
+        responses: {
+            /** @description 固定报价和确认凭据 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComicDramaQuotedMedia"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    generateComicDramaMedia: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description 支持 en、zh、ru、ja 及其地区变体，按质量权重选择；缺失、不支持或无效时回退 zh。
+                 * @example ru-RU, en;q=0.8
+                 */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                "Idempotency-Key": string;
+            };
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComicDramaMediaRequest"];
+            };
+        };
+        responses: {
+            /** @description 生成任务回执 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComicDramaOperation"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
         };

@@ -18,6 +18,7 @@ import dev.agenvas.db.tables.CanvasEditCommand.CanvasEditCommandPath;
 import dev.agenvas.db.tables.CanvasEditReceipt.CanvasEditReceiptPath;
 import dev.agenvas.db.tables.CanvasGroup.CanvasGroupPath;
 import dev.agenvas.db.tables.CanvasItem.CanvasItemPath;
+import dev.agenvas.db.tables.ComicDramaWorkbench.ComicDramaWorkbenchPath;
 import dev.agenvas.db.tables.ImageStudioBatch.ImageStudioBatchPath;
 import dev.agenvas.db.tables.McpOperation.McpOperationPath;
 import dev.agenvas.db.tables.MediaTemplateImportCommand.MediaTemplateImportCommandPath;
@@ -258,6 +259,19 @@ public class Project extends TableImpl<ProjectRecord> {
             _assetStorageRoute = new AssetStorageRoutePath(this, null, Keys.ASSET_STORAGE_ROUTE__ASSET_STORAGE_ROUTE_PROJECT_ID_FKEY.getInverseKey());
 
         return _assetStorageRoute;
+    }
+
+    private transient ComicDramaWorkbenchPath _comicDramaWorkbench;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.comic_drama_workbench</code> table
+     */
+    public ComicDramaWorkbenchPath comicDramaWorkbench() {
+        if (_comicDramaWorkbench == null)
+            _comicDramaWorkbench = new ComicDramaWorkbenchPath(this, null, Keys.COMIC_DRAMA_WORKBENCH__COMIC_DRAMA_WORKBENCH_PROJECT_ID_FKEY.getInverseKey());
+
+        return _comicDramaWorkbench;
     }
 
     private transient AgentInstancePath _agentInstance;

@@ -1,18 +1,19 @@
 import {
-  ArrowsClockwise,
   BookmarkSimple,
   Buildings,
   Cube,
   FileText,
   ImageSquare,
   Images,
+  MagnifyingGlass,
   MusicNotes,
   PersonSimple,
+  Trash,
   Video,
   type Icon,
 } from "@/shared/ui/icons";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import {
   libraryThumbnailUrl,
   listLibraryEntries,
@@ -32,7 +33,9 @@ import { Button } from "../../shared/ui/primitives/button";
 import { Input } from "../../shared/ui/primitives/input";
 import { Select } from "../../shared/ui/Select";
 import { Field, FieldGroup, FieldLabel } from "../../shared/ui/primitives/field";
+import { Toggle } from "../../shared/ui/primitives/toggle";
 import { ToggleGroup, ToggleGroupItem } from "../../shared/ui/primitives/toggle-group";
+import { LibraryFilterActions, LibraryNoMatches } from "./LibraryFilters";
 import "./Library.css";
 import { CATEGORY_LABELS, KIND_LABELS, MAX_LIBRARY_NAME_LENGTH, MEDIA_ASSET_KINDS } from "./libraryLabels";
 
@@ -48,7 +51,7 @@ const KIND_ICONS: Record<Artifact["kind"], Icon> = {
   VIDEO: Video,
   AUDIO: MusicNotes,
 };
-const REFERENCE_ARTWORK = { IMAGE: "image", VIDEO: "video", AUDIO: "audio" } as const;
+const THUMBNAIL_KIND = { IMAGE: "image", VIDEO: "video", AUDIO: "audio" } as const;
 
 /** One server-filtered browser is shared by the page, canvas drawer and reference picker. */
 export function LibraryBrowser({
@@ -71,6 +74,7 @@ export function LibraryBrowser({
 }) {
   useLocale();
   const filterId = useId();
+  const searchRef = useRef<HTMLInputElement>(null);
   const [category, setCategory] = useState<LibraryCategory | undefined>();
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<Artifact["kind"] | undefined>(kinds?.[0]);
@@ -99,7 +103,16 @@ export function LibraryBrowser({
   const counts = list.data?.pages[0]?.categoryCounts ?? {};
   const page = presentation === "page";
   const referencePicker = pickAction === "REFERENCE";
-  const hasFilters = Boolean(query || (kind && (!referencePicker || kind !== kinds?.[0])) || category || favorite);
+  const defaultKind = page || referencePicker ? kinds?.[0] : undefined;
+  const hasFilters = Boolean(query || (kind && kind !== defaultKind) || category || favorite);
+  const clearFilters = () => {
+    // Sorting changes the order, not which entries match.
+    setQuery("");
+    setCategory(undefined);
+    setKind(defaultKind);
+    setFavorite(false);
+    searchRef.current?.focus();
+  };
   const showEmptyPlaceholder = list.isSuccess && !trash && !hasFilters;
   const emptyTitle = trash
     ? t("library.browser.trashEmpty")
@@ -110,13 +123,26 @@ export function LibraryBrowser({
     if (list.isFetchNextPageError) void list.fetchNextPage();
     else void list.refetch();
   };
+  const searchInput = (
+    <Input
+      ref={searchRef}
+      density="compact"
+      variant={page ? "ghost" : "default"}
+      id={`${filterId}-search`}
+      type="search"
+      maxLength={MAX_LIBRARY_NAME_LENGTH}
+      value={query}
+      placeholder={t("library.browser.nameSearch")}
+      onChange={event => setQuery(event.target.value)}
+    />
+  );
   return (
     <section className={cn("library-browser", page && "library-browser--page")} aria-label={t("library.browser.list")}>
       <div className="library-controls">
         <ToggleGroup
           size="sm"
           type="single"
-          variant="outline"
+          variant={page ? "default" : "outline"}
           spacing={2}
           className="library-categories"
           aria-label={t("library.browser.categoryFilter")}
@@ -152,19 +178,22 @@ export function LibraryBrowser({
         </ToggleGroup>
         <FieldGroup className="library-filters">
           <Field className="library-search-field">
-            <FieldLabel htmlFor={`${filterId}-search`}>{t("library.browser.search")}</FieldLabel>
-            <Input
-              density="compact"
-              id={`${filterId}-search`}
-              type="search"
-              maxLength={MAX_LIBRARY_NAME_LENGTH}
-              value={query}
-              placeholder={t("library.browser.nameSearch")}
-              onChange={event => setQuery(event.target.value)}
-            />
+            <FieldLabel className={page ? "sr-only" : undefined} htmlFor={`${filterId}-search`}>
+              {t("library.browser.search")}
+            </FieldLabel>
+            {page ? (
+              <div className="ui-search-field" data-density="compact">
+                <MagnifyingGlass aria-hidden />
+                {searchInput}
+              </div>
+            ) : (
+              searchInput
+            )}
           </Field>
           <Field className="library-select-field">
-            <FieldLabel htmlFor={`${filterId}-kind`}>{t("media.kind")}</FieldLabel>
+            <FieldLabel className={page ? "sr-only" : undefined} htmlFor={`${filterId}-kind`}>
+              {t("media.kind")}
+            </FieldLabel>
             <Select
               density="compact"
               id={`${filterId}-kind`}
@@ -180,7 +209,9 @@ export function LibraryBrowser({
             </Select>
           </Field>
           <Field className="library-select-field">
-            <FieldLabel htmlFor={`${filterId}-sort`}>{t("library.browser.sort")}</FieldLabel>
+            <FieldLabel className={page ? "sr-only" : undefined} htmlFor={`${filterId}-sort`}>
+              {t("library.browser.sort")}
+            </FieldLabel>
             <Select
               density="compact"
               id={`${filterId}-sort`}
@@ -192,28 +223,48 @@ export function LibraryBrowser({
               <option value="UPDATED">{t("library.browser.recentModified")}</option>
             </Select>
           </Field>
-          <div className="library-filter-actions">
-            <Button
-              size="sm"
-              variant="outline"
-              type="button"
-              aria-pressed={favorite}
-              onClick={() => setFavorite(!favorite)}
+          {page ? (
+            <LibraryFilterActions
+              onClear={hasFilters ? clearFilters : undefined}
+              onRefresh={() => void list.refetch()}
+              refreshing={list.isFetching}
+              refreshLabel={t("library.browser.refresh")}
             >
-              <BookmarkSimple data-icon="inline-start" />
-              {t("library.browser.favoritesOnly")}
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              type="button"
-              disabled={list.isFetching}
-              onClick={() => void list.refetch()}
-            >
-              {page ? <ArrowsClockwise data-icon="inline-start" aria-hidden /> : null}
-              {t("library.browser.refresh")}
-            </Button>
-          </div>
+              <Toggle
+                size="sm"
+                variant="outline"
+                pressed={favorite}
+                onPressedChange={setFavorite}
+                aria-label={t("library.browser.favoritesOnly")}
+                title={t("library.browser.favoritesOnly")}
+              >
+                <BookmarkSimple data-icon="inline-start" aria-hidden weight={favorite ? "fill" : "regular"} />
+                <span>{t("library.browser.favoritesOnly")}</span>
+              </Toggle>
+            </LibraryFilterActions>
+          ) : (
+            <div className="library-filter-actions">
+              <Button
+                size="sm"
+                variant="outline"
+                type="button"
+                aria-pressed={favorite}
+                onClick={() => setFavorite(!favorite)}
+              >
+                <BookmarkSimple data-icon="inline-start" />
+                {t("library.browser.favoritesOnly")}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                type="button"
+                disabled={list.isFetching}
+                onClick={() => void list.refetch()}
+              >
+                {t("library.browser.refresh")}
+              </Button>
+            </div>
+          )}
         </FieldGroup>
       </div>
       {toggleFavorite.error ? (
@@ -271,9 +322,9 @@ export function LibraryBrowser({
                   onClick={() => onPick(entry)}
                 >
                   <div className="library-card-preview">
-                    {referencePicker && entry.kind !== "TEXT" ? (
+                    {(page || referencePicker) && entry.kind !== "TEXT" ? (
                       <MediaThumbnail
-                        kind={REFERENCE_ARTWORK[entry.kind]}
+                        kind={THUMBNAIL_KIND[entry.kind]}
                         src={entry.kind !== "AUDIO" && entry.hasThumbnail ? libraryThumbnailUrl(entry.id) : undefined}
                         loading="lazy"
                       />
@@ -283,8 +334,6 @@ export function LibraryBrowser({
                       <img loading="lazy" src={libraryThumbnailUrl(entry.id)} alt="" />
                     ) : entry.kind === "TEXT" ? (
                       <p>{String(entry.textContent?.text ?? "").slice(0, 180)}</p>
-                    ) : page ? (
-                      <KindIcon size={40} />
                     ) : (
                       <Video size={40} />
                     )}
@@ -351,12 +400,14 @@ export function LibraryBrowser({
           })}
       </div>
       {list.data?.pages[0]?.total === 0 ? (
-        page ? (
+        page && hasFilters ? (
+          <LibraryNoMatches title={t("library.browser.emptySearch")} onClear={clearFilters} />
+        ) : page ? (
           <EmptyState
             placeholder={showEmptyPlaceholder ? "assets" : undefined}
-            icon={<Images />}
+            icon={<Trash size={24} />}
             title={emptyTitle}
-            description={t("library.browser.saveHint")}
+            description={trash ? undefined : t("library.browser.saveHint")}
           />
         ) : (
           <div className="library-empty">

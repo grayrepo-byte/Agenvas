@@ -1,0 +1,669 @@
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { useContext, useRef, useState } from "react";
+import { ApiError, assetContentUrl, cancelQueuedDirectMediaTask, getMediaSettings } from "@/shared/api/client";
+import {
+  generateComicDramaMedia,
+  COMIC_DRAMA_OPERATION_PAGE_SIZE,
+  getComicDramaOperation,
+  getComicDramaRevision,
+  listComicDramaOperations,
+  quoteComicDramaMedia,
+  resumeComicDramaPoll,
+  type ComicDramaDocument,
+  type ComicDramaEpisode,
+  type ComicDramaMediaRequest,
+  type ComicDramaOperation,
+  type ComicDramaQuotedMedia,
+  type ComicDramaWorkspace,
+} from "@/shared/api/comicDrama";
+import { t } from "@/shared/i18n";
+import { createClientId } from "@/shared/lib/clientId";
+import { Notice, Panel } from "@/shared/ui/PagePrimitives";
+import { Button } from "@/shared/ui/primitives/button";
+import { Checkbox } from "@/shared/ui/primitives/checkbox";
+import { Select } from "@/shared/ui/Select";
+import { audioBasis } from "./ComicDramaScript";
+import { appearanceBasis, videoDialogueBasis } from "./ComicDramaShots";
+import { ComicDramaReadOnly } from "./comicDramaReadOnly";
+import { replaceById, type DramaUpdate } from "./comicDramaDraft";
+import {
+  DRAMA_MEDIA_KINDS,
+  mediaSubmissionKey,
+  readMediaSubmissions,
+  writeMediaSubmissions,
+  type MediaSubmission,
+} from "./comicDramaMediaRecovery";
+
+const TASK_KIND = { KEYFRAME: "IMAGE_GENERATION", VIDEO: "VIDEO_GENERATION", DUBBING: "AUDIO_GENERATION" } as const;
+const NAME = {
+  KEYFRAME: "comicDrama.mediaKeyframe",
+  VIDEO: "comicDrama.mediaVideo",
+  DUBBING: "comicDrama.mediaDubbing",
+} as const;
+const STATUS = {
+  READY: "imageStudio.status.ready",
+  RUNNING: "imageStudio.status.running",
+  SUBMITTING: "imageStudio.status.submitting",
+  WAITING_PROVIDER: "imageStudio.status.waiting",
+  UNKNOWN: "imageStudio.status.unknown",
+  BLOCKED: "imageStudio.status.blocked",
+  SUCCEEDED: "imageStudio.status.succeeded",
+  FAILED: "imageStudio.status.failed",
+  CANCELED: "imageStudio.status.canceled",
+} as const satisfies Record<ComicDramaOperation["status"], string>;
+const ACTIVE = new Set(["READY", "RUNNING", "SUBMITTING", "WAITING_PROVIDER"]);
+type Intent = {
+  request: Omit<MediaSubmission["request"], "quoteToken" | "acknowledgeUnknown">;
+  quote: ComicDramaQuotedMedia;
+  key: string;
+};
+type Props = {
+  projectId: string;
+  ownerId: string;
+  workspace: ComicDramaWorkspace;
+  document: ComicDramaDocument;
+  episode: ComicDramaEpisode;
+  shotId?: string;
+  disabled: boolean;
+  onAdopt: (update: DramaUpdate) => void;
+};
+
+export function ComicDramaMediaPanel({
+  projectId,
+  ownerId,
+  workspace,
+  document,
+  episode,
+  shotId,
+  disabled,
+  onAdopt,
+}: Props) {
+  const readOnly = useContext(ComicDramaReadOnly);
+  const client = useQueryClient();
+  const recoveryKey = mediaSubmissionKey(ownerId, projectId, episode.id);
+  const [pending, setPending] = useState(() => readMediaSubmissions(recoveryKey, episode.id));
+  const pendingRef = useRef(pending);
+  const [kind, setKind] = useState<ComicDramaMediaRequest["kind"]>("KEYFRAME");
+  const [capabilityId, setCapabilityId] = useState("");
+  const [targets, setTargets] = useState<string[]>();
+  const [intents, setIntents] = useState<Intent[]>([]);
+  const [failures, setFailures] = useState<string[]>([]);
+  const [missingReceipts, setMissingReceipts] = useState<string[]>([]);
+  const [focusedResult, setFocusedResult] = useState<string>();
+  const [received, setReceived] = useState<ComicDramaOperation[]>([]);
+  const [visibleCount, setVisibleCount] = useState(12);
+  const settings = useQuery({ queryKey: ["media-settings"], queryFn: getMediaSettings });
+  const taskKey = ["comic-drama-operations", projectId, "media-history", episode.id] as const;
+  const operations = useInfiniteQuery({
+    queryKey: taskKey,
+    queryFn: ({ pageParam }) =>
+      listComicDramaOperations(projectId, { episodeId: episode.id, beforeOperationId: pageParam }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: page => (page.length === COMIC_DRAMA_OPERATION_PAGE_SIZE ? page.at(-1)?.id : undefined),
+    refetchInterval: query =>
+      query.state.data?.pages.some(page => page.some(operation => ACTIVE.has(operation.status))) ? 1800 : false,
+    retry: false,
+  });
+  const all = episode.scenes.flatMap(scene => scene.lines);
+  const shots = episode.shots;
+  const names = new Map([
+    ...shots.map(shot => [shot.id, shot.title] as const),
+    ...all.map(line => [line.id, line.text] as const),
+  ]);
+  const items =
+    kind === "DUBBING"
+      ? all.map(line => ({ id: line.id, name: line.text }))
+      : shots.map(shot => ({ id: shot.id, name: shot.title }));
+  const capabilities = (settings.data?.connections ?? [])
+    .filter(connection => connection.enabled && connection.platform !== "LOCAL")
+    .flatMap(connection =>
+      connection.capabilities.filter(capability => capability.enabled && capability.kind === TASK_KIND[kind]),
+    );
+  const model =
+    capabilities.find(cap => cap.id === capabilityId) ??
+    capabilities.find(cap =>
+      settings.data?.defaults.some(item => item.kind === TASK_KIND[kind] && item.capabilityId === cap.id),
+    ) ??
+    capabilities[0];
+  const selected = targets ?? (kind !== "DUBBING" && shotId ? [shotId] : []);
+  const history = operations.data?.pages.flat() ?? [];
+  const taskHistory = [
+    ...received.filter(item => !history.some(operation => operation.id === item.id)),
+    ...history,
+  ].filter(operation => DRAMA_MEDIA_KINDS.some(kind => kind === operation.kind));
+  const activeTargets = new Set(
+    taskHistory
+      .filter(operation => operation.kind === kind && ACTIVE.has(operation.status))
+      .map(operation => operation.targetId),
+  );
+  const pendingTargets = new Set(pending.filter(item => item.request.kind === kind).map(item => item.request.targetId));
+  const available = items.filter(item => !activeTargets.has(item.id) && !pendingTargets.has(item.id));
+  const toQuote = selected.filter(id => available.some(item => item.id === id));
+  const mayDuplicate = intents.some(({ quote }) => quote.mayDuplicate);
+  function track(submissions: MediaSubmission[], resolved: string[]) {
+    const next = new Map(pendingRef.current.map(item => [item.key, item]));
+    submissions.forEach(item => next.set(item.key, item));
+    resolved.forEach(key => next.delete(key));
+    pendingRef.current = [...next.values()];
+    writeMediaSubmissions(recoveryKey, pendingRef.current);
+    setPending(pendingRef.current);
+  }
+  function showReceipts(values: ComicDramaOperation[]) {
+    if (values.length) {
+      setReceived(current =>
+        [...values, ...current.filter(item => !values.some(value => value.id === item.id))].slice(0, 12),
+      );
+      client.setQueryData<InfiniteData<ComicDramaOperation[]>>(
+        taskKey,
+        current =>
+          current && {
+            ...current,
+            pages: current.pages.map(page => page.map(item => values.find(value => value.id === item.id) ?? item)),
+          },
+      );
+    }
+    void client.invalidateQueries({ queryKey: ["comic-drama-operations", projectId] });
+  }
+  const recheck = useMutation({
+    mutationFn: (id: string) => getComicDramaOperation(projectId, id),
+    onSuccess: value => showReceipts([value]),
+  });
+  const resumePoll = useMutation({
+    mutationFn: ({ id, expectedTaskVersion }: { id: string; expectedTaskVersion: number }) =>
+      resumeComicDramaPoll(projectId, id, { expectedTaskVersion }),
+    onSuccess: value => showReceipts([value]),
+    onError: () => void client.invalidateQueries({ queryKey: taskKey }),
+  });
+  const recover = useMutation({
+    mutationFn: (submission: MediaSubmission) => getComicDramaOperation(projectId, submission.key),
+    onSuccess: (value, submission) => {
+      track([], [submission.key]);
+      showReceipts([value]);
+      setFailures([]);
+    },
+    onError: (error, submission) => {
+      const missing = error instanceof ApiError && error.status === 404 && error.code === "RESOURCE_NOT_FOUND";
+      if (missing) setMissingReceipts(current => [...new Set([...current, submission.key])]);
+      setFailures([missing ? t("comicDrama.mediaReceiptMissing") : message(error)]);
+    },
+  });
+  const cancel = useMutation({
+    mutationFn: (taskId: string) => cancelQueuedDirectMediaTask(projectId, taskId),
+    onSuccess: () => void client.invalidateQueries({ queryKey: taskKey }),
+  });
+  const preflight = useMutation({
+    mutationFn: async (requests: Intent["request"][]) =>
+      Promise.allSettled(
+        requests.map(async request => ({
+          request,
+          key: createClientId(),
+          quote: await quoteComicDramaMedia(projectId, request),
+        })),
+      ),
+    onSuccess: (results, requests) => {
+      setIntents(results.flatMap(result => (result.status === "fulfilled" ? [result.value] : [])));
+      setFailures(
+        results.flatMap((result, index) => {
+          const target = requests[index]?.targetId;
+          return result.status === "rejected"
+            ? [`${(target && names.get(target)) || t("comicDrama.mediaTitle")} · ${message(result.reason)}`]
+            : [];
+        }),
+      );
+    },
+  });
+  const submit = useMutation({
+    mutationFn: (submitted: MediaSubmission[]) =>
+      Promise.allSettled(submitted.map(({ request, key }) => generateComicDramaMedia(projectId, request, key))),
+    onSuccess: (results, submitted) => {
+      const confirmed = submitted.filter((_, index) => {
+        const result = results[index];
+        return result?.status === "fulfilled" || (result?.status === "rejected" && knownRejected(result.reason));
+      });
+      track(
+        [],
+        confirmed.map(item => item.key),
+      );
+      showReceipts(results.flatMap(result => (result.status === "fulfilled" ? [result.value] : [])));
+      setFailures(
+        results.flatMap((result, index) => {
+          const target = submitted[index]?.request.targetId;
+          return result.status === "rejected"
+            ? [`${(target && names.get(target)) || t("comicDrama.mediaTitle")} · ${message(result.reason)}`]
+            : [];
+        }),
+      );
+    },
+  });
+  const adopt = useMutation({
+    mutationFn: async (operation: ComicDramaOperation) => {
+      const basis =
+        operation.basisVersion === workspace.version
+          ? workspace
+          : await client.fetchQuery({
+              queryKey: ["comic-drama-revision", projectId, operation.basisVersion],
+              queryFn: () => getComicDramaRevision(projectId, operation.basisVersion),
+            });
+      return { operation, basis: basis.document };
+    },
+    onSuccess: ({ operation, basis }) => {
+      if (!isCurrentInput(document, basis, episode.id, operation)) {
+        setFailures([t("comicDrama.mediaOldInput")]);
+        return;
+      }
+      onAdopt(current => adoptResult(current, basis, episode.id, operation));
+      setFailures([]);
+    },
+  });
+
+  function startQuote() {
+    if (readOnly || !model) return;
+    preflight.mutate(
+      toQuote.map(targetId => ({
+        expectedVersion: workspace.version,
+        episodeId: episode.id,
+        kind,
+        targetId,
+        capabilityId: model.id,
+        expectedCapabilityVersion: model.capabilityVersion,
+      })),
+    );
+  }
+  function confirmQuotes() {
+    if (readOnly) return;
+    const submissions = intents.map(({ request, quote, key }) => ({
+      request: { ...request, quoteToken: quote.token, acknowledgeUnknown: quote.mayDuplicate },
+      key,
+    }));
+    setIntents([]);
+    setTargets([]);
+    setFailures([]);
+    track(submissions, []);
+    submit.mutate(submissions);
+  }
+
+  return (
+    <Panel title={t("comicDrama.mediaTitle")}>
+      <div className="flex flex-wrap items-end gap-3">
+        <Select
+          aria-label={t("comicDrama.mediaType")}
+          disabled={readOnly || intents.length > 0}
+          value={kind}
+          onChange={event => {
+            const next = DRAMA_MEDIA_KINDS.find(kind => kind === event.target.value);
+            if (next) {
+              setKind(next);
+              setTargets(undefined);
+              setCapabilityId("");
+              setFailures([]);
+            }
+          }}
+        >
+          {DRAMA_MEDIA_KINDS.map(item => (
+            <option key={item} value={item}>
+              {t(NAME[item])}
+            </option>
+          ))}
+        </Select>
+        <Select
+          aria-label={t("comicDrama.mediaModel")}
+          disabled={readOnly || intents.length > 0 || !capabilities.length}
+          value={model?.id ?? ""}
+          onChange={event => setCapabilityId(event.target.value)}
+        >
+          <option value="" disabled>
+            {t("comicDrama.mediaModel")}
+          </option>
+          {capabilities.map(capability => (
+            <option key={capability.id} value={capability.id}>
+              {capability.name}
+            </option>
+          ))}
+        </Select>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={
+            readOnly ||
+            disabled ||
+            !model ||
+            !toQuote.length ||
+            toQuote.length > 6 ||
+            preflight.isPending ||
+            submit.isPending ||
+            intents.length > 0
+          }
+          onClick={startQuote}
+        >
+          {t("comicDrama.mediaQuote")}
+        </Button>
+      </div>
+      {!readOnly && settings.isSuccess && !model ? <Notice>{t("comicDrama.mediaNoModel")}</Notice> : null}
+      <div className="mt-3 flex max-h-40 flex-wrap gap-2 overflow-auto">
+        {items.map(item => (
+          <label key={item.id} className="flex max-w-72 items-center gap-2">
+            <Checkbox
+              disabled={readOnly || intents.length > 0 || activeTargets.has(item.id) || pendingTargets.has(item.id)}
+              checked={selected.includes(item.id)}
+              onCheckedChange={checked =>
+                setTargets(checked === true ? [...selected, item.id] : selected.filter(id => id !== item.id))
+              }
+            />
+            <span className="truncate">{item.name}</span>
+          </label>
+        ))}
+      </div>
+      {toQuote.length > 6 ? <Notice tone="warning">{t("comicDrama.mediaBatchLimit")}</Notice> : null}
+      {intents.length ? (
+        <div className="mt-3 grid gap-2">
+          {mayDuplicate ? <Notice tone="warning">{t("comicDrama.mediaDuplicateCharge")}</Notice> : null}
+          {intents.map(({ request, key, quote }) => (
+            <details key={key}>
+              <summary>
+                {names.get(request.targetId) ?? quote.details.title} ·{" "}
+                {quote.details.priceUnknown || quote.details.estimatedCost === null
+                  ? t("comicDrama.mediaUnknownPrice")
+                  : `${quote.details.estimatedCost} ${quote.details.currency ?? ""}`}
+              </summary>
+              <div className="whitespace-pre-wrap">{quote.details.prompt}</div>
+              <ul>
+                {quote.details.inputVersionIds.map(id => (
+                  <li key={id}>{id}</li>
+                ))}
+              </ul>
+            </details>
+          ))}
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" disabled={readOnly || submit.isPending} onClick={confirmQuotes}>
+              {t(mayDuplicate ? "comicDrama.mediaConfirmUnknown" : "comicDrama.mediaConfirm", { "0": intents.length })}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={submit.isPending}
+              onClick={() => {
+                setIntents([]);
+                setFailures([]);
+              }}
+            >
+              {t("common.cancel")}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      {pending.length ? (
+        <Notice tone="warning" title={t("comicDrama.mediaPendingReceipt")}>
+          {pending.map(item => (
+            <div key={item.key} className="comic-drama-actions">
+              <span>{names.get(item.request.targetId) || t(NAME[item.request.kind])}</span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={submit.isPending || recover.isPending}
+                onClick={() => recover.mutate(item)}
+              >
+                {t("comicDrama.mediaCheckReceipt")}
+              </Button>
+              {missingReceipts.includes(item.key) ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={readOnly || disabled || submit.isPending || recover.isPending}
+                  onClick={() => {
+                    setMissingReceipts(current => current.filter(key => key !== item.key));
+                    submit.mutate([item]);
+                  }}
+                >
+                  {t("comicDrama.mediaRetryReceipt")}
+                </Button>
+              ) : null}
+            </div>
+          ))}
+        </Notice>
+      ) : null}
+      {failures.length ||
+      settings.error ||
+      operations.error ||
+      adopt.error ||
+      cancel.error ||
+      recheck.error ||
+      resumePoll.error ? (
+        <Notice tone="warning">
+          {[
+            ...new Set([
+              ...failures,
+              ...[settings.error, operations.error, adopt.error, cancel.error, recheck.error, resumePoll.error].flatMap(
+                error => (error ? [error.message] : []),
+              ),
+            ]),
+          ].map(error => (
+            <p key={error}>{error}</p>
+          ))}
+        </Notice>
+      ) : null}
+      <div className="mt-3 grid gap-2">
+        {taskHistory.slice(0, visibleCount).map(operation => {
+          const pollVersion = operation.pollRecoveryVersion;
+          const variants =
+            operation.results ??
+            (operation.resultVersionId && operation.resultAssetId
+              ? [{ versionId: operation.resultVersionId, assetId: operation.resultAssetId, late: false }]
+              : []);
+          return (
+            <div key={operation.id} className="flex flex-wrap items-center gap-2">
+              <span>
+                {operation.targetId ? names.get(operation.targetId) : null} · {t(STATUS[operation.status])}
+              </span>
+              {operation.errorCode ? <span>{operation.errorCode}</span> : null}
+              {operation.status === "READY" ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  type="button"
+                  disabled={readOnly || cancel.isPending}
+                  onClick={() => cancel.mutate(operation.taskId)}
+                >
+                  {t("common.cancel")}
+                </Button>
+              ) : null}
+              {operation.status === "UNKNOWN" || operation.status === "CANCELED" ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  type="button"
+                  disabled={recheck.isPending}
+                  onClick={() => recheck.mutate(operation.id)}
+                >
+                  {t("comicDrama.mediaCheckReceipt")}
+                </Button>
+              ) : null}
+              {operation.status === "BLOCKED" && pollVersion != null ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  type="button"
+                  disabled={readOnly || resumePoll.isPending}
+                  onClick={() => resumePoll.mutate({ id: operation.id, expectedTaskVersion: pollVersion })}
+                >
+                  {t("comicDrama.mediaResumePoll")}
+                </Button>
+              ) : null}
+              {operation.status === "FAILED" && operation.targetId ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={readOnly || disabled || !!intents.length || submit.isPending}
+                  onClick={() => {
+                    const kind = DRAMA_MEDIA_KINDS.find(item => item === operation.kind);
+                    if (!kind || !operation.targetId) return;
+                    setKind(kind);
+                    setTargets([operation.targetId]);
+                    setCapabilityId("");
+                  }}
+                >
+                  {t("comicDrama.mediaSelectFailed")}
+                </Button>
+              ) : null}
+              {variants.map((variant, index) => {
+                const result = assetContentUrl(projectId, variant.assetId);
+                const previewId = variant.versionId;
+                return (
+                  <div key={previewId} className="flex basis-full flex-wrap items-center gap-2">
+                    {variants.length > 1 ? (
+                      <span>
+                        {index + 1} / {variants.length}
+                      </span>
+                    ) : null}
+                    {variant.late ? <span>{t("comicDrama.mediaLateResult")}</span> : null}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setFocusedResult(focusedResult === previewId ? undefined : previewId)}
+                    >
+                      {t("comicDrama.mediaPreview")}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={readOnly || adopt.isPending}
+                      onClick={() =>
+                        adopt.mutate({
+                          ...operation,
+                          resultVersionId: variant.versionId,
+                          resultAssetId: variant.assetId,
+                        })
+                      }
+                    >
+                      {t("comicDrama.mediaAdopt")}
+                    </Button>
+                    {focusedResult === previewId ? (
+                      <div className="basis-full">
+                        {operation.kind === "DUBBING" ? (
+                          <audio src={result} controls preload="metadata" />
+                        ) : operation.kind === "VIDEO" ? (
+                          <video src={result} controls preload="metadata" className="max-h-64" />
+                        ) : (
+                          <img src={result} alt={t("comicDrama.mediaKeyframe")} className="max-h-64 object-contain" />
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })}
+      </div>
+      {taskHistory.length > visibleCount || operations.hasNextPage ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={operations.isFetchingNextPage}
+          onClick={() => {
+            if (taskHistory.length > visibleCount) setVisibleCount(current => current + 12);
+            else
+              void operations.fetchNextPage().then(result => {
+                if (!result.isFetchNextPageError) setVisibleCount(current => current + 12);
+              });
+          }}
+        >
+          {t(operations.isFetchNextPageError ? "common.retryRead" : "comicDrama.olderOperations")}
+        </Button>
+      ) : null}
+    </Panel>
+  );
+}
+
+function isCurrentInput(
+  current: ComicDramaDocument,
+  basis: ComicDramaDocument,
+  episodeId: string,
+  operation: ComicDramaOperation,
+) {
+  const before = basis.episodes.find(episode => episode.id === episodeId);
+  const after = current.episodes.find(episode => episode.id === episodeId);
+  if (!before || !after || !operation.targetId || !operation.resultVersionId) return false;
+  if (operation.kind === "DUBBING") {
+    const original = before.scenes.flatMap(scene => scene.lines).find(line => line.id === operation.targetId);
+    const live = after.scenes.flatMap(scene => scene.lines).find(line => line.id === operation.targetId);
+    return original && live && audioBasis(original, basis.narrationVoice) === audioBasis(live, current.narrationVoice);
+  }
+  const original = before.shots.find(shot => shot.id === operation.targetId);
+  const live = after.shots.find(shot => shot.id === operation.targetId);
+  return (
+    original &&
+    live &&
+    appearanceBasis(original, before, basis.style) === appearanceBasis(live, after, current.style) &&
+    (operation.kind !== "VIDEO" ||
+      (original.imageVersionId === live.imageVersionId &&
+        original.durationMs === live.durationMs &&
+        videoDialogueBasis(original, before) === videoDialogueBasis(live, after)))
+  );
+}
+
+function adoptResult(
+  current: ComicDramaDocument,
+  basis: ComicDramaDocument,
+  episodeId: string,
+  operation: ComicDramaOperation,
+): ComicDramaDocument {
+  if (!isCurrentInput(current, basis, episodeId, operation)) return current;
+  return {
+    ...current,
+    episodes: replaceById(current.episodes, episodeId, episode =>
+      operation.kind === "DUBBING"
+        ? {
+            ...episode,
+            scenes: episode.scenes.map(scene => ({
+              ...scene,
+              lines: replaceById(scene.lines, operation.targetId!, line => ({
+                ...line,
+                audioVersionId: operation.resultVersionId,
+                audioBasis: audioBasis(line, current.narrationVoice),
+              })),
+            })),
+          }
+        : {
+            ...episode,
+            shots: replaceById(episode.shots, operation.targetId!, shot => ({
+              ...shot,
+              ...(operation.kind === "VIDEO"
+                ? {
+                    videoVersionId: operation.resultVersionId,
+                    videoAppearanceBasis: appearanceBasis(shot, episode, current.style),
+                    videoDialogueBasis: null,
+                    generatedVideoDialogueBasis: episode.scenes.some(scene =>
+                      scene.lines.some(line => shot.lineIds.includes(line.id) && line.text.trim()),
+                    )
+                      ? videoDialogueBasis(shot, episode)
+                      : null,
+                  }
+                : {
+                    imageVersionId: operation.resultVersionId,
+                    appearanceBasis: appearanceBasis(shot, episode, current.style),
+                  }),
+            })),
+          },
+    ),
+  };
+}
+
+function message(error: unknown) {
+  return error instanceof Error ? error.message : t("common.failed");
+}
+
+function knownRejected(error: unknown) {
+  return (
+    error instanceof ApiError &&
+    error.code !== "HTTP_ERROR" &&
+    error.status >= 400 &&
+    error.status < 500 &&
+    error.status !== 408
+  );
+}

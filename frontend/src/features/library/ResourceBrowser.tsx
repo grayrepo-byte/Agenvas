@@ -1,16 +1,17 @@
-import { ImageSquare, Images, MusicNotes, Video } from "@/shared/ui/icons";
-import { PlaceholderIcon } from "@/shared/ui/PlaceholderIcon";
+import { ImageSquare, MagnifyingGlass, MusicNotes, Video } from "@/shared/ui/icons";
+import { MediaThumbnail } from "@/shared/ui/MediaThumbnail";
+import { EmptyState } from "@/shared/ui/PagePrimitives";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import { assetContentUrl, assetThumbnailUrl, listResources, type ResourceResult } from "../../shared/api/client";
 import { getFormatLocale, t, useLocale } from "../../shared/i18n";
 import { Dialog } from "../../shared/ui/Dialog";
 import { Select } from "../../shared/ui/Select";
 import { Button } from "../../shared/ui/primitives/button";
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../../shared/ui/primitives/empty";
 import { Field, FieldGroup, FieldLabel } from "../../shared/ui/primitives/field";
 import { Input } from "../../shared/ui/primitives/input";
+import { LibraryFilterActions, LibraryNoMatches } from "./LibraryFilters";
 import { KIND_LABELS, MAX_LIBRARY_NAME_LENGTH, MEDIA_ASSET_KINDS } from "./libraryLabels";
 import "./Library.css";
 
@@ -24,6 +25,7 @@ function mediaId(resource: ResourceResult): string | undefined {
 export function ResourceBrowser() {
   useLocale();
   const id = useId();
+  const searchRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<MediaKind | undefined>();
   const [selected, setSelected] = useState<ResourceResult | null>(null);
@@ -40,24 +42,38 @@ export function ResourceBrowser() {
       .flatMap(page => page.items)
       .filter(resource => MEDIA_ASSET_KINDS.some(kind => kind === resource.kind)) ?? [];
   const hasFilters = Boolean(query || kind);
+  const clearFilters = () => {
+    setQuery("");
+    setKind(undefined);
+    searchRef.current?.focus();
+  };
   return (
-    <section className="library-browser" aria-label={t("resources.title")}>
+    <section className="library-browser library-browser--resources" aria-label={t("resources.title")}>
       <p className="library-resource-description">{t("resources.description")}</p>
       <FieldGroup className="library-filters">
         <Field className="library-search-field">
-          <FieldLabel htmlFor={`${id}-search`}>{t("resources.search")}</FieldLabel>
-          <Input
-            density="compact"
-            id={`${id}-search`}
-            type="search"
-            maxLength={MAX_LIBRARY_NAME_LENGTH}
-            value={query}
-            placeholder={t("resources.searchPlaceholder")}
-            onChange={event => setQuery(event.target.value)}
-          />
+          <FieldLabel className="sr-only" htmlFor={`${id}-search`}>
+            {t("resources.search")}
+          </FieldLabel>
+          <div className="ui-search-field" data-density="compact">
+            <MagnifyingGlass aria-hidden />
+            <Input
+              ref={searchRef}
+              variant="ghost"
+              density="compact"
+              id={`${id}-search`}
+              type="search"
+              maxLength={MAX_LIBRARY_NAME_LENGTH}
+              value={query}
+              placeholder={t("resources.searchPlaceholder")}
+              onChange={event => setQuery(event.target.value)}
+            />
+          </div>
         </Field>
         <Field className="library-select-field">
-          <FieldLabel htmlFor={`${id}-kind`}>{t("media.kind")}</FieldLabel>
+          <FieldLabel className="sr-only" htmlFor={`${id}-kind`}>
+            {t("media.kind")}
+          </FieldLabel>
           <Select
             density="compact"
             id={`${id}-kind`}
@@ -72,17 +88,12 @@ export function ResourceBrowser() {
             ))}
           </Select>
         </Field>
-        <div className="library-filter-actions">
-          <Button
-            size="sm"
-            variant="ghost"
-            type="button"
-            disabled={list.isFetching}
-            onClick={() => void list.refetch()}
-          >
-            {t("resources.refresh")}
-          </Button>
-        </div>
+        <LibraryFilterActions
+          onClear={hasFilters ? clearFilters : undefined}
+          onRefresh={() => void list.refetch()}
+          refreshing={list.isFetching}
+          refreshLabel={t("resources.refresh")}
+        />
       </FieldGroup>
       {list.isPending ? <p role="status">{t("resources.loading")}</p> : null}
       {list.error ? (
@@ -115,13 +126,13 @@ export function ResourceBrowser() {
                 onClick={() => setSelected(resource)}
               >
                 <div className="library-card-preview">
-                  {resource.kind === "AUDIO" ? (
-                    <MusicNotes size={40} />
-                  ) : assetId && (resource.kind === "IMAGE" || resource.kind === "VIDEO") ? (
-                    <img loading="lazy" src={assetThumbnailUrl(resource.projectId, assetId)} alt="" />
-                  ) : (
-                    <KindIcon size={40} />
-                  )}
+                  <MediaThumbnail
+                    kind={resource.kind === "AUDIO" ? "audio" : resource.kind === "VIDEO" ? "video" : "image"}
+                    src={
+                      assetId && resource.kind !== "AUDIO" ? assetThumbnailUrl(resource.projectId, assetId) : undefined
+                    }
+                    loading="lazy"
+                  />
                   <span className="library-card-kind">
                     <KindIcon size={12} aria-hidden />
                     {KIND_LABELS[resource.kind]} · v{resource.versionNo}
@@ -144,15 +155,11 @@ export function ResourceBrowser() {
         })}
       </div>
       {list.isSuccess && !items.length ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyMedia variant={hasFilters ? "icon" : "default"} aria-hidden>
-              {hasFilters ? <Images /> : <PlaceholderIcon kind="assets" />}
-            </EmptyMedia>
-            <EmptyTitle>{hasFilters ? t("resources.emptySearch") : t("resources.empty")}</EmptyTitle>
-            <EmptyDescription>{t("resources.emptyHint")}</EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        hasFilters ? (
+          <LibraryNoMatches title={t("resources.emptySearch")} onClear={clearFilters} />
+        ) : (
+          <EmptyState placeholder="assets" title={t("resources.empty")} description={t("resources.emptyHint")} />
+        )
       ) : null}
       {list.hasNextPage ? (
         <Button

@@ -18,6 +18,7 @@ const supportedTypes = [
   "agent.run.changed",
   "agent.media.approval.changed",
   "storyboard.changed",
+  "comic_drama.changed",
   "character.profile.changed",
   "character.bindings.changed",
   ...ASSISTANT_STREAM_EVENT_TYPES,

@@ -571,6 +571,13 @@ public class AssetService {
         return readyFile(asset);
     }
 
+    /** Local consumers can check a frame retrieved through the authorized private-file path. */
+    public void requireStaticImageEncoding(AssetFile file) {
+        if (file.asset().mediaKind() != Asset.MediaKind.IMAGE)
+            throw assetNotFound();
+        LocalAssetStorage.requireStaticImageEncoding(file.path(), file.asset().contentType());
+    }
+
     private AssetFile readyFile(Asset asset) {
         Path path = checkedReadyFile(asset.objectKey(), asset.byteSize());
         return new AssetFile(asset, path);

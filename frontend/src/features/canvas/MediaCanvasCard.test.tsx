@@ -2289,16 +2289,10 @@ describe("MediaCanvasCard", () => {
         const label = queued ? "排队中" : "正在生成";
         const feedback = await screen.findByRole("status", { name: label });
         expect(feedback).toHaveTextContent(label);
-        if (queued) {
-          const mark = feedback.querySelector(".media-card-task-mark");
-          expect(mark).toHaveAttribute("aria-hidden", "true");
-          expect(mark?.querySelector('[data-task-phase="queued"]')).toBeInTheDocument();
-          expect(mark?.querySelectorAll(".media-card-task-dots > span")).toHaveLength(3);
-        } else {
-          expect(feedback).toHaveClass("editor-feedback-row");
-          expect(feedback).toHaveAttribute("data-tone", "loading");
-          expect(feedback.querySelector("svg.editor-feedback-icon")).toHaveAttribute("aria-hidden", "true");
-        }
+        expect(feedback.children).toHaveLength(1);
+        const icon = feedback.querySelector(".task-status-icon");
+        expect(icon).toHaveAttribute("aria-hidden", "true");
+        expect(icon).toHaveAttribute("data-task-phase", queued ? "queued" : "generating");
         expect(container.querySelector(".media-card-empty :is(.canvas-loading-state, img)")).not.toBeInTheDocument();
         expect(screen.queryByRole("button", { name: /上传图片|上传音频|上传视频|生成视频/ })).not.toBeInTheDocument();
       },
@@ -2320,7 +2314,7 @@ describe("MediaCanvasCard", () => {
       http.get("/api/v1/settings/media-functions", () => HttpResponse.json([])),
     );
     const { client, setItem } = showCard();
-    expect(await screen.findByRole("status", { name: "正在生成" })).toHaveAttribute("data-tone", "loading");
+    expect(await screen.findByRole("status", { name: "正在生成" })).toHaveClass("media-card-task-activity");
 
     const version: NonNullable<CanvasItem["selectedVersion"]> = {
       id: "generated-version",
@@ -2376,7 +2370,7 @@ describe("MediaCanvasCard", () => {
     expect(screen.getByRole("button", { name: "上传视频" })).toBeInTheDocument();
     status = "WAITING_PROVIDER";
     await client.invalidateQueries({ queryKey: ["direct-media-tasks", "project-1"] });
-    expect(await screen.findByRole("status", { name: "正在生成" })).toHaveAttribute("data-tone", "loading");
+    expect(await screen.findByRole("status", { name: "正在生成" })).toHaveClass("media-card-task-activity");
     expect(screen.queryByRole("button", { name: "上传视频" })).not.toBeInTheDocument();
     status = "FAILED";
     await client.invalidateQueries({ queryKey: ["direct-media-tasks", "project-1"] });

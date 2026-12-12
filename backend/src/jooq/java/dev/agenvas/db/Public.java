@@ -37,6 +37,12 @@ import dev.agenvas.db.tables.CharacterLibraryCommand;
 import dev.agenvas.db.tables.CharacterLibraryMedia;
 import dev.agenvas.db.tables.CharacterLibraryProfile;
 import dev.agenvas.db.tables.CharacterLibraryRevision;
+import dev.agenvas.db.tables.ComicDramaChapterRevision;
+import dev.agenvas.db.tables.ComicDramaOperation;
+import dev.agenvas.db.tables.ComicDramaRevision;
+import dev.agenvas.db.tables.ComicDramaSample;
+import dev.agenvas.db.tables.ComicDramaStoryboardImport;
+import dev.agenvas.db.tables.ComicDramaWorkbench;
 import dev.agenvas.db.tables.CreativeSkill;
 import dev.agenvas.db.tables.CustomCostumeReference;
 import dev.agenvas.db.tables.CustomCostumeSaveCommand;
@@ -306,6 +312,36 @@ public class Public extends SchemaImpl {
      * Immutable account character content revisions.
      */
     public final CharacterLibraryRevision CHARACTER_LIBRARY_REVISION = CharacterLibraryRevision.CHARACTER_LIBRARY_REVISION;
+
+    /**
+     * 不可变原文章节版本，供来源区间和历史修订准确回溯
+     */
+    public final ComicDramaChapterRevision COMIC_DRAMA_CHAPTER_REVISION = ComicDramaChapterRevision.COMIC_DRAMA_CHAPTER_REVISION;
+
+    /**
+     * 漫剧工作台的命令回执：把已受理的现有 Task 关联到固定创作修订。
+     */
+    public final ComicDramaOperation COMIC_DRAMA_OPERATION = ComicDramaOperation.COMIC_DRAMA_OPERATION;
+
+    /**
+     * 追加式工作台修订，记录分集、场次、镜头、台词和剪辑草稿
+     */
+    public final ComicDramaRevision COMIC_DRAMA_REVISION = ComicDramaRevision.COMIC_DRAMA_REVISION;
+
+    /**
+     * 示例漫剧安装回执，固定同项目的本地合成素材和创作修订
+     */
+    public final ComicDramaSample COMIC_DRAMA_SAMPLE = ComicDramaSample.COMIC_DRAMA_SAMPLE;
+
+    /**
+     * 复制已有项目分镜的持久回执，允许断线后核对此次复制
+     */
+    public final ComicDramaStoryboardImport COMIC_DRAMA_STORYBOARD_IMPORT = ComicDramaStoryboardImport.COMIC_DRAMA_STORYBOARD_IMPORT;
+
+    /**
+     * 项目漫剧工作台及当前修订指针
+     */
+    public final ComicDramaWorkbench COMIC_DRAMA_WORKBENCH = ComicDramaWorkbench.COMIC_DRAMA_WORKBENCH;
 
     /**
      * 用户创作 Skill 身份、当前发布版本和回收站状态
@@ -766,6 +802,12 @@ public class Public extends SchemaImpl {
             CharacterLibraryMedia.CHARACTER_LIBRARY_MEDIA,
             CharacterLibraryProfile.CHARACTER_LIBRARY_PROFILE,
             CharacterLibraryRevision.CHARACTER_LIBRARY_REVISION,
+            ComicDramaChapterRevision.COMIC_DRAMA_CHAPTER_REVISION,
+            ComicDramaOperation.COMIC_DRAMA_OPERATION,
+            ComicDramaRevision.COMIC_DRAMA_REVISION,
+            ComicDramaSample.COMIC_DRAMA_SAMPLE,
+            ComicDramaStoryboardImport.COMIC_DRAMA_STORYBOARD_IMPORT,
+            ComicDramaWorkbench.COMIC_DRAMA_WORKBENCH,
             CreativeSkill.CREATIVE_SKILL,
             CustomCostumeReference.CUSTOM_COSTUME_REFERENCE,
             CustomCostumeSaveCommand.CUSTOM_COSTUME_SAVE_COMMAND,

@@ -38,6 +38,7 @@ export function projectCacheCallbacks(queryClient: QueryClient, projectId: strin
       if (event.type === "storyboard.changed") {
         invalidate("storyboard", "storyboard-revisions", "storyboard-media-approvals");
       }
+      if (event.type === "comic_drama.changed") invalidate("comic-drama");
       if (event.type === "agent.media.approval.changed") {
         invalidate("storyboard-media-approvals");
         void queryClient.invalidateQueries({
@@ -143,6 +144,7 @@ export function projectCacheCallbacks(queryClient: QueryClient, projectId: strin
         "storyboard",
         "storyboard-revisions",
         "storyboard-media-approvals",
+        "comic-drama",
         "project-characters",
         "canvas-editor",
         "project-resources",

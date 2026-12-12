@@ -829,7 +829,23 @@ public class LocalAssetStorage implements dev.agenvas.asset.storage.AssetStorage
         }
     }
 
-    private void requireStaticImage(ImageInputStream input, String format) throws IOException {
+    /** Rechecks the encoding of an already validated private raster without decoding it again. */
+    public static void requireStaticImageEncoding(Path file, String contentType) {
+        String format = switch (contentType) {
+            case "image/png" -> "png";
+            case "image/webp" -> "webp";
+            case "image/jpeg" -> "jpeg";
+            case "image/gif" -> "gif";
+            default -> throw invalid(ApiMessage.of("api.asset.static-image-required"), "ASSET_UNSUPPORTED_IMAGE");
+        };
+        try (var input = new javax.imageio.stream.FileImageInputStream(file.toFile())) {
+            requireStaticImage(input, format);
+        } catch (IOException unreadable) {
+            throw invalid(ApiMessage.of("api.local-asset-storage.image-decoding-failed"), "ASSET_INVALID_IMAGE");
+        }
+    }
+
+    private static void requireStaticImage(ImageInputStream input, String format) throws IOException {
         boolean animated = switch (format) {
             case "gif" -> true;
             case "png" -> {
@@ -906,7 +922,7 @@ public class LocalAssetStorage implements dev.agenvas.asset.storage.AssetStorage
     }
 
     /** 将不可解码、超限或不支持的媒体映射为稳定 422 错误。 */
-    private ApiProblemException invalid(ApiMessage detail, String code) {
+    private static ApiProblemException invalid(ApiMessage detail, String code) {
         return new ApiProblemException(HttpStatus.UNPROCESSABLE_ENTITY, code,
                 ApiMessage.of("api.local-asset-storage.invalid-material"), detail, false);
     }

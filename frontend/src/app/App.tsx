@@ -28,6 +28,9 @@ const ProjectsPage = lazy(() =>
 const ProjectWorkspacePage = lazy(() =>
   import("../features/canvas/ProjectWorkspacePage").then(module => ({ default: module.ProjectWorkspacePage })),
 );
+const ComicDramaPage = lazy(() =>
+  import("../features/comic-drama/ComicDramaPage").then(module => ({ default: module.ComicDramaPage })),
+);
 const LlmSettingsPage = lazy(() =>
   import("../features/settings/LlmSettingsPage").then(module => ({ default: module.LlmSettingsPage })),
 );
@@ -117,6 +120,7 @@ function AppRoutes() {
           <Route path="/settings/logs" element={<SystemLogsPage />} />
           <Route path="/settings/calls" element={<CallLogsPage />} />
           <Route path="/projects/:projectId" element={<ProjectWorkspacePage />} />
+          <Route path="/projects/:projectId/comic-drama" element={<ComicDramaPage />} />
           <Route path="/" element={<Navigate to="/setup" replace />} />
           <Route path="*" element={<Navigate to="/setup" replace />} />
         </Routes>

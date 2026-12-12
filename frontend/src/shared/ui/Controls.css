@@ -10,8 +10,8 @@
   box-shadow: var(--ui-inset-highlight);
   outline: none;
   transition:
-    border-color var(--ui-duration),
-    background-color var(--ui-duration);
+    border-color var(--ui-duration) var(--ui-ease-out),
+    background-color var(--ui-duration) var(--ui-ease-out);
 }
 [data-slot="input"] {
   height: var(--ui-control-field-height);
@@ -31,8 +31,8 @@
 :is([data-slot="input"], [data-slot="textarea"])::placeholder {
   color: var(--ui-text-subtle);
 }
-:is([data-slot="input"], [data-slot="textarea"]):hover:not(:disabled):not(:read-only) {
-  border-color: var(--ui-border-strong);
+:is([data-slot="input"], [data-slot="textarea"]):where(:hover:enabled:read-write) {
+  border-color: var(--ui-border-hover);
 }
 :is([data-slot="input"], [data-slot="textarea"]):focus-visible {
   border-color: var(--ui-focus-border);
@@ -82,10 +82,10 @@
   border-radius: var(--ui-radius-md);
   background: var(--ui-field);
   box-shadow: var(--ui-inset-highlight);
-  transition: border-color var(--ui-duration);
+  transition: border-color var(--ui-duration) var(--ui-ease-out);
 }
 .ui-search-field:hover {
-  border-color: var(--ui-border-strong);
+  border-color: var(--ui-border-hover);
 }
 .ui-search-field:has(:focus-visible) {
   border-color: var(--ui-focus-border);
@@ -96,6 +96,9 @@
   width: 16px;
   height: 16px;
   color: var(--ui-text-subtle);
+}
+.ui-search-field:has(:focus-visible) > svg {
+  color: var(--ui-text-secondary);
 }
 .ui-search-field > [data-slot="input"][data-variant="ghost"] {
   flex: 1;
@@ -149,7 +152,7 @@
 }
 [data-ui-button][data-variant="outline"]:hover:not(:disabled) {
   background: var(--ui-hover);
-  border-color: var(--ui-border-strong);
+  border-color: var(--ui-border-hover);
   color: var(--ui-text);
 }
 [data-ui-button][data-variant="secondary"] {

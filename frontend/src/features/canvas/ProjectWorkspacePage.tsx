@@ -26,6 +26,7 @@ import {
   CircleNotch,
   Cube,
   DownloadSimple,
+  FilmStrip,
   FolderSimple,
   ImageSquare,
   Info,
@@ -1881,6 +1882,16 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                   <span>{t("storyboard.title")}</span>
                 </Button>
               </ToolHint>
+              {project.isSuccess ? (
+                <ToolHint side="bottom" label={t("comicDrama.title")}>
+                  <Button asChild variant="ghost" size="sm">
+                    <Link aria-label={t("comicDrama.title")} to={`/projects/${projectId}/comic-drama`}>
+                      <FilmStrip data-icon="inline-start" aria-hidden />
+                      <span>{t("comicDrama.title")}</span>
+                    </Link>
+                  </Button>
+                </ToolHint>
+              ) : null}
               {/* The export only includes non-secret configuration, history and media metadata. */}
               <Separator orientation="vertical" />
               <ToolHint side="bottom" label={t("canvas.workspace.exportManifest")}>

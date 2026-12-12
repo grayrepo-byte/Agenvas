@@ -8,6 +8,7 @@ import dev.agenvas.db.Indexes;
 import dev.agenvas.db.Keys;
 import dev.agenvas.db.Public;
 import dev.agenvas.db.tables.AgentRun.AgentRunPath;
+import dev.agenvas.db.tables.ComicDramaOperation.ComicDramaOperationPath;
 import dev.agenvas.db.tables.ImageStudioBatchTask.ImageStudioBatchTaskPath;
 import dev.agenvas.db.tables.McpOperation.McpOperationPath;
 import dev.agenvas.db.tables.McpOperationTask.McpOperationTaskPath;
@@ -360,6 +361,19 @@ public class Task extends TableImpl<TaskRecord> {
             _agentRun = new AgentRunPath(this, Keys.TASK__FK_TASK_RUN, null);
 
         return _agentRun;
+    }
+
+    private transient ComicDramaOperationPath _comicDramaOperation;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.comic_drama_operation</code> table
+     */
+    public ComicDramaOperationPath comicDramaOperation() {
+        if (_comicDramaOperation == null)
+            _comicDramaOperation = new ComicDramaOperationPath(this, null, Keys.COMIC_DRAMA_OPERATION__COMIC_DRAMA_OPERATION_TASK_FK.getInverseKey());
+
+        return _comicDramaOperation;
     }
 
     private transient ImageStudioBatchTaskPath _imageStudioBatchTask;

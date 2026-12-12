@@ -14,11 +14,20 @@ describe("App routes", { timeout: ROUTE_LOAD_TIMEOUT_MS * 3 }, () => {
   afterEach(() => window.history.replaceState({}, "", "/"));
 
   it("loads the login screen without requesting project data", async () => {
+    let projectRequests = 0;
+    server.use(
+      http.get("/api/v1/projects", () => {
+        projectRequests++;
+        return HttpResponse.json({ items: [], nextCursor: null });
+      }),
+    );
     useImageStudioDraftStore.getState().update("studio-owner", { prompt: "previous session draft" });
     window.history.replaceState({}, "", "/login");
     render(<App />);
     expect(await screen.findByRole("button", { name: "登录" }, { timeout: ROUTE_LOAD_TIMEOUT_MS })).toBeInTheDocument();
-    expect(screen.getByText("自托管模式 · Provider 状态登录后可查看")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "媒体创作画布" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "返回初始化" })).toHaveAttribute("href", "/setup");
+    expect(projectRequests).toBe(0);
     expect(useImageStudioDraftStore.getState().owners).toEqual({});
   });
 

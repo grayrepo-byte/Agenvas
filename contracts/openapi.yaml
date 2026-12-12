@@ -3869,6 +3869,351 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
+  /api/v1/projects/{projectId}/comic-drama:
+    parameters:
+      - {$ref: "#/components/parameters/AcceptLanguage"}
+      - {$ref: "#/components/parameters/ProjectId"}
+    get:
+      operationId: getComicDrama
+      summary: 读取项目漫剧工作台，尚未保存时返回零版
+      tags: [Projects]
+      responses:
+        "200":
+          description: 当前工作台
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ComicDramaWorkspace"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    put:
+      operationId: saveComicDrama
+      summary: 按预期版本保存工作台并追加不可变修订
+      tags: [Projects]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/SaveComicDramaRequest"}
+      responses:
+        "200":
+          description: 服务端确认的工作台，包括固定章节版本
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ComicDramaWorkspace"}
+        "400": {$ref: "#/components/responses/ValidationError"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+  /api/v1/projects/{projectId}/comic-drama/sample:
+    parameters:
+      - {$ref: "#/components/parameters/AcceptLanguage"}
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: loadComicDramaSample
+      summary: 为未建立漫剧的项目准备内置示例和合成素材，无外部模型调用
+      tags: [Projects]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/SaveComicDramaRequest"}
+      responses:
+        "200":
+          description: 已附静帧、演示音频和剪辑初稿的示例
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ComicDramaWorkspace"}
+        "400": {$ref: "#/components/responses/ValidationError"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+  /api/v1/projects/{projectId}/comic-drama/revisions:
+    parameters:
+      - {$ref: "#/components/parameters/AcceptLanguage"}
+      - {$ref: "#/components/parameters/ProjectId"}
+    get:
+      operationId: listComicDramaRevisions
+      summary: 读取最近的工作台修订
+      tags: [Projects]
+      parameters:
+        - {name: beforeVersion, in: query, schema: {type: integer, format: int64, minimum: 1}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+      responses:
+        "200":
+          description: 最近的修订目录
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: "#/components/schemas/ComicDramaRevision"}}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/projects/{projectId}/comic-drama/revisions/{version}:
+    parameters:
+      - {$ref: "#/components/parameters/AcceptLanguage"}
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {name: version, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+    get:
+      operationId: getComicDramaRevision
+      summary: 读取一个已保存的工作台修订
+      tags: [Projects]
+      responses:
+        "200":
+          description: 固定的工作台历史
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ComicDramaWorkspace"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/projects/{projectId}/comic-drama/chapters/{chapterId}/revisions/{version}:
+    parameters:
+      - {$ref: "#/components/parameters/AcceptLanguage"}
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {name: chapterId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: version, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+    get:
+      operationId: getComicDramaChapterRevision
+      summary: 读取分集实际采用的原文章节版本
+      tags: [Projects]
+      responses:
+        "200":
+          description: 固定的章节原文
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ComicDramaChapter"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/projects/{projectId}/comic-drama/episodes/{episodeId}/import-storyboard:
+    parameters:
+      - {$ref: "#/components/parameters/AcceptLanguage"}
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+      - {name: episodeId, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: importComicDramaStoryboard
+      summary: 将当前项目固定版本的普通分镜板复制到指定剧集
+      tags: [Projects]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedVersion, storyboardVersion]
+              properties:
+                expectedVersion: {type: integer, format: int64, minimum: 1}
+                storyboardVersion: {type: integer, format: int64, minimum: 1}
+      responses:
+        "200":
+          description: 幂等复制对应的工作台修订
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ComicDramaWorkspace"}
+        "400": {$ref: "#/components/responses/ValidationError"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+  /api/v1/projects/{projectId}/comic-drama/analysis-progress:
+    parameters:
+      - {$ref: "#/components/parameters/AcceptLanguage"}
+      - {$ref: "#/components/parameters/ProjectId"}
+    get:
+      operationId: getComicDramaAnalysisProgress
+      summary: 读取当前已保存各章节的完整分析进度
+      tags: [Projects]
+      responses:
+        "200":
+          description: 按章节顺序返回已保存版本和实际覆盖范围
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: "#/components/schemas/ComicDramaChapterProgress"}}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/projects/{projectId}/comic-drama/operations:
+    parameters:
+      - {$ref: "#/components/parameters/AcceptLanguage"}
+      - {$ref: "#/components/parameters/ProjectId"}
+    get:
+      operationId: listComicDramaOperations
+      summary: 读取漫剧工作台近期已受理的任务
+      tags: [Projects]
+      parameters:
+        - {name: episodeId, in: query, schema: {type: string, format: uuid}}
+        - {name: kind, in: query, schema: {$ref: "#/components/schemas/ComicDramaOperationKind"}}
+        - {name: targetId, in: query, schema: {type: string, format: uuid}}
+        - {name: chapterVersion, in: query, description: 仅用于指定章节的 ANALYSIS 进度, schema: {type: integer, format: int64, minimum: 1}}
+        - {name: rangeStart, in: query, description: 所查询原文区间的 UTF-16 起点，须与 rangeEnd 同时传入, schema: {type: integer, minimum: 0}}
+        - {name: rangeEnd, in: query, description: 所查询原文区间的 UTF-16 结束位置，不含该位置, schema: {type: integer, minimum: 1}}
+        - {name: activeOnly, in: query, description: 仅返回在途任务，不适用于固定章节版本的分析查询, schema: {type: boolean, default: false}}
+        - {name: beforeOperationId, in: query, description: 读取同一筛选范围中早于此回执的一页记录，不适用于固定章节版本的分析查询, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: 最近任务及准确结果版本
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: "#/components/schemas/ComicDramaOperation"}}
+        "400": {$ref: "#/components/responses/ValidationError"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/projects/{projectId}/comic-drama/operations/{operationId}:
+    parameters:
+      - {$ref: "#/components/parameters/AcceptLanguage"}
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {name: operationId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: getComicDramaOperation
+      summary: 核对已受理任务和已归档候选，包含晚到结果
+      tags: [Projects]
+      responses:
+        "200":
+          description: 当前任务状态和已安全归档的结果
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ComicDramaOperation"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/projects/{projectId}/comic-drama/operations/{operationId}/resume-poll:
+    parameters:
+      - {$ref: "#/components/parameters/AcceptLanguage"}
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {name: operationId, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: resumeComicDramaPoll
+      summary: 继续核对已受理的原媒体任务与归档结果
+      tags: [Projects]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expectedTaskVersion]
+              properties:
+                expectedTaskVersion: {type: integer, format: int64, minimum: 1}
+      responses:
+        "200":
+          description: 原任务已排入核对队列，保留供应商原请求
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ComicDramaOperation"}
+        "400": {$ref: "#/components/responses/ValidationError"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+  /api/v1/projects/{projectId}/comic-drama/proposals:
+    parameters:
+      - {$ref: "#/components/parameters/AcceptLanguage"}
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: proposeComicDramaText
+      summary: 从固定工作台修订创建可审阅的分集、剧本或分镜候选
+      tags: [Projects]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ComicDramaProposalRequest"}
+      responses:
+        "200":
+          description: 异步文字任务回执
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ComicDramaOperation"}
+        "400": {$ref: "#/components/responses/ValidationError"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+  /api/v1/projects/{projectId}/comic-drama/proposals/{operationId}:
+    parameters:
+      - {$ref: "#/components/parameters/AcceptLanguage"}
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {name: operationId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: getComicDramaCandidate
+      summary: 读取固定文字候选及其任务状态
+      tags: [Projects]
+      responses:
+        "200":
+          description: 等待状态或已归档候选正文
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ComicDramaCandidate"}
+        "400": {$ref: "#/components/responses/ValidationError"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /api/v1/projects/{projectId}/comic-drama/exports:
+    parameters:
+      - {$ref: "#/components/parameters/AcceptLanguage"}
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: exportComicDrama
+      summary: 受理固定剧集剪辑修订的本地成片任务
+      tags: [Projects]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ComicDramaExportRequest"}
+      responses:
+        "200":
+          description: 单集导出任务回执
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ComicDramaOperation"}
+        "400": {$ref: "#/components/responses/ValidationError"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+  /api/v1/projects/{projectId}/comic-drama/media/quote:
+    parameters:
+      - {$ref: "#/components/parameters/AcceptLanguage"}
+      - {$ref: "#/components/parameters/ProjectId"}
+    post:
+      operationId: quoteComicDramaMedia
+      summary: 预检所选镜头或台词的模型、精确素材及报价，不创建任务
+      tags: [Projects]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ComicDramaMediaRequest"}
+      responses:
+        "200":
+          description: 固定报价和确认凭据
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ComicDramaQuotedMedia"}
+        "400": {$ref: "#/components/responses/ValidationError"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+  /api/v1/projects/{projectId}/comic-drama/media:
+    parameters:
+      - {$ref: "#/components/parameters/AcceptLanguage"}
+      - {$ref: "#/components/parameters/ProjectId"}
+      - {name: Idempotency-Key, in: header, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: generateComicDramaMedia
+      summary: 确认预检后受理一项关键帧、视频或逐句配音任务
+      tags: [Projects]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ComicDramaMediaRequest"}
+      responses:
+        "200":
+          description: 生成任务回执
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ComicDramaOperation"}
+        "400": {$ref: "#/components/responses/ValidationError"}
+        "401": {$ref: "#/components/responses/Unauthenticated"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
   /api/v1/projects/{projectId}/storyboard:
     parameters:
       - {$ref: "#/components/parameters/AcceptLanguage"}
@@ -5041,6 +5386,7 @@ paths:
     get:
       operationId: getVideoCompositionCapabilities
       summary: 读取当前服务端本地成片预算与可用输出规格
+      description: 项目所有者可以读取活动和已归档项目的能力。
       tags: [Tasks]
       responses:
         "200":
@@ -5057,7 +5403,7 @@ paths:
     post:
       operationId: previewVideoComposition
       summary: 只读分析剪辑配音的精确时间表
-      description: 复用导出的取源授权、声音活动分析与配音排布，不创建任务、节点、事件或费用；在事务外执行有界FFmpeg分析，每实例最多两个并发预览。仅返回时间与字体，不返回本机路径或媒体正文。浏览器以此同步配音，修改镜头后需重新读取；字幕、配乐与画幅变化无需重新分析。规划端点不执行最终atempo编码，实际导出保留其完整音频边界校验。
+      description: 项目所有者可以预览活动和已归档项目中的精确素材版本。复用导出的取源授权、声音活动分析与配音排布，不创建任务、节点、事件或费用；在事务外执行有界FFmpeg分析，每实例最多两个并发预览。仅返回时间与字体，不返回本机路径或媒体正文。浏览器以此同步配音，修改镜头后需重新读取；字幕、配乐与画幅变化无需重新分析。规划端点不执行最终atempo编码，实际导出保留其完整音频边界校验。
       tags: [Tasks]
       requestBody:
         required: true
@@ -11224,6 +11570,273 @@ components:
         workflowVersion: {type: [string, "null"]}
         modelId: {type: [string, "null"]}
         createdAt: {type: string, format: date-time}
+    ComicDramaWorkspace:
+      type: object
+      required: [version, document]
+      properties:
+        version: {type: integer, format: int64, minimum: 0}
+        document: {$ref: "#/components/schemas/ComicDramaDocument"}
+    ComicDramaOperationKind:
+      type: string
+      enum: [ANALYSIS, OUTLINE, SCRIPT, STORYBOARD, EXPORT, KEYFRAME, VIDEO, DUBBING]
+    ComicDramaOperation:
+      type: object
+      required: [id, kind, episodeId, targetId, basisVersion, taskId, status, errorCode, resultVersionId, resultAssetId, createdAt]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {$ref: "#/components/schemas/ComicDramaOperationKind"}
+        episodeId: {type: [string, "null"], format: uuid}
+        targetId: {type: [string, "null"], format: uuid}
+        basisVersion: {type: integer, format: int64, minimum: 1}
+        taskId: {type: string, format: uuid}
+        status: {$ref: "#/components/schemas/TaskStatus"}
+        errorCode: {type: [string, "null"]}
+        pollRecoveryVersion: {type: [integer, "null"], format: int64, minimum: 1, description: 原媒体任务可继续核对时的任务版本}
+        resultVersionId: {type: [string, "null"], format: uuid}
+        resultAssetId: {type: [string, "null"], format: uuid}
+        createdAt: {type: string, format: date-time}
+        chapterVersion: {type: integer, format: int64, minimum: 0}
+        rangeStart: {type: [integer, "null"], minimum: 0}
+        rangeEnd: {type: [integer, "null"], minimum: 1}
+        analysisUsable: {type: boolean}
+        results:
+          type: array
+          items:
+            type: object
+            required: [versionId, assetId, late]
+            properties:
+              versionId: {type: string, format: uuid}
+              assetId: {type: string, format: uuid}
+              late: {type: boolean}
+    ComicDramaProposalRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, kind]
+      properties:
+        expectedVersion: {type: integer, format: int64, minimum: 1}
+        kind: {type: string, enum: [ANALYSIS, OUTLINE, SCRIPT, STORYBOARD]}
+        episodeId: {type: [string, "null"], format: uuid}
+        targetId: {type: [string, "null"], format: uuid}
+        chapterVersion: {type: [integer, "null"], format: int64, minimum: 1, description: ANALYSIS 使用的精确章节版本，缺省为当前修订中的章节}
+        chapterIds: {type: array, uniqueItems: true, items: {type: string, format: uuid}}
+        instruction: {type: string, maxLength: 1000}
+        offset: {type: integer, minimum: 0, description: 原文分析在固定章节内的 UTF-16 区间起点}
+        rangeEnd: {type: integer, minimum: 1, description: 原文分析的 UTF-16 区间结束位置，不含该位置}
+    ComicDramaCandidate:
+      type: object
+      required: [operation, text, mock]
+      properties:
+        operation: {$ref: "#/components/schemas/ComicDramaOperation"}
+        text: {type: [string, "null"]}
+        mock: {type: boolean}
+    ComicDramaExportRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, episodeId, composition]
+      properties:
+        expectedVersion: {type: integer, format: int64, minimum: 1}
+        episodeId: {type: string, format: uuid}
+        burnCaptions: {type: boolean, default: true, description: 从已保存的字幕文字及实际配音时序烧录字幕}
+        composition:
+          $ref: "#/components/schemas/VideoCompositionRequest"
+          description: 与已保存剪辑一致的合成输入。字幕由服务端生成，提交时省略 subtitles。
+    ComicDramaMediaRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, episodeId, kind, targetId, capabilityId, expectedCapabilityVersion]
+      properties:
+        expectedVersion: {type: integer, format: int64, minimum: 1}
+        episodeId: {type: string, format: uuid}
+        kind: {type: string, enum: [KEYFRAME, VIDEO, DUBBING]}
+        targetId: {type: string, format: uuid}
+        capabilityId: {type: string, format: uuid}
+        expectedCapabilityVersion: {type: integer, minimum: 1}
+        parameters: {type: object, additionalProperties: true}
+        quoteToken: {type: [string, "null"], description: 提交生成时必须提供原预检确认凭据}
+        acknowledgeUnknown: {type: boolean, description: 明确确认原请求的供应商结果尚未核实，重新生成可能重复计费}
+    ComicDramaQuotedMedia:
+      type: object
+      required: [details, token, mayDuplicate]
+      properties:
+        token: {type: string}
+        mayDuplicate: {type: boolean, description: 存在尚未核实结果的原请求，发起新尝试可能重复计费}
+        details:
+          type: object
+          required: [title, prompt, capabilityId, capabilityVersion, connectionVersion, inputVersionIds, durationSeconds, estimatedCost, currency, priceUnknown]
+          properties:
+            title: {type: string}
+            prompt: {type: string}
+            capabilityId: {type: string, format: uuid}
+            capabilityVersion: {type: integer, minimum: 1}
+            connectionVersion: {type: integer, minimum: 1}
+            inputVersionIds: {type: array, items: {type: string, format: uuid}}
+            durationSeconds: {type: [integer, "null"]}
+            estimatedCost: {type: [number, "null"]}
+            currency: {type: [string, "null"]}
+            priceUnknown: {type: boolean}
+    SaveComicDramaRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, document]
+      properties:
+        expectedVersion: {type: integer, format: int64, minimum: 0}
+        document: {$ref: "#/components/schemas/ComicDramaDocument"}
+    ComicDramaRevision:
+      type: object
+      required: [version, createdAt]
+      properties:
+        version: {type: integer, format: int64, minimum: 1}
+        createdAt: {type: string, format: date-time}
+    ComicDramaDocument:
+      type: object
+      additionalProperties: false
+      required: [style, narrationVoice, chapters, episodes, references]
+      properties:
+        style: {type: string, maxLength: 2000}
+        narrationVoice: {type: string, maxLength: 240}
+        narrativePreference: {type: string, maxLength: 2000, description: 全剧叙事偏好，缺省为空}
+        chapters: {type: array, items: {$ref: "#/components/schemas/ComicDramaChapter"}}
+        episodes: {type: array, items: {$ref: "#/components/schemas/ComicDramaEpisode"}}
+        references: {type: array, items: {$ref: "#/components/schemas/ComicDramaReference"}}
+    ComicDramaChapterProgress:
+      type: object
+      additionalProperties: false
+      required: [chapterId, chapterVersion, status, coveredUnits, totalUnits]
+      properties:
+        chapterId: {type: string, format: uuid}
+        chapterVersion: {type: integer, format: int64, minimum: 1}
+        status: {type: string, enum: [EMPTY, UNANALYZED, PARTIAL, IN_PROGRESS, FAILED, COMPLETE]}
+        coveredUnits: {type: integer, minimum: 0, description: 已完整分析的规范区间覆盖的 UTF-16 单元数}
+        totalUnits: {type: integer, minimum: 0, description: 该已保存正文的 UTF-16 长度}
+    ComicDramaChapter:
+      type: object
+      additionalProperties: false
+      required: [id, title, text, sourceVersionId, version]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        text: {type: string}
+        sourceVersionId: {type: [string, "null"], format: uuid}
+        version: {type: integer, format: int64, minimum: 0, description: 对已有章节由服务端固定，新增章节提交 0}
+    ComicDramaSource:
+      type: object
+      additionalProperties: false
+      required: [chapterId, chapterVersion, start, end]
+      properties:
+        chapterId: {type: string, format: uuid}
+        chapterVersion: {type: integer, format: int64, minimum: 0, description: 0 指本次保存的章节草稿}
+        start: {type: integer, minimum: 0, description: 所采用精确原文的 UTF-16 起始位置，含该位置}
+        end: {type: integer, minimum: 1, description: 所采用精确原文的 UTF-16 结束位置，不含该位置}
+    ComicDramaEpisode:
+      type: object
+      additionalProperties: false
+      required: [id, title, outline, handoff, targetSeconds, sources, scenes, shots, edit]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        outline: {type: string}
+        handoff: {type: string}
+        targetSeconds: {type: integer, minimum: 1}
+        sources: {type: array, items: {$ref: "#/components/schemas/ComicDramaSource"}}
+        scenes: {type: array, maxItems: 200, items: {$ref: "#/components/schemas/ComicDramaScene"}}
+        shots: {type: array, items: {$ref: "#/components/schemas/ComicDramaShot"}}
+        edit:
+          oneOf:
+            - {$ref: "#/components/schemas/ComicDramaEdit"}
+            - {type: "null"}
+    ComicDramaScene:
+      type: object
+      additionalProperties: false
+      required: [id, title, location, time, action, lines]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        location: {type: string}
+        time: {type: string}
+        action: {type: string}
+        lines: {type: array, items: {$ref: "#/components/schemas/ComicDramaLine"}}
+    ComicDramaLine:
+      type: object
+      additionalProperties: false
+      required: [id, text, speaker, voice, kind, audioVersionId, audioBasis]
+      properties:
+        id: {type: string, format: uuid}
+        text: {type: string}
+        speaker: {type: string}
+        voice: {type: string}
+        kind: {type: string, enum: [DIALOGUE, NARRATION]}
+        audioVersionId: {type: [string, "null"], format: uuid}
+        audioBasis: {type: [string, "null"], description: 选用声音时记录的台词输入}
+    ComicDramaShot:
+      type: object
+      additionalProperties: false
+      required: [id, sceneId, title, description, framing, durationMs, lineIds, imageVersionId, videoVersionId, referenceVersionIds]
+      properties:
+        id: {type: string, format: uuid}
+        sceneId: {type: [string, "null"], format: uuid}
+        title: {type: string}
+        description: {type: string}
+        framing: {type: string}
+        durationMs: {type: integer, minimum: 100}
+        lineIds: {type: array, items: {type: string, format: uuid}}
+        imageVersionId: {type: [string, "null"], format: uuid}
+        videoVersionId: {type: [string, "null"], format: uuid}
+        referenceVersionIds: {type: array, items: {type: string, format: uuid}}
+        appearanceBasis: {type: [string, "null"], description: 确认静帧时固定的画面依据}
+        videoAppearanceBasis: {type: [string, "null"], description: 确认视频时固定的画面依据}
+        characterLooks:
+          type: array
+          maxItems: 12
+          items: {$ref: "#/components/schemas/ComicDramaCharacterLook"}
+        videoDialogueBasis: {type: [string, "null"], description: 确认保留视频原声时对应的逐句对白依据}
+        generatedVideoDialogueBasis: {type: [string, "null"], description: 采用生成视频时所依赖的台词，手工复核后更新}
+        sourceVersionId: {type: [string, "null"], format: uuid, description: 复制分镜时保留的精确文字来源}
+    ComicDramaCharacterLook:
+      type: object
+      additionalProperties: false
+      required: [characterId, characterVersion, lookId]
+      properties:
+        characterId: {type: string, format: uuid}
+        characterVersion: {type: integer, format: int64, minimum: 1}
+        lookId: {type: string, format: uuid}
+    ComicDramaReference:
+      type: object
+      additionalProperties: false
+      required: [id, title, kind, versionId]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        kind: {type: string, enum: [SCENE, PROP]}
+        versionId: {type: string, format: uuid}
+    ComicDramaEdit:
+      type: object
+      additionalProperties: false
+      required: [clips, musicVersionId, musicVolume, captions]
+      properties:
+        clips: {type: array, items: {$ref: "#/components/schemas/ComicDramaClip"}}
+        musicVersionId: {type: [string, "null"], format: uuid}
+        musicVolume: {type: number, minimum: 0, maximum: 1}
+        captions: {type: array, items: {$ref: "#/components/schemas/ComicDramaCaption"}}
+    ComicDramaClip:
+      type: object
+      additionalProperties: false
+      required: [shotId, kind, versionId, startMs, durationMs, keepAudio]
+      properties:
+        shotId: {type: string, format: uuid}
+        kind: {type: string, enum: [IMAGE, VIDEO]}
+        versionId: {type: string, format: uuid}
+        startMs: {type: integer, minimum: 0}
+        durationMs: {type: integer, minimum: 100}
+        keepAudio: {type: boolean}
+    ComicDramaCaption:
+      type: object
+      additionalProperties: false
+      required: [id, text, startMs, endMs]
+      properties:
+        id: {type: string, format: uuid}
+        text: {type: string}
+        startMs: {type: integer, minimum: 0}
+        endMs: {type: integer, minimum: 1}
     Storyboard:
       type: object
       additionalProperties: false
@@ -11793,9 +12406,14 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [videoVersionId, timelineStartMs, durationMs, lines]
+            required: [timelineStartMs, durationMs, lines]
+            oneOf:
+              - {required: [videoVersionId]}
+              - {required: [imageVersionId]}
             properties:
               videoVersionId: {type: string, format: uuid}
+              imageVersionId: {type: string, format: uuid}
+              keepAudio: {type: boolean}
               timelineStartMs: {type: integer, minimum: 0, maximum: 599999}
               durationMs: {type: integer, minimum: 1, maximum: 600000}
               lines:
@@ -11964,9 +12582,18 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [videoVersionId, lines]
+            required: [lines]
+            oneOf:
+              - required: [videoVersionId]
+                not: {required: [imageVersionId]}
+              - required: [imageVersionId, durationMs]
+                not: {required: [videoVersionId]}
             properties:
               videoVersionId: {type: string, format: uuid}
+              imageVersionId: {type: string, format: uuid, description: 固定静帧素材，需给出时长，源起点为零，速度为一，且没有原声}
+              keepAudio: {type: boolean, description: 设为 true 保留该镜原声，false 静音，未设置沿用全片原声模式}
+              requireOriginalAudio: {type: boolean, description: 本镜原声承载必要对白时，要求选定视频片段含可用原声}
+              allowDialogueCarry: {type: boolean, description: 允许该镜的对白跨后续画面切点，未设置时关闭，仍受整片时长约束}
               sourceStartMs: {type: integer, minimum: 0, maximum: 599999, default: 0}
               durationMs:
                 type: integer

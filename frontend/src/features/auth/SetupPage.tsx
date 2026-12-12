@@ -101,7 +101,7 @@ export function SetupPage() {
             />
           </AuthField>
           {setup.error ? <FormError error={setup.error} /> : null}
-          <Button variant="default" disabled={setup.isPending} type="submit">
+          <Button variant="default" size="content" disabled={setup.isPending} type="submit">
             {setup.isPending ? t("common.creating") : t("auth.setup.createAdmin")}
           </Button>
         </form>

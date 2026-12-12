@@ -20,24 +20,26 @@ body:has(.app-shell--studio) {
   border-color: var(--settings-rule);
 }
 .app-shell--studio .app-sidebar-brand {
-  margin: 0 4px 20px;
+  margin: 0 4px 16px;
 }
 .app-shell--studio .app-brand-horizontal {
   max-width: 148px;
 }
 .app-shell--studio .app-sidebar nav {
   gap: 16px;
-  padding-bottom: 16px;
+  padding-bottom: 12px;
 }
 .settings-nav-group {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 .app-shell--studio .app-sidebar-section {
   margin: 0 12px 4px;
-  font-size: 12px;
+  font-size: var(--ui-text-xs);
   font-weight: 500;
+  line-height: 16px;
+  letter-spacing: normal;
 }
 .app-shell--studio .app-nav-item {
   min-height: 36px;
@@ -45,48 +47,65 @@ body:has(.app-shell--studio) {
   gap: 8px;
   padding: 8px 12px;
   border-radius: var(--ui-radius-md);
-  font-size: 13px;
-  line-height: 1.5;
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-text-md);
+  line-height: 20px;
   transition:
     background-color var(--ui-duration) var(--ui-ease-out),
     color var(--ui-duration) var(--ui-ease-out);
 }
+.app-shell--studio .app-nav-item:is(:hover, :focus-visible, .is-active) {
+  color: var(--ui-text);
+}
+.app-shell--studio .app-nav-item.is-active {
+  background: var(--ui-surface-raised);
+  font-weight: 500;
+}
+.app-shell--studio .app-nav-item.is-active > svg {
+  color: var(--ui-accent-text);
+}
 .app-shell--studio .app-nav-item:focus-visible {
-  outline: 1px solid var(--ui-focus-border);
-  outline-offset: -1px;
+  box-shadow: inset 0 0 0 1px var(--ui-focus-border);
 }
 .app-shell--studio .app-sidebar-footer {
   border-color: var(--settings-rule);
-  padding-top: 16px;
+  padding-top: 12px;
 }
 .app-shell--studio .app-sidebar-footer .language-select {
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 .app-shell--studio .app-sidebar-footer .ui-language-trigger {
   background: transparent;
   border-color: var(--settings-rule);
 }
 .app-shell--studio .app-user {
-  padding-inline: 10px;
+  padding-inline: 12px;
   padding-bottom: 12px;
+}
+.app-shell--studio .app-user span {
+  font-size: var(--ui-text-xs);
 }
 .app-shell--studio.app-shell--collapsed .app-sidebar {
   padding-inline: 12px;
 }
 .app-shell--studio.app-shell--collapsed .app-sidebar-brand {
-  height: 66px;
+  height: auto;
   margin-inline: 0;
-  margin-bottom: 24px;
+  margin-bottom: 16px;
+}
+.app-shell--studio.app-shell--collapsed .app-user {
+  justify-content: center;
+  padding-inline: 0;
 }
 .app-shell--studio.app-shell--collapsed .app-nav-item {
   padding-inline: 0;
 }
 .app-shell--studio.app-shell--collapsed .settings-nav-group + .settings-nav-group {
-  padding-top: 14px;
+  padding-top: 12px;
   border-top: 1px solid var(--settings-rule);
 }
 .app-shell--studio.app-shell--collapsed .app-sidebar nav {
-  gap: 16px;
+  gap: 12px;
 }
 
 .app-shell--studio .app-page-main {
@@ -178,8 +197,8 @@ body:has(.app-shell--studio) {
 }
 .app-shell--studio .ui-panel-header h2 {
   font-size: 15px;
-  font-weight: 550;
-  letter-spacing: -0.02em;
+  font-weight: 600;
+  letter-spacing: normal;
 }
 .app-shell--studio .ui-panel-header p {
   font-size: 12px;
@@ -247,10 +266,11 @@ body:has(.app-shell--studio) {
   background: var(--ui-field);
 }
 .app-shell--studio .settings-nav-link > svg {
-  transition: transform 200ms var(--ui-ease-out);
+  color: var(--ui-text-muted);
+  transition: color var(--ui-duration) var(--ui-ease-out);
 }
-.app-shell--studio .settings-nav-link:hover > svg {
-  transform: translate(2px, -2px);
+.app-shell--studio .settings-nav-link:is(:hover, :focus-visible) > svg {
+  color: var(--ui-text);
 }
 .app-shell--studio .ui-notice {
   border-radius: 10px;
@@ -393,7 +413,7 @@ body:has(.app-shell--studio) .ui-dialog-footer {
 }
 @keyframes settings-reveal {
   from {
-    opacity: 0;
+    opacity: 0.75;
   }
   to {
     opacity: 1;
@@ -435,6 +455,14 @@ body:has(.app-shell--studio) .ui-dialog-footer {
   .app-shell--studio .app-sidebar {
     padding-inline: 12px;
   }
+  .app-shell--studio .app-brand-horizontal {
+    width: auto;
+    font-size: 18px;
+    gap: 6px;
+  }
+  .app-shell--studio .app-brand-horizontal img {
+    width: 28px;
+  }
   .app-shell--studio .app-page-main {
     padding-inline: 24px;
   }
@@ -467,12 +495,12 @@ body:has(.app-shell--studio) .ui-dialog-footer {
   .app-shell--studio .app-sidebar {
     position: relative;
     height: auto;
-    padding: 14px 16px 10px;
+    padding: 12px 16px 8px;
   }
   .app-shell--studio .app-sidebar-brand,
   .app-shell--studio.app-shell--collapsed .app-sidebar-brand {
-    height: 30px;
-    margin: 0 0 14px;
+    height: 32px;
+    margin: 0 0 12px;
     flex-direction: row;
   }
   .app-shell--studio .app-sidebar nav {
@@ -480,7 +508,8 @@ body:has(.app-shell--studio) .ui-dialog-footer {
     flex-direction: row;
     gap: 12px;
     overflow-x: auto;
-    padding: 0 0 10px;
+    scroll-padding-inline: 16px;
+    padding: 0 0 8px;
     scrollbar-width: none;
   }
   .settings-nav-group {
@@ -501,18 +530,19 @@ body:has(.app-shell--studio) .ui-dialog-footer {
     min-height: 36px;
     flex-direction: row;
     justify-content: flex-start;
-    padding: 8px 12px;
+    padding: 8px;
     font-size: 12px;
-    gap: 8px;
+    gap: 6px;
     white-space: nowrap;
   }
   .app-shell--studio .app-sidebar-footer {
-    padding-top: 10px;
+    padding-top: 8px;
     margin-top: 0;
     gap: 12px;
   }
   .app-shell--studio .app-sidebar-footer .language-select {
     margin: 0;
+    flex: none;
   }
   .app-shell--studio .app-user,
   .app-shell--studio.app-shell--collapsed .app-user {
@@ -525,7 +555,7 @@ body:has(.app-shell--studio) .ui-dialog-footer {
   }
   .app-shell--studio .app-sidebar-footer > .app-nav-item {
     font-size: 0;
-    padding: 6px;
+    padding: 8px;
   }
   .app-shell--studio .app-sidebar-footer > .app-nav-item .app-sidebar-copy {
     display: none;
@@ -574,6 +604,31 @@ body:has(.app-shell--studio) .ui-dialog-footer {
     padding: 14px 18px;
   }
 }
+/* Put account controls beside the brand only when even the longest locale fits. */
+@media (min-width: 375px) and (max-width: 640px) {
+  .app-shell--studio .app-sidebar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 12px;
+  }
+  .app-shell--studio .app-sidebar-brand,
+  .app-shell--studio.app-shell--collapsed .app-sidebar-brand {
+    margin: 0;
+  }
+  .app-shell--studio .app-sidebar nav {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    padding-bottom: 0;
+  }
+  .app-shell--studio .app-sidebar-footer {
+    min-width: 0;
+    gap: 8px;
+    border: 0;
+    padding-top: 0;
+  }
+}
 @media (max-width: 560px) {
   .app-shell--studio .ui-summary-strip {
     grid-template-columns: minmax(0, 1fr);
@@ -605,10 +660,6 @@ body:has(.app-shell--studio) .ui-dialog-footer {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
-  }
-  .app-shell--studio .app-nav-item:hover > svg:first-child,
-  .app-shell--studio .settings-nav-link:hover > svg {
-    transform: none;
   }
 }
 

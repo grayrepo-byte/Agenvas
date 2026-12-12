@@ -1135,29 +1135,20 @@ async function runTaskMotionRegression(baseUrl) {
       targets =>
         targets.map(selector => {
           const surface = document.querySelector(selector);
-          const row = surface.querySelector('.editor-feedback-row[data-tone="loading"]');
-          const icon = row?.querySelector(".editor-feedback-icon");
-          const rowStyle = row && getComputedStyle(row);
+          const row = surface.querySelector('.media-card-task-activity, .editor-feedback-row[data-tone="loading"]');
+          const icon = row?.querySelector(".task-status-icon, .editor-feedback-icon");
           const iconStyle = icon && getComputedStyle(icon);
           return {
             bounds: surface.getBoundingClientRect().toJSON(),
             row: row?.getBoundingClientRect().toJSON() ?? null,
-            appearance: iconStyle && [
-              rowStyle.color,
-              rowStyle.fontSize,
-              rowStyle.gap,
-              iconStyle.width,
-              iconStyle.height,
-              iconStyle.animationName,
-              iconStyle.animationDuration,
-            ],
-            rotation: iconStyle?.transform ?? null,
-            animationTimes: surface.getAnimations({ subtree: true }).map(animation => animation.currentTime),
+            phase: icon?.getAttribute("data-task-phase") ?? null,
+            iconSize: iconStyle?.width ?? null,
+            animationCount: surface.getAnimations({ subtree: true }).length,
           };
         }),
       selectors,
     );
-  const animationCounts = samples => samples.map(sample => sample.animationTimes.length);
+  const animationCounts = samples => samples.map(sample => sample.animationCount);
   const assertRowFits = ({ bounds, row }) => {
     assert.ok(row && row.width > 0 && row.height > 0);
     assert.ok(row.x >= bounds.x && row.y >= bounds.y && row.right <= bounds.right && row.bottom <= bounds.bottom);
@@ -1172,16 +1163,14 @@ async function runTaskMotionRegression(baseUrl) {
   console.log(`Canvas task state screenshot: ${screenshots}`);
 
   const initial = await readMotion();
-  assert.deepEqual(animationCounts(initial), [3, 1, 1], "Queue dots and generation rings animate inside media cards");
-  assert.equal(initial[0].row, null);
-  for (const sample of initial.slice(1)) assertRowFits(sample);
-  await page(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  const advancing = await readMotion();
-  for (const [index, sample] of advancing.entries()) {
-    assert.deepEqual(sample.bounds, initial[index].bounds, "Task animation keeps node geometry stable");
-    assert.deepEqual(sample.row, initial[index].row, "The generation row stays in place");
-    assert.ok(sample.animationTimes.every((time, frame) => time > initial[index].animationTimes[frame]));
-    if (sample.row) assert.notEqual(sample.rotation, initial[index].rotation);
+  assert.deepEqual(animationCounts(initial), [0, 0, 0], "Queued and generating cards remain still");
+  assert.deepEqual(
+    initial.map(sample => sample.phase),
+    ["queued", "generating", "generating"],
+  );
+  for (const sample of initial) {
+    assertRowFits(sample);
+    assert.equal(sample.iconSize, "14px");
   }
 
   await click(`${card("synthetic-card-0")} .content-card-body`);
@@ -1195,10 +1184,9 @@ async function runTaskMotionRegression(baseUrl) {
   await page(image => window.__agenvasCanvasEditingFixture.setTaskStatus(image, "SUBMITTING"), ids[0]);
   await waitForLabels(generating, generating, generating);
   const [text, ...media] = await readMotion([textEditor, ...cards]);
-  assert.deepEqual(animationCounts([text, ...media]), [1, 1, 1, 1]);
+  assert.deepEqual(animationCounts([text, ...media]), [1, 0, 0, 0]);
   for (const [index, sample] of media.entries()) {
     assertRowFits(sample);
-    assert.deepEqual(sample.appearance, text.appearance, "Text and all media use the same loading treatment");
     assert.deepEqual(sample.bounds, beforeQueue[index].bounds, "Leaving the queue keeps the card geometry");
   }
   await setMotionPreference("reduce");
@@ -1208,22 +1196,32 @@ async function runTaskMotionRegression(baseUrl) {
   await waitForLabels(generating, generating, generating);
   await screenshot("canvas-task-generating-reduced-motion");
   await setMotionPreference("no-preference");
-  assert.deepEqual(animationCounts(await readMotion([textEditor, ...cards])), [1, 1, 1, 1]);
+  assert.deepEqual(animationCounts(await readMotion([textEditor, ...cards])), [1, 0, 0, 0]);
 
   await clickNamed("button", "canvas.workspace.closeEditor");
   await waitFor(selector => !document.querySelector(selector), textEditor);
   await fitFixture();
   await screenshot("canvas-media-generating");
+  await click(cards[0]);
+  await waitFor(() => Boolean(document.querySelector(".workspace-editor-content .media-draft-editor")));
+  await waitForStableViewport();
+  const selected = await readMotion();
+  assert.deepEqual(animationCounts(selected), [0, 0, 0], "Selected cards retain the same steady indicators");
+  assertRowFits(selected[0]);
+  await setMotionPreference("reduce");
+  assert.deepEqual(animationCounts(await readMotion()), [0, 0, 0]);
+  await waitForLabels(generating, generating, generating);
+  await setMotionPreference("no-preference");
+  assert.deepEqual(animationCounts(await readMotion()), [0, 0, 0]);
+
   await page(([, video, audio]) => {
     window.__agenvasCanvasEditingFixture.setTaskStatus(video, "FAILED");
     window.__agenvasCanvasEditingFixture.setTaskStatus(audio, "CANCELED");
   }, ids);
   await waitForLabels(generating, message("media.card.generationFailed"), message("common.canceled"));
   const afterTerminal = await readMotion();
-  assert.deepEqual(animationCounts(afterTerminal), [1, 0, 0]);
+  assert.deepEqual(animationCounts(afterTerminal), [0, 0, 0]);
   assert.ok(afterTerminal.slice(1).every(sample => sample.row === null));
-  await click(cards[0]);
-  await waitFor(() => Boolean(document.querySelector(".workspace-editor-content .media-draft-editor")));
   await page(image => window.__agenvasCanvasEditingFixture.setTaskStatus(image, "UNKNOWN"), ids[0]);
   await waitForLabels(
     message("tasks.status.unknown"),

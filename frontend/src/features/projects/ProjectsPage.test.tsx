@@ -2,11 +2,11 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { MemoryRouter, Route, Routes, useParams } from "react-router";
+import { Link, MemoryRouter, Route, Routes, useParams } from "react-router";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createQueryClient } from "../../app/queryClient";
 import type { Project } from "../../shared/api/client";
-import { selectValue } from "../../test/controls";
+import { useNavigationStore } from "../../shared/ui/navigationStore";
 import { server } from "../../test/server";
 import { ProjectsPage } from "./ProjectsPage";
 
@@ -27,6 +27,7 @@ function showPage() {
         <Routes>
           <Route path="/projects" element={<ProjectsPage />} />
           <Route path="/projects/:projectId" element={<WorkspaceStub />} />
+          <Route path="/projects/:projectId/comic-drama" element={<WorkspaceStub comicDrama />} />
           <Route path="/login" element={<p>登录页</p>} />
         </Routes>
       </MemoryRouter>
@@ -34,8 +35,23 @@ function showPage() {
   );
   return client;
 }
-function WorkspaceStub() {
-  return <p>画布页：{useParams().projectId}</p>;
+function WorkspaceStub({ comicDrama = false }: { comicDrama?: boolean }) {
+  return (
+    <>
+      <p>
+        {comicDrama ? "漫剧工作台" : "画布页"}：{useParams().projectId}
+      </p>
+      <Link to="/projects">返回项目</Link>
+    </>
+  );
+}
+async function openCreation(user: ReturnType<typeof userEvent.setup>, name: "新建项目" | "新建漫剧") {
+  const trigger = await screen.findByRole("button", { name });
+  await user.click(trigger);
+  const dialog = within(await screen.findByRole("dialog", { name }));
+  const input = dialog.getByRole("textbox", { name: "项目名称" });
+  await waitFor(() => expect(input).toHaveFocus());
+  return { trigger, dialog, input };
 }
 function problem(detail: string, status = 409) {
   return HttpResponse.json(
@@ -44,13 +60,14 @@ function problem(detail: string, status = 409) {
   );
 }
 
-beforeEach(() =>
+beforeEach(() => {
+  useNavigationStore.setState({ projectView: "GRID" });
   server.use(
     http.get("/api/v1/auth/me", () => HttpResponse.json({ id: "admin", loginName: "admin", role: "ADMIN" })),
     http.get("/api/v1/auth/csrf", () => HttpResponse.json({ headerName: "X-XSRF-TOKEN", token: "test" })),
     http.get("/api/v1/projects", () => HttpResponse.json({ items: [project], nextCursor: null })),
-  ),
-);
+  );
+});
 
 describe("ProjectsPage", () => {
   it("searches loaded projects and loads the next server cursor", async () => {
@@ -81,6 +98,78 @@ describe("ProjectsPage", () => {
     expect(cursors).toEqual([null, "next-page"]);
   });
 
+  it("keeps the search and rename draft across view changes and opens the active project from the list", async () => {
+    server.use(
+      http.get("/api/v1/projects", () =>
+        HttpResponse.json({ items: [project, { ...project, id: "project-b", name: "城市光影" }] }),
+      ),
+    );
+    showPage();
+    const user = userEvent.setup();
+    await screen.findByRole("article", { name: "城市光影" });
+    const grid = screen.getByRole("radio", { name: "网格视图" });
+    const list = screen.getByRole("radio", { name: "列表视图" });
+    expect(grid).toBeChecked();
+    await user.type(screen.getByRole("searchbox"), "森林");
+    await user.click(screen.getByRole("button", { name: "重命名 森林漫游" }));
+    const input = screen.getByRole("textbox", { name: "项目新名称" });
+    await user.clear(input);
+    await user.type(input, "未提交的修改");
+    await user.click(list);
+    expect(list).toBeChecked();
+    expect(grid).not.toBeChecked();
+    expect(screen.getByRole("searchbox")).toHaveValue("森林");
+    expect(screen.queryByRole("article", { name: "城市光影" })).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "项目新名称" })).toHaveValue("未提交的修改");
+    await user.click(screen.getByRole("button", { name: "取消" }));
+    const card = screen.getByRole("article", { name: "森林漫游" });
+    await user.click(within(card).getByRole("link"));
+    expect(await screen.findByText("画布页：project-a")).toBeVisible();
+    await user.click(screen.getByRole("link", { name: "返回项目" }));
+    expect(await screen.findByRole("radio", { name: "列表视图" })).toBeChecked();
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+  });
+
+  it("restores focus and keeps the unsent name and aspect after Escape and cancellation", async () => {
+    showPage();
+    const user = userEvent.setup();
+    await screen.findByRole("article", { name: "森林漫游" });
+    expect(screen.queryByRole("textbox", { name: "项目名称" })).not.toBeInTheDocument();
+    const { trigger, dialog, input } = await openCreation(user, "新建项目");
+    expect(dialog.getByRole("button", { name: "创建项目" })).toBeDisabled();
+    expect(dialog.getByRole("radio", { name: "横屏 16:9" })).toBeChecked();
+    await user.type(input, "海上日记");
+    await user.click(dialog.getByRole("radio", { name: "方形 1:1" }));
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(trigger).toHaveFocus());
+    const reopened = await openCreation(user, "新建项目");
+    expect(reopened.input).toHaveValue("海上日记");
+    expect(reopened.dialog.getByRole("radio", { name: "方形 1:1" })).toBeChecked();
+    await user.click(reopened.dialog.getByRole("button", { name: "取消" }));
+    await waitFor(() => expect(trigger).toHaveFocus());
+    const restored = await openCreation(user, "新建项目");
+    expect(restored.input).toHaveValue("海上日记");
+    expect(restored.dialog.getByRole("radio", { name: "方形 1:1" })).toBeChecked();
+  });
+
+  it("keeps the project and comic drama drafts independent when switching between their dialogs", async () => {
+    showPage();
+    const user = userEvent.setup();
+    const canvas = await openCreation(user, "新建项目");
+    await user.type(canvas.input, "横屏短片");
+    await user.keyboard("{Escape}");
+    const comic = await openCreation(user, "新建漫剧");
+    expect(comic.input).toHaveValue("");
+    await user.type(comic.input, "竖屏连载");
+    await user.click(comic.dialog.getByRole("button", { name: "关闭窗口" }));
+    await waitFor(() => expect(comic.trigger).toHaveFocus());
+    const reopened = await openCreation(user, "新建项目");
+    expect(reopened.input).toHaveValue("横屏短片");
+    expect(reopened.dialog.getByRole("radio", { name: "横屏 16:9" })).toBeChecked();
+    await user.keyboard("{Escape}");
+    expect((await openCreation(user, "新建漫剧")).input).toHaveValue("竖屏连载");
+  });
+
   it("preserves the create draft after failure and uses its chosen aspect on retry", async () => {
     const submitted: unknown[] = [];
     server.use(
@@ -91,13 +180,14 @@ describe("ProjectsPage", () => {
     );
     const client = showPage();
     const user = userEvent.setup();
-    const input = await screen.findByRole("textbox", { name: "项目名称" });
+    const { dialog, input } = await openCreation(user, "新建项目");
     await user.type(input, "新世界");
-    await selectValue(screen.getByRole("combobox", { name: "画幅" }), "PORTRAIT_9_16");
-    await user.click(screen.getByRole("button", { name: "创建项目" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("暂时无法创建");
+    await user.click(dialog.getByRole("radio", { name: "竖屏 9:16" }));
+    await user.click(dialog.getByRole("button", { name: "创建项目" }));
+    expect(await dialog.findByRole("alert")).toHaveTextContent("暂时无法创建");
     expect(input).toHaveValue("新世界");
-    await user.click(screen.getByRole("button", { name: "创建项目" }));
+    expect(dialog.getByRole("radio", { name: "竖屏 9:16" })).toBeChecked();
+    await user.click(dialog.getByRole("button", { name: "创建项目" }));
     expect(await screen.findByText("画布页：project-a")).toBeInTheDocument();
     expect(client.getQueryData(["projects", project.id])).toEqual(project);
     expect(submitted).toEqual([
@@ -240,14 +330,73 @@ describe("ProjectsPage", () => {
     await screen.findByRole("article", { name: "森林漫游" });
     await user.type(screen.getByRole("searchbox"), "不匹配");
     await user.click(screen.getByRole("checkbox", { name: "显示已归档" }));
-    await user.type(screen.getByRole("textbox", { name: "项目名称" }), "新创作");
-    const create = screen.getByRole("button", { name: "创建项目" });
+    const { dialog, input } = await openCreation(user, "新建项目");
+    await user.type(input, "新创作");
+    const create = dialog.getByRole("button", { name: "创建项目" });
     await user.dblClick(create);
-    expect(create).toBeDisabled();
-    await waitFor(() => expect(submitted).toHaveLength(1));
-    finish?.();
+    try {
+      expect(create).toBeDisabled();
+      expect(create).toHaveAccessibleName("正在创建…");
+      expect(input).toBeDisabled();
+      expect(dialog.getByRole("radio", { name: "方形 1:1" })).toBeDisabled();
+      expect(dialog.getByRole("button", { name: "取消" })).toBeDisabled();
+      expect(dialog.getByRole("button", { name: "关闭窗口" })).toBeDisabled();
+      await user.keyboard("{Escape}");
+      expect(screen.getByRole("dialog", { name: "新建项目" })).toBeVisible();
+      await waitFor(() => expect(submitted).toHaveLength(1));
+    } finally {
+      finish?.();
+    }
     expect(await screen.findByText("画布页：created-id")).toBeVisible();
     expect(submitted).toEqual([{ name: "新创作", aspectRatio: "LANDSCAPE_16_9" }]);
+  });
+
+  it("keeps comic drama creation portrait-only and enters its workbench after retry", async () => {
+    let finish: (() => void) | undefined;
+    const pending = new Promise<void>(resolve => {
+      finish = resolve;
+    });
+    const submitted: unknown[] = [];
+    server.use(
+      http.post("/api/v1/projects", async ({ request }) => {
+        submitted.push(await request.json());
+        await pending;
+        return submitted.length === 1
+          ? problem("暂时无法创建", 503)
+          : HttpResponse.json(
+              { ...project, id: "comic-id", name: "山海手记", aspectRatio: "PORTRAIT_9_16" },
+              { status: 201 },
+            );
+      }),
+    );
+    showPage();
+    const user = userEvent.setup();
+    const { dialog, input } = await openCreation(user, "新建漫剧");
+    expect(dialog.getByText("竖屏 9:16")).toBeVisible();
+    expect(dialog.queryByRole("radio")).not.toBeInTheDocument();
+    await user.type(input, "山海手记");
+    const comic = dialog.getByRole("button", { name: "新建漫剧" });
+    await user.keyboard("{Enter}");
+    try {
+      expect(comic).toHaveAccessibleName("正在创建…");
+      expect(comic).toBeDisabled();
+      expect(dialog.getByRole("button", { name: "取消" })).toBeDisabled();
+      await user.keyboard("{Escape}");
+      expect(screen.getByRole("dialog", { name: "新建漫剧" })).toBeVisible();
+    } finally {
+      finish?.();
+    }
+    expect(await dialog.findByRole("alert")).toHaveTextContent("暂时无法创建");
+    expect(submitted).toEqual([{ name: "山海手记", aspectRatio: "PORTRAIT_9_16" }]);
+    expect(input).toHaveValue("山海手记");
+    expect(comic).toHaveAccessibleName("新建漫剧");
+    expect(comic).toBeEnabled();
+    await user.click(comic);
+    expect(await screen.findByText("漫剧工作台：comic-id")).toBeVisible();
+    expect(submitted).toEqual([
+      { name: "山海手记", aspectRatio: "PORTRAIT_9_16" },
+      { name: "山海手记", aspectRatio: "PORTRAIT_9_16" },
+    ]);
   });
 
   it("disables duplicate archive commands and keeps the card on failure", async () => {
@@ -295,6 +444,7 @@ describe("ProjectsPage", () => {
     await user.click(screen.getByRole("checkbox", { name: "显示已归档" }));
     const card = await screen.findByRole("article", { name: "森林漫游" });
     expect(within(card).getByText("已归档")).toBeInTheDocument();
+    expect(within(card).queryByRole("link")).not.toBeInTheDocument();
     expect(within(card).getByRole("button", { name: "删除 森林漫游" })).toBeEnabled();
     expect(within(card).queryByRole("button", { name: "重命名 森林漫游" })).not.toBeInTheDocument();
     expect(within(card).queryByRole("button", { name: "归档 森林漫游" })).not.toBeInTheDocument();

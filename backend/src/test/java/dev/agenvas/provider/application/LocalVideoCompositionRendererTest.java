@@ -200,6 +200,104 @@ class LocalVideoCompositionRendererTest {
     }
 
     @Test
+    void mixedStillAndVideoUseExactFrameBoundariesAndPerShotOriginalSound() throws Exception {
+        Path still = temp.resolve("comic-frame.png");
+        var image = new java.awt.image.BufferedImage(160, 90, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        var pixels = image.createGraphics();
+        try {
+            pixels.setColor(java.awt.Color.RED);
+            pixels.fillRect(0, 0, image.getWidth(), image.getHeight());
+        } finally {
+            pixels.dispose();
+        }
+        assertThat(javax.imageio.ImageIO.write(image, "png", still.toFile())).isTrue();
+        Path video = video("comic-video.mp4", "2", true, "1");
+        Path voice = audio("comic-voice.wav", "1.35", "1");
+        UUID stillId = UUID.randomUUID(), videoId = UUID.randomUUID(), voiceId = UUID.randomUUID();
+        ObjectNode request = request("BACKGROUND");
+        request.putObject("output").put("aspectRatio", "9:16");
+        request.withArray("shots").addObject().put("imageVersionId", stillId.toString()).put("durationMs", 1050)
+                .put("allowDialogueCarry", true)
+                .putArray("lines").addObject().put("audioVersionId", voiceId.toString()).put("startMs", 100);
+        addShot(request, videoId, 1000).put("keepAudio", false);
+        addShot(request, videoId, 1000).put("keepAudio", true);
+        var sources = Map.of(stillId, new LocalVideoCompositionRenderer.Source(still, 0, "png"),
+                videoId, source(video, 2000), voiceId, source(voice, 1350));
+
+        var preview = renderer.preview(request, sources, scratch("comic-preview"));
+        assertThat(preview.path("frames").asInt()).isEqualTo(91);
+        assertThat(preview.at("/shots/0/imageVersionId").asText()).isEqualTo(stillId.toString());
+        assertThat(preview.at("/shots/0/videoVersionId").isMissingNode()).isTrue();
+        assertThat(preview.at("/shots/0/lines/0/startMs").asInt()).isEqualTo(100);
+        assertThat(preview.at("/shots/1/timelineStartMs").asInt()).isEqualTo(1033);
+        assertThat(preview.at("/shots/2/keepAudio").booleanValue()).isTrue();
+
+        var result = renderer.render(request, sources, scratch("comic-render"), () -> false, () -> {
+        });
+        assertThat(result.schedule().path("width").asInt()).isEqualTo(720);
+        assertThat(result.schedule().path("height").asInt()).isEqualTo(1280);
+        assertThat(result.schedule().at("/shots/0/imageVersionId").asText()).isEqualTo(stillId.toString());
+        assertThat(result.schedule().at("/shots/0/lines/0/endMs").asInt()).isBetween(1440, 1460);
+        assertThat(result.schedule().at("/shots/1/lines")).isEmpty();
+        for (int frame : List.of(30, 31)) {
+            Path frameFile = temp.resolve("comic-output-" + frame + ".png");
+            tools.ffmpeg(List.of("-v", "error", "-i", result.path().toString(), "-vf", "select=eq(n\\," + frame + ")",
+                    "-frames:v", "1", "-y", frameFile.toString()));
+            var rendered = javax.imageio.ImageIO.read(frameFile.toFile());
+            var centre = new java.awt.Color(rendered.getRGB(rendered.getWidth() / 2, rendered.getHeight() / 2));
+            if (frame == 30)
+                assertThat(centre.getRed()).isGreaterThan(200);
+            else {
+                assertThat(centre.getRed()).isLessThan(20);
+                assertThat(centre.getBlue()).isGreaterThan(80);
+            }
+        }
+        byte[] pcm = decodeAudio(result.path(), "comic-output.pcm");
+        assertThat(positiveCrossings(pcm, 300, 400)).isBetween(64, 68);
+        assertThat(positiveCrossings(pcm, 1150, 1250)).isBetween(64, 68);
+        assertThat(rms(pcm, 1600, 1900)).isLessThan(0.001);
+        assertThat(rms(pcm, 2300, 2700)).isGreaterThan(0.04);
+    }
+
+    @Test
+    void requiredOriginalAudioMustBeAudibleInTheSelectedRange() throws Exception {
+        Path noTrack = video("without-audio.mp4", "1.5", false, null);
+        Path silentTrack = video("silent-audio.mp4", "1.5", true, "0");
+        Path audibleTrack = video("audible-audio.mp4", "1.5", true, "1");
+        UUID version = UUID.randomUUID();
+        var request = request("MUTE");
+        var shot = addShot(request, version, 1000).put("keepAudio", true).put("requireOriginalAudio", true);
+        assertThatThrownBy(() -> renderer.preview(request, Map.of(version, source(noTrack, 1500)),
+                scratch("no-audio-preview"))).isInstanceOf(LocalVideoCompositionRenderer.OriginalAudioMissing.class);
+        assertThatThrownBy(() -> renderer.render(request, Map.of(version, source(silentTrack, 1500)),
+                scratch("silent-audio-render"), () -> false, () -> {
+                }))
+                .isInstanceOf(LocalVideoCompositionRenderer.OriginalAudioMissing.class);
+        var audible = renderer.preview(request, Map.of(version, source(audibleTrack, 1500)),
+                scratch("audible-audio-preview"));
+        assertThat(audible.path("durationMs").asInt()).isEqualTo(1000);
+        shot.remove("requireOriginalAudio");
+        var optional = renderer.preview(request, Map.of(version, source(noTrack, 1500)), scratch("optional-audio"));
+        assertThat(optional.path("durationMs").asInt()).isEqualTo(1000);
+    }
+
+    @Test
+    void aDubCannotCarryOverTheNextClipWithRequiredOriginalDialogue() throws Exception {
+        Path first = video("dubbed.mp4", "1", false, null);
+        Path second = video("native.mp4", "1", true, "1");
+        Path voice = audio("long-dub.wav", "1.35", "1");
+        UUID firstId = UUID.randomUUID(), secondId = UUID.randomUUID(), voiceId = UUID.randomUUID();
+        var request = request("MUTE");
+        addShot(request, firstId, 1000).put("allowDialogueCarry", true).withArray("lines").addObject()
+                .put("audioVersionId", voiceId.toString());
+        addShot(request, secondId, 1000).put("keepAudio", true).put("requireOriginalAudio", true);
+        var sources = Map.of(firstId, source(first, 1000), secondId, source(second, 1000), voiceId,
+                source(voice, 1350));
+        assertThatThrownBy(() -> renderer.preview(request, sources, scratch("required-original-boundary")))
+                .isInstanceOf(VideoCompositionPlanner.DoesNotFit.class);
+    }
+
+    @Test
     void sixCroppedClipsHaveExactlySixtySecondsIncludingTheAacTail() throws Exception {
         Path source = video("fractional-source.mp4", "10.125", false, null);
         UUID videoId = UUID.randomUUID();

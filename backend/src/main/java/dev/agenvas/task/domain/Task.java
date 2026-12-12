@@ -80,6 +80,11 @@ public record Task(
         return isVideoComposition() || isAudioTrim() || kind == Kind.SUBTITLE_TRANSCRIPTION;
     }
 
+    /** An explicitly resumed direct poll needs an accepted original identity and must not revive cancellation. */
+    public boolean canResumeBlockedProviderPoll() {
+        return runId == null && status == Status.BLOCKED && providerRequestId != null && !cancelRequested;
+    }
+
     /** Local composition runs independently after acceptance; this is its trusted initiating conversation. */
     public UUID compositionRunId() {
         if (!isVideoComposition() || !input.path("compositionRunId").isString())

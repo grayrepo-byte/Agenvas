@@ -399,7 +399,8 @@ public class DirectMediaTaskService {
     StudioPreparation prepareStudioVideo(UUID owner, UUID project, MediaDraft draft, MediaCapabilityBinding binding) {
         String prompt = renderPrompt(draft);
         PreparedMedia prepared = prepareMedia(owner, project, draft, Task.Kind.VIDEO_GENERATION, binding,
-                null, null, null, List.of(), prompt, prompt, () -> VideoGenerationParameters.LANDSCAPE_ASPECT_RATIO);
+                null, null, null, List.of(), prompt, prompt, () -> VideoGenerationParameters.LANDSCAPE_ASPECT_RATIO,
+                true);
         ObjectNode media = freezeMediaInput(owner, project, prepared, true);
         JsonNode settings = prepared.configuredSettings();
         JsonNode pricing = dev.agenvas.provider.domain.MediaCapabilityConfiguration.price(settings,
@@ -608,14 +609,13 @@ public class DirectMediaTaskService {
         String renderedPrompt = MediaStyleService.compose(userRenderedPrompt, style);
         return prepareMedia(ownerId, projectId, draft, kind, capabilities.forDraft(draft.capabilityId(), kind),
                 target, canvasItem, style, linkedPrompts, userRenderedPrompt, renderedPrompt,
-                () -> projectAspectRatio(projects.get(ownerId, projectId).aspectRatio()));
+                () -> projectAspectRatio(projects.get(ownerId, projectId).aspectRatio()), false);
     }
 
     private PreparedMedia prepareMedia(UUID ownerId, UUID projectId, MediaDraft draft, Task.Kind kind,
             MediaCapabilityBinding selected, Artifact target, CanvasItem canvasItem, MediaStyleService.Snapshot style,
             List<PromptInput> linkedPrompts, String userRenderedPrompt, String renderedPrompt,
-            Supplier<String> fallbackAspectRatio) {
-        boolean studio = canvasItem == null;
+            Supplier<String> fallbackAspectRatio, boolean studio) {
         var definition = capabilities.runningHubDefinition(selected);
         var nativeProfile = capabilities.nativeProfile(selected);
         var kling = capabilities.klingProfile(selected);
@@ -895,12 +895,59 @@ public class DirectMediaTaskService {
                 dynamicParameters, imageParameters, videoParameters, duration, configuredSettings,
                 renderedPrompt, userRenderedPrompt, autodlResolution, resolutionTier, style, comfy, comfyValues, kling,
                 nativeProfile,
-                studio ? null : characters.getObject().frozenBindings(ownerId, projectId, canvasItem.id()).deepCopy(),
-                studio
+                canvasItem == null
+                        ? null
+                        : characters.getObject().frozenBindings(ownerId, projectId, canvasItem.id()).deepCopy(),
+                canvasItem == null
                         ? null
                         : mapper.valueToTree(characters.getObject().frozenContribution(ownerId, projectId,
                                 canvasItem.id())),
                 linkedPrompts, fallbackAspectRatio);
+    }
+
+    /** Prices a prepared project draft before card creation. The accepted path reuses the same adapter checks. */
+    @Transactional(readOnly = true)
+    public DetachedMediaPreview previewPreparedDraft(UUID owner, UUID project, Task.Kind kind, MediaDraft draft,
+            MediaCapabilityBinding binding) {
+        projects.requireActiveProject(owner, project);
+        String aspect = projectAspectRatio(projects.requireCanvasProject(owner, project).aspectRatio());
+        String prompt = renderPrompt(draft);
+        PreparedMedia prepared = prepareMedia(owner, project, draft, kind, binding, null, null, null, List.of(),
+                prompt, prompt, () -> aspect, false);
+        int taskCount = prepared.imageParameters() == null ? 1 : prepared.imageParameters().generationCount();
+        Integer imageCount = taskCount;
+        if (kind == Task.Kind.IMAGE_GENERATION && prepared.nativeProfile() != null)
+            imageCount = prepared.nativeProfile()
+                    .resultCount(prepared.dynamicParameters().path(NativeMediaProtocol.VALUES_PROPERTY));
+        if (kind == Task.Kind.IMAGE_GENERATION && prepared.kling() != null)
+            imageCount = KlingModels.resultCount(prepared.kling(),
+                    prepared.dynamicParameters().path(KlingModels.VALUES_PROPERTY));
+        JsonNode rates = dev.agenvas.provider.domain.MediaCapabilityConfiguration.price(prepared.configuredSettings(),
+                prepared.resolutionTier());
+        BigDecimal amount = null;
+        String currency = null;
+        if (rates != null && rates.isObject() && !prepared.configuredSettings().has("tokenPricing")) {
+            currency = rates.path("currency").asText();
+            BigDecimal perUnit = new BigDecimal(rates.path("amount").asText());
+            amount = switch (rates.path("unit").asText()) {
+                case "IMAGE" -> imageCount == null ? null : perUnit.multiply(BigDecimal.valueOf(imageCount));
+                case "SECOND" -> {
+                    BigDecimal seconds = null;
+                    if (kind == Task.Kind.VIDEO_GENERATION && prepared.duration() != null)
+                        seconds = BigDecimal.valueOf(prepared.duration())
+                                .add(nativeBillableInputSeconds(owner, project, prepared));
+                    if (kind == Task.Kind.AUDIO_GENERATION && prepared.definition() == null)
+                        seconds = BigDecimal.valueOf(AudioGenerationParameters.MAX_GENERATION_SECONDS);
+                    yield seconds == null ? null : perUnit.multiply(seconds);
+                }
+                default -> perUnit;
+            };
+        }
+        return new DetachedMediaPreview(taskCount, prepared.duration(), amount, currency);
+    }
+
+    public record DetachedMediaPreview(int taskCount, Integer durationSeconds, BigDecimal estimatedCost,
+            String currency) {
     }
 
     private static boolean preparedPromptPresent(ObjectNode parameters, String property, String key) {

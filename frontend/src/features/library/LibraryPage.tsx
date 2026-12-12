@@ -5,8 +5,10 @@ import {
   FloppyDisk,
   FolderSimple,
   Images,
+  PersonSimple,
   Trash,
   UploadSimple,
+  User,
 } from "../../shared/ui/icons";
 import { Field, FieldGroup, FieldLabel } from "../../shared/ui/primitives/field";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -68,13 +70,16 @@ export function LibraryPage() {
                 <BookmarkSimple data-icon="inline-start" aria-hidden />
                 {t("library.title")}
               </TabsTrigger>
-              <TabsTrigger value="CHARACTERS">{cl("title")}</TabsTrigger>
+              <TabsTrigger value="CHARACTERS">
+                <User data-icon="inline-start" aria-hidden />
+                {cl("title")}
+              </TabsTrigger>
               <TabsTrigger value="RESOURCES">
                 <Images data-icon="inline-start" aria-hidden />
                 {t("resources.title")}
               </TabsTrigger>
               <TabsTrigger value="REFERENCE_CATALOG">
-                <Images data-icon="inline-start" aria-hidden />
+                <PersonSimple data-icon="inline-start" aria-hidden />
                 {t("reference.title")}
               </TabsTrigger>
               <TabsTrigger value="TRASH">

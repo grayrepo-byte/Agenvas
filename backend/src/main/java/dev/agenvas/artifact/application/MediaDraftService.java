@@ -42,7 +42,7 @@ public class MediaDraftService {
     private static final int MIN_VIDEO_SECONDS = 1;
     // Drafts must survive switching away from longer workflows; execution checks the target protocol.
     private static final int MAX_VIDEO_SECONDS = MediaAdapterRegistry.RUNNINGHUB_MAX_VIDEO_SECONDS;
-    private static final int MAX_MEDIA_INPUTS = 14;
+    public static final int MAX_MEDIA_INPUTS = 14;
     // Each marker maps positionally to one exact-version structured prompt mention.
     private static final char MENTION_MARKER = '\uFFFC';
     private static final String COLOR_PATTERN = "^#[0-9A-F]{6}$";
@@ -643,6 +643,15 @@ public class MediaDraftService {
             JsonNode parameters, String prompt, Integer durationSeconds, UUID capabilityId,
             List<SaveMediaInput> inputs, Artifact.Kind sourceKind, UUID versionId, String slotKey) {
         Artifact.Kind kind = requireMediaCanvas(ownerId, projectId, canvasItemId).kind();
+        return assignNewDraftWorkflowSlotParameters(kind, parameters, prompt, durationSeconds, capabilityId,
+                inputs, sourceKind, versionId, slotKey);
+    }
+
+    /** Previews published slot assignment before a draft has a canvas card. The accepting caller still checks
+     * exact version ownership and readiness through the normal draft and Task services. */
+    public WorkflowSlotAssignment assignNewDraftWorkflowSlotParameters(Artifact.Kind kind,
+            JsonNode parameters, String prompt, Integer durationSeconds, UUID capabilityId,
+            List<SaveMediaInput> inputs, Artifact.Kind sourceKind, UUID versionId, String slotKey) {
         return workflowSlotParameters(kind, parameters == null ? mapper.createObjectNode() : parameters,
                 prompt, durationSeconds, capabilityId,
                 inputs == null ? List.of() : inputs.stream().map(SaveMediaInput::versionId).toList(),
