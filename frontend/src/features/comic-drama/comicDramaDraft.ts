@@ -160,26 +160,53 @@ export function chapterDraftVersion(chapter: ComicDramaChapter, saved?: ComicDra
   );
 }
 
-export function removeLine(episode: ComicDramaEpisode, sceneId: string, lineId: string): ComicDramaEpisode {
+/** Imported positions belong to dialogue slots. They survive edits and swaps within the same row structure. */
+export function replaceSceneScript(scene: DramaScene, next: DramaScene): DramaScene {
+  const sameSlots =
+    scene.lines.length === next.lines.length && scene.action.split("\n").length === next.action.split("\n").length;
+  return { ...next, id: scene.id, actionRowsBeforeLines: sameSlots ? scene.actionRowsBeforeLines : undefined };
+}
+
+export function appendSceneLine(scene: DramaScene): DramaScene {
+  const positions = scene.actionRowsBeforeLines;
+  // An empty action string can mean either no action rows or a single blank one.
+  const rowCount = scene.action ? scene.action.split("\n").length : (positions?.at(-1) ?? 0);
   return {
-    ...episode,
-    scenes: replaceById(episode.scenes, sceneId, scene => ({
-      ...scene,
-      lines: scene.lines.filter(line => line.id !== lineId),
-    })),
-    shots: episode.shots.map(shot => ({ ...shot, lineIds: shot.lineIds.filter(id => id !== lineId) })),
+    ...scene,
+    lines: [...scene.lines, newLine()],
+    actionRowsBeforeLines: positions?.length ? [...positions, rowCount] : positions,
   };
 }
 
-export function removeScene(episode: ComicDramaEpisode, scene: DramaScene): ComicDramaEpisode {
-  const lineIds = new Set(scene.lines.map(line => line.id));
+/** Shots can speak lines from other scenes, even when the shot itself is unassigned. */
+export function withScriptScenes(episode: ComicDramaEpisode, scenes: DramaScene[]): ComicDramaEpisode {
+  const sceneIds = new Set(scenes.map(scene => scene.id));
+  const validLines = new Set(scenes.flatMap(scene => scene.lines.map(line => line.id)));
   return {
     ...episode,
-    scenes: episode.scenes.filter(candidate => candidate.id !== scene.id),
-    shots: episode.shots.map(shot =>
-      shot.sceneId === scene.id
-        ? { ...shot, sceneId: null, lineIds: shot.lineIds.filter(id => !lineIds.has(id)) }
-        : shot,
-    ),
+    scenes,
+    shots: episode.shots.map(shot => {
+      const sceneId = shot.sceneId && sceneIds.has(shot.sceneId) ? shot.sceneId : null;
+      const lineIds = shot.lineIds.filter(id => validLines.has(id));
+      return sceneId === shot.sceneId && lineIds.length === shot.lineIds.length ? shot : { ...shot, sceneId, lineIds };
+    }),
   };
+}
+
+export function removeLine(episode: ComicDramaEpisode, sceneId: string, lineId: string): ComicDramaEpisode {
+  return withScriptScenes(
+    episode,
+    replaceById(episode.scenes, sceneId, scene => ({
+      ...scene,
+      lines: scene.lines.filter(line => line.id !== lineId),
+      actionRowsBeforeLines: scene.actionRowsBeforeLines?.filter((_, index) => scene.lines[index]?.id !== lineId),
+    })),
+  );
+}
+
+export function removeScene(episode: ComicDramaEpisode, scene: DramaScene): ComicDramaEpisode {
+  return withScriptScenes(
+    episode,
+    episode.scenes.filter(candidate => candidate.id !== scene.id),
+  );
 }

@@ -17,6 +17,7 @@ import { t } from "@/shared/i18n";
 import { createClientId } from "@/shared/lib/clientId";
 import { Field, FieldLabel } from "@/shared/ui/primitives/field";
 import { Input } from "@/shared/ui/primitives/input";
+import { FilmStrip, LinkSimple } from "@/shared/ui/icons";
 import { Button } from "@/shared/ui/primitives/button";
 import { Checkbox } from "@/shared/ui/primitives/checkbox";
 import { Notice, Panel } from "@/shared/ui/PagePrimitives";
@@ -24,8 +25,11 @@ import { LoadingState } from "@/shared/ui/LoadingState";
 import { Select } from "@/shared/ui/Select";
 import { ComicDramaChapterProgressBadge, type ChapterProgressById } from "./ComicDramaChapterProgressBadge";
 import { sourceScopeKey } from "./comicDramaDraft";
+import type { ResolveDramaResource } from "./ComicDramaScript";
+import { ComicDramaShotReview, type ShotReview } from "./ComicDramaShotReview";
 import { ComicDramaReadOnly } from "./comicDramaReadOnly";
-import { comicDramaProposals } from "./comicDramaProposal";
+import { insertPlannedShots } from "./comicDramaAutoShots";
+import { comicDramaProposals, storyboardProposalIds } from "./comicDramaProposal";
 
 type Props = {
   projectId: string;
@@ -37,6 +41,8 @@ type Props = {
   analysisSource?: ComicDramaSource;
   chapterProgress: ChapterProgressById;
   disabled: boolean;
+  resolve: ResolveDramaResource;
+  onShotsApplied: (shotId: string, sceneId: string | null) => void;
   onAdopt: (update: (document: ComicDramaDocument) => ComicDramaDocument) => void;
 };
 
@@ -74,11 +80,12 @@ function TextCandidates({
   workspace,
   document,
   episode,
-  sceneId,
   analysisSource,
   chapterProgress,
   disabled,
   onAdopt,
+  onShotsApplied,
+  resolve,
   kind,
 }: Props & { kind: ComicDramaProposalRequest["kind"] }) {
   const readOnly = useContext(ComicDramaReadOnly);
@@ -92,6 +99,8 @@ function TextCandidates({
   const [analysisScope, setAnalysisScope] = useState<string>();
   const analysisPanel = useRef<HTMLDetailsElement>(null);
   const [scriptTarget, setScriptTarget] = useState("");
+  const [boardTarget, setBoardTarget] = useState("");
+  const [review, setReview] = useState<ShotReview>();
   const chapterChoices = workspace.document.chapters
     .filter(chapter => chapter.text.length > 0)
     .map(chapter => ({
@@ -238,7 +247,7 @@ function TextCandidates({
         expectedVersion: workspace.version,
         kind,
         episodeId: kind === "OUTLINE" ? null : episode?.id,
-        targetId: kind === "OUTLINE" ? null : kind === "SCRIPT" ? scriptTarget || null : sceneId,
+        targetId: kind === "OUTLINE" ? null : kind === "SCRIPT" ? scriptTarget || null : boardTarget || null,
         chapterIds: kind === "OUTLINE" ? selected : [],
         instruction,
       },
@@ -265,8 +274,53 @@ function TextCandidates({
   }
 
   return (
-    <Panel title={t("comicDrama.aiTitle")}>
+    <Panel
+      title={t(kind === "STORYBOARD" ? "comicDrama.shotPlanner" : "comicDrama.aiTitle")}
+      actions={
+        episode && kind !== "OUTLINE" ? (
+          <>
+            {kind === "STORYBOARD" ? (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={readOnly || !episode.shots.length}
+                onClick={() => setReview({ mode: "MATCH" })}
+              >
+                <LinkSimple data-icon="inline-start" aria-hidden />
+                {t("comicDrama.matchAssets")}
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              disabled={readOnly || !episode.scenes.length}
+              onClick={() => setReview({ mode: "AUTO" })}
+            >
+              <FilmStrip data-icon="inline-start" aria-hidden />
+              {t("comicDrama.planShots")}
+            </Button>
+          </>
+        ) : undefined
+      }
+    >
       <div className="flex flex-wrap items-end gap-3">
+        {kind === "STORYBOARD" && episode?.scenes.length ? (
+          <Field className="min-w-44 flex-1">
+            <FieldLabel htmlFor="comic-drama-board-target">{t("comicDrama.aiScope")}</FieldLabel>
+            <Select
+              id="comic-drama-board-target"
+              value={boardTarget}
+              disabled={readOnly || Boolean(attempt)}
+              onChange={event => setBoardTarget(event.target.value)}
+            >
+              <option value="">{t("comicDrama.aiEntireEpisode")}</option>
+              {episode.scenes.map((scene, index) => (
+                <option key={scene.id} value={scene.id}>
+                  {index + 1}. {scene.title}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        ) : null}
         {kind === "SCRIPT" && episode?.scenes.length ? (
           <Field className="min-w-44 flex-1">
             <FieldLabel htmlFor="comic-drama-script-target">{t("comicDrama.aiTarget")}</FieldLabel>
@@ -304,10 +358,15 @@ function TextCandidates({
         <Button
           variant="outline"
           type="button"
-          disabled={readOnly || submit.isPending || active || (!attempt && (disabled || !workspace.version))}
+          disabled={
+            readOnly ||
+            submit.isPending ||
+            active ||
+            (!attempt && (disabled || !workspace.version || (kind === "STORYBOARD" && !episode?.scenes.length)))
+          }
           onClick={generate}
         >
-          {t(attempt ? "comicDrama.aiRetry" : "comicDrama.aiGenerate")}
+          {t(attempt ? "comicDrama.aiRetry" : kind === "STORYBOARD" ? "comicDrama.aiShots" : "comicDrama.aiGenerate")}
         </Button>
         {attempt && !submit.isPending ? (
           <Button variant="ghost" type="button" onClick={() => setAttempt(undefined)}>
@@ -489,59 +548,116 @@ function TextCandidates({
       {selectedOperation?.errorCode ? <Notice tone="danger">{selectedOperation.errorCode}</Notice> : null}
       {preview ? (
         <div className="mt-3 grid gap-3">
-          {candidate.data?.mock ? <Notice tone="warning">{t("comicDrama.aiMock")}</Notice> : null}
-          {preview.invalid ? <Notice tone="warning">{t("comicDrama.aiInvalid")}</Notice> : null}
+          {candidate.data?.mock ? (
+            <Notice tone="warning">
+              {t(kind === "STORYBOARD" ? "comicDrama.mockStoryboard" : "comicDrama.aiMock")}
+            </Notice>
+          ) : null}
+          {preview.invalid && !(kind === "STORYBOARD" && candidate.data?.mock) ? (
+            <Notice tone="warning">{t("comicDrama.aiInvalid")}</Notice>
+          ) : null}
           {!preview.invalid && !preview.proposals.length ? (
             <Notice tone="warning">{t("comicDrama.aiStale")}</Notice>
           ) : null}
-          {preview.proposals.map((proposal, index) => (
-            <div key={`${index}:${proposal.label}`} className="grid gap-1">
-              <label className="flex items-center gap-2">
-                <Checkbox
-                  checked={indices.includes(index)}
-                  disabled={readOnly}
-                  onCheckedChange={checked =>
-                    setIndices(current =>
-                      checked === true ? [...current, index] : current.filter(value => value !== index),
-                    )
-                  }
-                />
-                {proposal.label}
-              </label>
-              <details>
-                <summary>{t("comicDrama.aiCandidateText")}</summary>
-                {proposal.previous !== undefined ? (
-                  <p className="whitespace-pre-wrap ui-muted line-through">{proposal.previous}</p>
-                ) : null}
-                <p className="whitespace-pre-wrap">{proposal.detail}</p>
-              </details>
-            </div>
-          ))}
+          {kind === "STORYBOARD" && preview.proposals.length ? (
+            <Button
+              type="button"
+              disabled={readOnly}
+              onClick={() => {
+                if (!candidate.data) return;
+                setReview({
+                  mode: "AI",
+                  shots: preview.proposals.flatMap(item => item.shot ?? []),
+                  order: storyboardProposalIds(candidate.data.operation.id),
+                });
+              }}
+            >
+              {t("comicDrama.reviewAiShots")} · {preview.proposals.length}
+            </Button>
+          ) : null}
+          {kind !== "STORYBOARD" &&
+            preview.proposals.map((proposal, index) => (
+              <div key={`${index}:${proposal.label}`} className="grid gap-1">
+                <label className="flex items-center gap-2">
+                  <Checkbox
+                    checked={indices.includes(index)}
+                    disabled={readOnly}
+                    onCheckedChange={checked =>
+                      setIndices(current =>
+                        checked === true ? [...current, index] : current.filter(value => value !== index),
+                      )
+                    }
+                  />
+                  {proposal.label}
+                </label>
+                <details>
+                  <summary>{t("comicDrama.aiCandidateText")}</summary>
+                  {proposal.previous !== undefined ? (
+                    <p className="whitespace-pre-wrap ui-muted line-through">{proposal.previous}</p>
+                  ) : null}
+                  <p className="whitespace-pre-wrap">{proposal.detail}</p>
+                </details>
+              </div>
+            ))}
           {candidate.data?.text ? (
             <details>
               <summary>{t("comicDrama.aiCandidateText")}</summary>
               <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap">{candidate.data.text}</pre>
             </details>
           ) : null}
-          <div>
-            <Button
-              type="button"
-              disabled={readOnly || !indices.length}
-              onClick={() => {
-                onAdopt(current =>
-                  preview.proposals.reduce(
-                    (result, proposal, index) => (indices.includes(index) ? proposal.apply(result) : result),
-                    current,
-                  ),
-                );
-                setIndices([]);
-                setExpanded(undefined);
-              }}
-            >
-              {t("comicDrama.aiApply")}
-            </Button>
-          </div>
+          {kind !== "STORYBOARD" ? (
+            <div>
+              <Button
+                type="button"
+                disabled={readOnly || !indices.length}
+                onClick={() => {
+                  onAdopt(current =>
+                    preview.proposals.reduce(
+                      (result, proposal, index) => (indices.includes(index) ? proposal.apply(result) : result),
+                      current,
+                    ),
+                  );
+                  setIndices([]);
+                  setExpanded(undefined);
+                }}
+              >
+                {t("comicDrama.aiApply")}
+              </Button>
+            </div>
+          ) : null}
         </div>
+      ) : null}
+      {review && episode && !readOnly ? (
+        <ComicDramaShotReview
+          review={review}
+          projectId={projectId}
+          episode={episode}
+          references={document.references}
+          resolve={resolve}
+          onClose={() => setReview(undefined)}
+          onApply={(shots, order) => {
+            const first = shots[0];
+            if (!first) return;
+            const selected = new Map(shots.map(item => [item.id, item]));
+            onAdopt(current => ({
+              ...current,
+              episodes: current.episodes.map(item =>
+                item.id !== episode.id
+                  ? item
+                  : {
+                      ...item,
+                      shots:
+                        review.mode === "MATCH"
+                          ? item.shots.map(shot => selected.get(shot.id) ?? shot)
+                          : insertPlannedShots(item, shots, order),
+                    },
+              ),
+            }));
+            setReview(undefined);
+            if (review.mode === "AI") setExpanded(undefined);
+            onShotsApplied(first.id, first.sceneId);
+          }}
+        />
       ) : null}
     </Panel>
   );

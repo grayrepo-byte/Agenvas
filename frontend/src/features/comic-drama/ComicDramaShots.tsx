@@ -1,7 +1,7 @@
 import { useContext, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Plus } from "@/shared/ui/icons";
-import { getStoryboard, listCharacters, type CharacterProfile } from "@/shared/api/client";
+import { getStoryboard, type CharacterProfile } from "@/shared/api/client";
 import {
   importComicDramaStoryboard,
   listComicDramaOperations,
@@ -22,12 +22,23 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { createClientId } from "@/shared/lib/clientId";
 import { CollectionActions, DramaField, NumberField, TextField } from "./ComicDramaControls";
 import { DramaPinnedLook } from "./ComicDramaCharacterLooks";
-import { DramaResourcePreview } from "./ComicDramaResourcePicker";
+import { characterQueryOptions } from "../characters/characterQueries";
+import {
+  createShotMatcher,
+  MAX_SHOT_LOOKS,
+  MAX_SHOT_REFERENCES,
+  MAX_EPISODE_SHOTS,
+  withShotMatches,
+} from "./comicDramaMatching";
+import { DramaImageThumbnail, DramaResourcePreview } from "./ComicDramaResourcePicker";
 import { ComicDramaReadOnly } from "./comicDramaReadOnly";
+import { referenceTitlesByVersion } from "./comicDramaReferenceTitles";
 import type { PickDramaResource, ResolveDramaResource } from "./ComicDramaScript";
 import { moveItem, newShot, replaceById, type DramaShot } from "./comicDramaDraft";
 
 const FILTERS = ["ALL", "UNSELECTED", "REVIEW", "READY", "FAILED", "UNKNOWN"] as const;
+export type ShotFilters = { status: (typeof FILTERS)[number]; scene: string };
+export const ALL_SHOTS: ShotFilters = { status: "ALL", scene: "" };
 const FILTER_LABELS = {
   ALL: "comicDrama.allShots",
   UNSELECTED: "comicDrama.unselectedShots",
@@ -72,52 +83,6 @@ function generatedVideoDialogueChanged(shot: DramaShot, episode: ComicDramaEpiso
     typeof shot.generatedVideoDialogueBasis === "string" &&
     shot.generatedVideoDialogueBasis !== videoDialogueBasis(shot, episode)
   );
-}
-
-function mentionsReference(text: string, name: string) {
-  const normalized = name.trim().normalize("NFKC").toLowerCase();
-  if (!normalized) return false;
-  const context = text.normalize("NFKC").toLowerCase();
-  if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(normalized)) return context.includes(normalized);
-  const literal = normalized.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(?:^|[^\\p{L}\\p{N}\\p{M}])${literal}(?:$|[^\\p{L}\\p{N}\\p{M}])`, "u").test(context);
-}
-
-function suggestShotReferences(
-  shot: DramaShot,
-  episode: ComicDramaEpisode,
-  characters: CharacterProfile[],
-  references: ComicDramaReference[],
-) {
-  const scene = episode.scenes.find(item => item.id === shot.sceneId);
-  const context = [shot.description, scene?.location].filter(Boolean).join("\n");
-  const speakers = new Set(
-    episode.scenes
-      .flatMap(item => item.lines)
-      .filter(line => shot.lineIds.includes(line.id))
-      .map(line => line.speaker.trim().toLowerCase()),
-  );
-  const looks = characters
-    .filter(
-      character =>
-        speakers.has(character.content.name.trim().toLowerCase()) || mentionsReference(context, character.content.name),
-    )
-    .flatMap(character =>
-      character.content.looks
-        .filter(look => look.views.length > 0 && !shot.characterLooks?.some(item => item.characterId === character.id))
-        .map(look => ({
-          id: `${character.id}/${look.id}`,
-          label: `${character.content.name} · ${look.name}`,
-          selection: { characterId: character.id, characterVersion: character.version, lookId: look.id },
-        })),
-    );
-  const shared = references
-    .filter(
-      reference =>
-        mentionsReference(context, reference.title) && !shot.referenceVersionIds.includes(reference.versionId),
-    )
-    .map(reference => ({ id: reference.id, label: reference.title, versionId: reference.versionId }));
-  return [...looks, ...shared];
 }
 
 function CharacterLooks({
@@ -250,6 +215,8 @@ export function ComicDramaShots({
   references,
   shotId,
   sceneId,
+  filters,
+  onFilter,
   sourceAction,
   savedVersion,
   unsaved,
@@ -258,6 +225,7 @@ export function ComicDramaShots({
   onPick,
   resolve,
   onOpenEdit,
+  onOpenReferences,
   onImported,
   renderMedia,
 }: {
@@ -267,26 +235,24 @@ export function ComicDramaShots({
   references: ComicDramaReference[];
   shotId?: string;
   sceneId?: string;
+  filters: ShotFilters;
+  onFilter: (filters: ShotFilters) => void;
   sourceAction?: ReactNode;
   savedVersion: number;
   unsaved: boolean;
-  onShot: (id: string) => void;
+  onShot: (id: string | null, sceneId?: string | null) => void;
   onUpdate: (update: (episode: ComicDramaEpisode) => ComicDramaEpisode) => void;
   onPick: PickDramaResource;
   resolve: ResolveDramaResource;
+  onOpenReferences?: () => void;
   onOpenEdit: (shotId: string) => void;
   onImported: (workspace: ComicDramaWorkspace) => void;
   renderMedia: (shotId?: string) => ReactNode;
 }) {
   const readOnly = useContext(ComicDramaReadOnly);
-  const [filter, setFilter] = useState<(typeof FILTERS)[number]>("ALL");
-  const [sceneFilter, setSceneFilter] = useState("");
+  const { status: filter, scene: sceneFilter } = filters;
   const [importing, setImporting] = useState(false);
-  const characters = useQuery({
-    queryKey: ["characters", projectId],
-    queryFn: () => listCharacters(projectId),
-    retry: false,
-  });
+  const characters = useQuery(characterQueryOptions(projectId));
   const operations = useQuery({
     queryKey: ["comic-drama-operations", projectId, "media", episode.id],
     queryFn: () => listComicDramaOperations(projectId, { episodeId: episode.id }),
@@ -300,16 +266,27 @@ export function ComicDramaShots({
   const scene = episode.scenes.find(item => item.id === sceneId) ?? episode.scenes[0];
   const needsReview = (shot: DramaShot) =>
     visualNeedsReview(shot, episode, style, "IMAGE") || visualNeedsReview(shot, episode, style, "VIDEO");
-  const visibleShots = episode.shots.filter(shot => {
-    if (sceneFilter && shot.sceneId !== sceneFilter) return false;
-    if (filter === "FAILED" || filter === "UNKNOWN")
-      return latest.get(`KEYFRAME/${shot.id}`)?.status === filter || latest.get(`VIDEO/${shot.id}`)?.status === filter;
-    if (filter === "REVIEW") return needsReview(shot);
-    if (filter === "UNSELECTED") return !shot.imageVersionId && !shot.videoVersionId;
-    if (filter === "READY") return Boolean((shot.imageVersionId || shot.videoVersionId) && !needsReview(shot));
-    return true;
-  });
+  const filteredShots = ({ status, scene }: ShotFilters) =>
+    episode.shots.filter(shot => {
+      if (scene && shot.sceneId !== scene) return false;
+      if (status === "FAILED" || status === "UNKNOWN")
+        return (
+          latest.get(`KEYFRAME/${shot.id}`)?.status === status || latest.get(`VIDEO/${shot.id}`)?.status === status
+        );
+      if (status === "REVIEW") return needsReview(shot);
+      if (status === "UNSELECTED") return !shot.imageVersionId && !shot.videoVersionId;
+      if (status === "READY") return Boolean((shot.imageVersionId || shot.videoVersionId) && !needsReview(shot));
+      return true;
+    });
+  const visibleShots = filteredShots(filters);
   const shot = visibleShots.find(item => item.id === shotId) ?? visibleShots[0];
+  function changeFilters(next: ShotFilters) {
+    onFilter(next);
+    const choices = filteredShots(next);
+    const nextShot = choices.find(item => item.id === shotId) ?? choices[0];
+    // Browsing a filter moves the shot cursor, but preserves the script's scene selection.
+    if (nextShot?.id !== shotId) onShot(nextShot?.id ?? null);
+  }
   const reviewShot = shot && needsReview(shot);
   const lines = episode.scenes.flatMap(item => item.lines);
   const changeShots = (update: (shots: DramaShot[]) => DramaShot[]) =>
@@ -318,17 +295,17 @@ export function ComicDramaShots({
     if (shot) changeShots(items => replaceById(items, shot.id, item => ({ ...item, ...fields })));
   };
   function addShot() {
-    const item = newShot(sceneFilter || scene?.id || null);
+    const item = newShot(sceneFilter || (shot ? shot.sceneId : (scene?.id ?? null)));
     changeShots(items => [...items, item]);
-    setFilter("ALL");
-    onShot(item.id);
+    onFilter({ ...filters, status: "ALL" });
+    onShot(item.id, item.sceneId);
   }
-  const referenceTitles = new Map(references.map(item => [item.versionId, item.title]));
+  const referenceTitles = referenceTitlesByVersion(references);
   const activeCharacters = characters.data?.characters.filter(item => !item.archived) ?? [];
-  const suggestions = shot ? suggestShotReferences(shot, episode, activeCharacters, references) : [];
+  const suggestions = shot ? createShotMatcher(episode, activeCharacters, references)(shot) : [];
   function applyLook(selection: ComicDramaCharacterLook) {
     const prior = shot?.characterLooks ?? [];
-    if (prior.length >= 12 || prior.some(item => item.characterId === selection.characterId)) return;
+    if (prior.length >= MAX_SHOT_LOOKS || prior.some(item => item.characterId === selection.characterId)) return;
     patchShot({ characterLooks: [...prior, selection] });
   }
   const storyboard = (
@@ -339,7 +316,7 @@ export function ComicDramaShots({
           value={filter}
           onChange={event => {
             const selected = FILTERS.find(item => item === event.target.value);
-            if (selected) setFilter(selected);
+            if (selected) changeFilters({ ...filters, status: selected });
           }}
         >
           {FILTERS.map(value => (
@@ -352,7 +329,7 @@ export function ComicDramaShots({
           <Select
             aria-label={t("comicDrama.scene")}
             value={sceneFilter}
-            onChange={event => setSceneFilter(event.target.value)}
+            onChange={event => changeFilters({ ...filters, scene: event.target.value })}
           >
             <option value="">{t("comicDrama.allScenes")}</option>
             {episode.scenes.map(item => (
@@ -371,7 +348,7 @@ export function ComicDramaShots({
                   type="button"
                   variant={item.id === shot?.id ? "secondary" : "ghost"}
                   aria-pressed={item.id === shot?.id}
-                  onClick={() => onShot(item.id)}
+                  onClick={() => onShot(item.id, item.sceneId)}
                 >
                   <span className="truncate">
                     {index + 1}. {item.title}
@@ -389,7 +366,12 @@ export function ComicDramaShots({
           })}
         </ol>
         <div className="comic-drama-actions">
-          <Button type="button" variant="outline" disabled={readOnly} onClick={addShot}>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={readOnly || episode.shots.length >= MAX_EPISODE_SHOTS}
+            onClick={addShot}
+          >
             <Plus data-icon="inline-start" aria-hidden />
             {t("comicDrama.newShot")}
           </Button>
@@ -430,7 +412,12 @@ export function ComicDramaShots({
                       id={id}
                       value={shot.sceneId ?? ""}
                       disabled={readOnly}
-                      onChange={event => patchShot({ sceneId: event.target.value || null })}
+                      onChange={event => {
+                        const sceneId = event.target.value || null;
+                        patchShot({ sceneId });
+                        onFilter(ALL_SHOTS);
+                        onShot(shot.id, sceneId);
+                      }}
                     >
                       <option value="">{t("comicDrama.noScene")}</option>
                       {episode.scenes.map(item => (
@@ -489,7 +476,24 @@ export function ComicDramaShots({
               ) : null}
             </FieldGroup>
           </Panel>
-          <Panel title={t("comicDrama.references")}>
+          <Panel
+            title={t("comicDrama.references")}
+            actions={
+              onOpenReferences ? (
+                <Button variant="outline" size="sm" type="button" onClick={onOpenReferences}>
+                  {t("comicDrama.manageAssets")}
+                </Button>
+              ) : undefined
+            }
+          >
+            {characters.error ? (
+              <Notice tone="danger">
+                {characters.error.message}
+                <Button size="sm" type="button" variant="outline" onClick={() => void characters.refetch()}>
+                  {t("common.retryRead")}
+                </Button>
+              </Notice>
+            ) : null}
             {!readOnly && suggestions.length ? (
               <div className="comic-drama-stack">
                 <h3>{t("comicDrama.referenceSuggestions")}</h3>
@@ -500,12 +504,12 @@ export function ComicDramaShots({
                       variant="outline"
                       size="sm"
                       key={candidate.id}
-                      onClick={() =>
-                        "selection" in candidate
-                          ? applyLook(candidate.selection)
-                          : patchShot({ referenceVersionIds: [...shot.referenceVersionIds, candidate.versionId] })
+                      onClick={() => patchShot(withShotMatches(shot, [candidate]))}
+                      disabled={
+                        candidate.kind === "CHARACTER"
+                          ? (shot.characterLooks?.length ?? 0) >= MAX_SHOT_LOOKS
+                          : shot.referenceVersionIds.length >= MAX_SHOT_REFERENCES
                       }
-                      disabled={"selection" in candidate && (shot.characterLooks?.length ?? 0) >= 12}
                     >
                       <Plus data-icon="inline-start" aria-hidden />
                       {candidate.label}
@@ -514,7 +518,7 @@ export function ComicDramaShots({
                 </div>
               </div>
             ) : null}
-            {!readOnly && activeCharacters.length > 0 && (shot.characterLooks?.length ?? 0) < 12 ? (
+            {!readOnly && activeCharacters.length > 0 && (shot.characterLooks?.length ?? 0) < MAX_SHOT_LOOKS ? (
               <CharacterLooks
                 characters={activeCharacters.filter(
                   character => !shot.characterLooks?.some(look => look.characterId === character.id),
@@ -529,6 +533,7 @@ export function ComicDramaShots({
                     <DramaPinnedLook
                       projectId={projectId}
                       selection={look}
+                      resolve={resolve}
                       profile={activeCharacters.find(item => item.id === look.characterId)}
                     />
                     <Button
@@ -554,6 +559,7 @@ export function ComicDramaShots({
                   <Select
                     id={id}
                     value=""
+                    disabled={shot.referenceVersionIds.length >= MAX_SHOT_REFERENCES}
                     onChange={event => {
                       const found = references.find(item => item.id === event.target.value);
                       if (found && !shot.referenceVersionIds.includes(found.versionId))
@@ -562,7 +568,12 @@ export function ComicDramaShots({
                   >
                     <option value="">{t("comicDrama.chooseAsset")}</option>
                     {references.map(reference => (
-                      <option value={reference.id} key={reference.id}>
+                      <option
+                        value={reference.id}
+                        key={reference.id}
+                        disabled={shot.referenceVersionIds.includes(reference.versionId)}
+                      >
+                        {t(reference.kind === "SCENE" ? "library.categories.scene" : "comicDrama.prop")} ·{" "}
                         {reference.title}
                       </option>
                     ))}
@@ -573,6 +584,11 @@ export function ComicDramaShots({
             <ul className="comic-drama-reference-tags">
               {shot.referenceVersionIds.map(id => (
                 <li key={id}>
+                  {resolve(id)?.kind === "IMAGE" ? (
+                    <span className="comic-drama-match-image">
+                      <DramaImageThumbnail projectId={projectId} resource={resolve(id)} />
+                    </span>
+                  ) : null}
                   <span>{referenceTitles.get(id) ?? resolve(id)?.title ?? t("comicDrama.referenceVersion")}</span>
                   <Button
                     type="button"
@@ -592,7 +608,7 @@ export function ComicDramaShots({
               variant="outline"
               type="button"
               size="sm"
-              disabled={readOnly}
+              disabled={readOnly || shot.referenceVersionIds.length >= MAX_SHOT_REFERENCES}
               onClick={() =>
                 onPick("IMAGE", resource => {
                   if (!shot.referenceVersionIds.includes(resource.versionId))
@@ -690,7 +706,7 @@ export function ComicDramaShots({
         <EmptyState
           title={t(episode.shots.length ? "resources.emptySearch" : "comicDrama.noShots")}
           action={
-            <Button type="button" disabled={readOnly} onClick={addShot}>
+            <Button type="button" disabled={readOnly || episode.shots.length >= MAX_EPISODE_SHOTS} onClick={addShot}>
               {t("comicDrama.newShot")}
             </Button>
           }
@@ -704,7 +720,7 @@ export function ComicDramaShots({
           onClose={() => setImporting(false)}
           onImport={result => {
             onImported(result);
-            setFilter("ALL");
+            onFilter(ALL_SHOTS);
           }}
         />
       ) : null}

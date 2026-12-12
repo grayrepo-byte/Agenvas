@@ -67,6 +67,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
 
 /** Uses a real HTTP session, PostgreSQL and durable direct-text worker with a deterministic gateway. */
 @Testcontainers
@@ -252,6 +253,44 @@ class ComicDramaTextPostgresIT {
         var progress = request("GET", endpoint, null, null, 200).get(1);
         assertThat(mapper.treeToValue(progress, ChapterProgress.class))
                 .isEqualTo(new ChapterProgress(chapter, version, status, covered, total));
+    }
+
+    @Test
+    void persistsImportedLinePositionsAndSendsThemOnlyWhenTheSelectedScriptStillFits() throws Exception {
+        var line = new Line(UUID.randomUUID(), "Wait!", "Lin", "", LineKind.DIALOGUE, null, null);
+        var opening = new Scene(UUID.randomUUID(), "Opening", "", "", "A clock ticks.", List.of());
+        var train = new Scene(UUID.randomUUID(), "Train", "", "", "A whistle.\n\nDoors open.", List.of(line),
+                List.of(2));
+        var episode = new Episode(UUID.randomUUID(), "Journey", "", "", BigDecimal.TEN, List.of(),
+                List.of(opening, train), List.of(), null);
+        var document = new Document("", "", List.of(), List.of(episode), List.of());
+        JsonNode invalid = mapper.valueToTree(new SaveRequest(0L, document));
+        var order = (ArrayNode) invalid.at("/document/episodes/0/scenes/1/actionRowsBeforeLines");
+        order.removeAll().add(1.5);
+        request("PUT", workbench, invalid, null, 400);
+        order.removeAll().add(4);
+        assertThat(request("PUT", workbench, invalid, null, 400).path("code").asText())
+                .isEqualTo("COMIC_DRAMA_INVALID");
+        var saved = save(0, document, 200);
+        assertThat(saved.at("/document/episodes/0/scenes/0").has("actionRowsBeforeLines")).isFalse();
+        assertThat(saved.at("/document/episodes/0/scenes/1/actionRowsBeforeLines/0").asInt()).isEqualTo(2);
+        var first = operation(propose(new Proposal(1, Kind.STORYBOARD, episode.id(), train.id(), List.of(), "", null),
+                UUID.randomUUID(), 200));
+        assertThat(taskContext(first).path("scenes")).hasSize(1);
+        assertThat(taskContext(first).at("/scenes/0/actionRowsBeforeLines/0").asInt()).isEqualTo(2);
+        complete(first, "{\"shots\":[]}");
+
+        var longScene = new Scene(train.id(), train.title(), "", "", "路".repeat(19_000), train.lines(), List.of(1));
+        var revised = new Episode(episode.id(), episode.title(), "", "", episode.targetSeconds(), List.of(),
+                List.of(opening, longScene), List.of(), null);
+        save(1, document.withEpisodes(List.of(revised)), 200);
+        var second = operation(propose(new Proposal(2, Kind.STORYBOARD, episode.id(), train.id(), List.of(), "", null),
+                UUID.randomUUID(), 200));
+        assertThat(taskContext(second).at("/scenes/0/action").asText()).isEqualTo(longScene.action());
+        assertThat(taskContext(second).at("/scenes/0").has("actionRowsBeforeLines")).isFalse();
+        assertThat(taskContext(first).at("/scenes/0/actionRowsBeforeLines/0").asInt()).isEqualTo(2);
+        assertThat(request("GET", workbench + "/revisions/1", null, null, 200)).isEqualTo(saved);
+        complete(second, "{\"shots\":[]}");
     }
 
     @Test

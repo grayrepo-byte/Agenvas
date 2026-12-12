@@ -23,9 +23,10 @@ import { Button } from "@/shared/ui/primitives/button";
 import { Select } from "@/shared/ui/Select";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/primitives/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/primitives/tabs";
+import { characterQueryOptions } from "../characters/characterQueries";
 import { ComicDramaEpisodeSources, ComicDramaStory } from "./ComicDramaStory";
 import { ComicDramaScript, type PickDramaResource } from "./ComicDramaScript";
-import { ComicDramaShots } from "./ComicDramaShots";
+import { ALL_SHOTS, ComicDramaShots } from "./ComicDramaShots";
 import { ComicDramaReferences } from "./ComicDramaReferences";
 import { ComicDramaEdit } from "./ComicDramaEdit";
 import { ComicDramaResourcePicker, type ChosenResource } from "./ComicDramaResourcePicker";
@@ -143,6 +144,7 @@ function ComicDramaEditor({
     }
   });
   const [params, setParams] = useSearchParams(initialLocation);
+  const [shotFilters, setShotFilters] = useState(ALL_SHOTS);
   const [history, setHistory] = useState(false);
   const [analysisSource, setAnalysisSource] = useState<DramaSource>();
   const location = useLocation();
@@ -181,13 +183,21 @@ function ComicDramaEditor({
     () => new Map(chapterProgress.data?.map(progress => [progress.chapterId, progress])),
     [chapterProgress.data],
   );
+  const includeLooks = section === "references" || section === "script" || section === "shots";
+  const characters = useQuery({ ...characterQueryOptions(projectId), enabled: includeLooks });
+  const coverIds = includeLooks
+    ? (characters.data?.characters.flatMap(profile =>
+        profile.archived ? [] : profile.content.looks.flatMap(look => look.views[0]?.versionId ?? []),
+      ) ?? [])
+    : [];
   const resources = useQuery({
-    queryKey: ["comic-drama-resource-index", projectId, saved.version, section, episode?.id],
+    queryKey: ["comic-drama-resource-index", projectId, saved.version, section, episode?.id, coverIds],
     enabled: section !== "story",
     queryFn: async ({ signal }) => {
       const needed = new Set(
         [
           ...current.references.map(item => item.versionId),
+          ...coverIds,
           ...(episode?.scenes.flatMap(scene => scene.lines.map(line => line.audioVersionId)) ?? []),
           ...(episode?.shots.flatMap(shot => [shot.imageVersionId, shot.videoVersionId, ...shot.referenceVersionIds]) ??
             []),
@@ -244,7 +254,7 @@ function ComicDramaEditor({
   const updateEpisode = (update: (episode: ComicDramaEpisode) => ComicDramaEpisode) => {
     if (episode) patch(document => ({ ...document, episodes: replaceById(document.episodes, episode.id, update) }));
   };
-  const select = (view: Section, id = episode?.id, entity?: { scene?: string; shot?: string }) => {
+  const select = (view: Section, id = episode?.id, entity?: { scene?: string | null; shot?: string | null }) => {
     const next = new URLSearchParams(params);
     next.set("view", view);
     if (id) next.set("episode", id);
@@ -256,9 +266,13 @@ function ComicDramaEditor({
     if (view !== section || id !== episode?.id) {
       next.delete("analysis");
       setAnalysisSource(undefined);
+      setShotFilters(ALL_SHOTS);
     }
-    if (entity?.scene) next.set("scene", entity.scene);
-    if (entity?.shot) next.set("shot", entity.shot);
+    for (const field of ["scene", "shot"] as const) {
+      const value = entity?.[field];
+      if (value === null) next.delete(field);
+      else if (value) next.set(field, value);
+    }
     setParams(next, { replace: true });
     // Keep navigation only. Text, references and command inputs stay out of browser storage.
     const remembered = new URLSearchParams();
@@ -271,6 +285,10 @@ function ComicDramaEditor({
     } catch {
       /* Browser storage permission is optional. */
     }
+  };
+  const openShot = (episodeId: string, id: string) => {
+    const shot = current.episodes.find(item => item.id === episodeId)?.shots.find(item => item.id === id);
+    if (shot) select("shots", episodeId, { shot: shot.id, scene: shot.sceneId });
   };
   const pick: PickDramaResource = (kind, choose) => {
     if (writable) setPicker({ kind, choose });
@@ -392,6 +410,11 @@ function ComicDramaEditor({
           chapterProgress={progressByChapter}
           disabled={!writable || !!draft}
           onAdopt={patch}
+          resolve={resolve}
+          onShotsApplied={(shot, scene) => {
+            setShotFilters(ALL_SHOTS);
+            select("shots", episode?.id, { shot, scene });
+          }}
         />
         <TabsContent value="story">
           <ComicDramaStory
@@ -452,13 +475,16 @@ function ComicDramaEditor({
                 references={current.references}
                 shotId={shotId}
                 sceneId={sceneId}
+                filters={shotFilters}
+                onFilter={setShotFilters}
                 sourceAction={sourceAction}
                 savedVersion={saved.version}
                 unsaved={!!draft}
-                onShot={id => select("shots", episode.id, { shot: id })}
+                onShot={(shot, scene) => select("shots", episode.id, { shot, scene })}
                 onUpdate={updateEpisode}
                 onPick={pick}
                 resolve={resolve}
+                onOpenReferences={() => select("references")}
                 onOpenEdit={id => select("edit", episode.id, { shot: id })}
                 onImported={recordWorkspace}
                 renderMedia={activeShotId => (
@@ -495,7 +521,7 @@ function ComicDramaEditor({
               onUpdate={updateEpisode}
               onPick={pick}
               resolve={resolve}
-              onShot={id => select("shots", episode.id, { shot: id })}
+              onShot={id => openShot(episode.id, id)}
             />
           ) : (
             <NoEpisode onBack={() => select("story")} />
@@ -505,6 +531,8 @@ function ComicDramaEditor({
           <ComicDramaReferences
             projectId={projectId}
             document={current}
+            episode={episode}
+            onOpenShot={openShot}
             onUpdate={patch}
             onPick={pick}
             resolve={resolve}

@@ -27,7 +27,7 @@
   min-width: 0;
 }
 
-.comic-drama-toolbar select {
+.comic-drama-toolbar > .comic-drama-actions > .ui-select {
   max-width: min(100%, 18rem);
 }
 
@@ -143,6 +143,9 @@
 
 .comic-drama-reference-tags li {
   display: flex;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   align-items: center;
   gap: var(--ui-space-1);
   background: var(--ui-field);
@@ -150,7 +153,9 @@
   padding-inline-start: var(--ui-space-2);
 }
 
-.comic-drama-dialog {
+.comic-drama-dialog.app-page {
+  min-height: 0;
+  overflow-wrap: anywhere;
   max-height: min(90vh, 740px);
   overflow: auto;
 }
@@ -189,6 +194,13 @@
   max-height: 16rem;
   object-fit: contain;
   border-radius: var(--ui-radius-md);
+}
+
+/* Reserve the image area while the private preview loads, keeping the form controls in place. */
+.comic-drama-dialog img.comic-drama-resource-preview {
+  width: 100%;
+  height: min(22dvh, 14rem);
+  background: var(--ui-field);
 }
 
 .comic-drama-edit {
@@ -255,5 +267,146 @@
   .comic-drama-field-row {
     flex-direction: column;
     align-items: stretch;
+  }
+}
+
+.comic-drama-shot-review.app-page {
+  display: flex;
+  flex-direction: column;
+  width: min(94vw, 52rem);
+  max-width: min(94vw, 52rem);
+  min-height: 0;
+  max-height: 90dvh;
+}
+
+.comic-drama-shot-review [data-slot="dialog-header"] {
+  padding-inline-end: var(--ui-space-5);
+  overflow-wrap: anywhere;
+}
+
+.comic-drama-review-body {
+  overflow: auto;
+  min-height: min(8rem, 28vh);
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.comic-drama-review-row {
+  display: grid;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-3);
+  border-block-start: 1px solid var(--ui-border);
+  overflow-wrap: anywhere;
+}
+
+.comic-drama-review-row p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.comic-drama-review-row > :not(.comic-drama-row-heading) {
+  margin-inline-start: var(--ui-space-6);
+}
+
+.comic-drama-review-summary,
+.comic-drama-match,
+.comic-drama-check-label {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  min-width: 0;
+}
+
+.comic-drama-review-summary {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding-inline: var(--ui-space-3);
+  font-size: var(--ui-text-sm);
+}
+
+.comic-drama-check-label,
+.comic-drama-match {
+  cursor: pointer;
+}
+
+.comic-drama-match {
+  padding: var(--ui-space-1) var(--ui-space-2);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  max-width: 100%;
+  line-height: 1.4;
+  font-size: var(--ui-text-sm);
+}
+
+.comic-drama-match:has([aria-checked="true"]) {
+  border-color: var(--ui-border-strong);
+  background: var(--ui-field);
+}
+
+.comic-drama-match small {
+  display: block;
+  font-size: var(--ui-text-xs);
+}
+
+.comic-drama-match-image {
+  display: inline-block;
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  overflow: hidden;
+  border-radius: var(--ui-radius-sm);
+}
+
+@media (max-width: 560px) {
+  .comic-drama-shot-review.app-page {
+    gap: var(--ui-space-3);
+    padding: var(--ui-space-4);
+  }
+
+  .comic-drama-review-row,
+  .comic-drama-review-summary {
+    padding-inline: 0;
+  }
+
+  .comic-drama-review-row > :not(.comic-drama-row-heading) {
+    margin-inline-start: 0;
+  }
+}
+
+.comic-drama-plan-counts {
+  display: grid;
+  gap: var(--ui-space-1);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.comic-drama-shot-timing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2) var(--ui-space-4);
+}
+
+.comic-drama-shot-timing label {
+  display: flex;
+  gap: var(--ui-space-2);
+  align-items: center;
+  min-width: 0;
+  color: var(--ui-text-muted);
+  white-space: nowrap;
+  font-size: var(--ui-text-sm);
+}
+
+.comic-drama-shot-timing label:first-child {
+  flex: 1 1 14rem;
+}
+
+.comic-drama-shot-timing input[type="number"] {
+  width: 6rem;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 560px) {
+  .comic-drama-plan-counts {
+    text-align: start;
   }
 }

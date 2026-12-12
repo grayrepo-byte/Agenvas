@@ -10,6 +10,7 @@ export function useComicDramaEvents(projectId: string, enabled: boolean) {
     let disposed = false;
     let close: (() => void) | undefined;
     const workbench = () => void client.invalidateQueries({ queryKey: ["comic-drama", projectId] });
+    const characters = () => void client.invalidateQueries({ queryKey: ["project-characters", projectId] });
     const operations = () => void client.invalidateQueries({ queryKey: ["comic-drama-operations", projectId] });
     void getProjectSnapshot(projectId).then(
       snapshot => {
@@ -17,10 +18,12 @@ export function useComicDramaEvents(projectId: string, enabled: boolean) {
         workbench();
         close = subscribeProjectEvents(projectId, snapshot.snapshotSeq, {
           onChange(event) {
+            if (event.type === "character.profile.changed") characters();
             if (event.type === "comic_drama.changed") workbench();
             if (event.type === "task.status.changed" || event.type === "task.changed") operations();
           },
           onSnapshot() {
+            characters();
             workbench();
             operations();
           },

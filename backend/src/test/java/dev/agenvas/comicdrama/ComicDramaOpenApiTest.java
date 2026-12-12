@@ -40,6 +40,30 @@ class ComicDramaOpenApiTest {
     }
 
     @Test
+    void importedScreenplayOrderIsOptionalAndUsesOneNonnegativeRowCountPerLine() {
+        var scene = contract.at("/components/schemas/ComicDramaScene");
+        assertThat(scene.path("required").valueStream().map(JsonNode::asText)).doesNotContain("actionRowsBeforeLines");
+        var rows = scene.at("/properties/actionRowsBeforeLines");
+        assertThat(rows.path("type").asText()).isEqualTo("array");
+        assertThat(rows.path("maxItems").asInt()).isEqualTo(200);
+        assertThat(rows.at("/items/type").asText()).isEqualTo("integer");
+        assertThat(rows.at("/items/minimum").asInt(-1)).isZero();
+    }
+
+    @Test
+    void optionalAssetNotesPreserveTheRequiredImageVersionAndHaveBoundedAliases() {
+        var reference = contract.at("/components/schemas/ComicDramaReference");
+        assertThat(reference.path("required").valueStream().map(JsonNode::asText))
+                .containsExactly("id", "title", "kind", "versionId");
+        assertThat(reference.at("/properties/versionId/format").asText()).isEqualTo("uuid");
+        assertThat(reference.at("/properties/title/maxLength").asInt()).isEqualTo(240);
+        assertThat(reference.at("/properties/description/maxLength").asInt()).isEqualTo(1_000);
+        assertThat(reference.at("/properties/aliases/maxItems").asInt()).isEqualTo(10);
+        assertThat(reference.at("/properties/aliases/items/maxLength").asInt()).isEqualTo(80);
+        assertThat(reference.at("/properties/aliases/items/type").asText()).isEqualTo("string");
+    }
+
+    @Test
     void aMixedTrackAcceptsExactlyOneVisualVersionAndRequiresAnExplicitStillDuration() {
         var shot = contract.at("/components/schemas/VideoCompositionRequest/properties/shots/items");
         assertThat(shot.at("/oneOf/0/required").valueStream().map(JsonNode::asText))

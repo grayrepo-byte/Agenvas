@@ -11755,6 +11755,11 @@ components:
         time: {type: string}
         action: {type: string}
         lines: {type: array, items: {$ref: "#/components/schemas/ComicDramaLine"}}
+        actionRowsBeforeLines:
+          type: array
+          maxItems: 200
+          items: {type: integer, minimum: 0}
+          description: 每句台词之前累计出现的动作原文行数，按换行符分行并保留空行。非空时与台词一一对应，非递减且不超过动作总行数。省略或为空时不指定动作与台词的交错顺序。
     ComicDramaLine:
       type: object
       additionalProperties: false
@@ -11805,9 +11810,15 @@ components:
       required: [id, title, kind, versionId]
       properties:
         id: {type: string, format: uuid}
-        title: {type: string}
+        title: {type: string, maxLength: 240}
         kind: {type: string, enum: [SCENE, PROP]}
         versionId: {type: string, format: uuid}
+        description: {type: string, maxLength: 1000, description: 分镜创作使用的场景或道具设定}
+        aliases:
+          type: array
+          maxItems: 10
+          items: {type: string, maxLength: 80}
+          description: 剧本里用于识别同一素材的其他名称
     ComicDramaEdit:
       type: object
       additionalProperties: false

@@ -54,13 +54,28 @@ const REQUEST_TIMEOUT_STATUS = 408;
 type Editor = { id: string; version: number; archived: boolean; content: CharacterContent };
 type Confirmation = { mode: "SAVE" | "ARCHIVE"; preview: CharacterChangePreview; request: SaveCharacter };
 
-export function CharacterManagerDialog({ projectId, onClose }: { projectId: string; onClose: () => void }) {
+export function CharacterManagerDialog({
+  projectId,
+  onClose,
+  initialCharacter,
+  onPickImage,
+}: {
+  projectId: string;
+  onClose: () => void;
+  initialCharacter?: CharacterProfile | string;
+  onPickImage?: (choose: (versionId: string) => void) => void;
+}) {
   useLocale();
   const id = useId();
   const client = useQueryClient();
   const index = useQuery(characterQueryOptions(projectId));
   const canvas = useQuery({ queryKey: ["canvas", projectId], queryFn: () => listCanvasItems(projectId), retry: false });
-  const [editor, setEditor] = useState<Editor | null>(null);
+  const [editor, setEditor] = useState<Editor | null>(() => {
+    if (!initialCharacter) return null;
+    return typeof initialCharacter === "string"
+      ? { id: createClientId(), version: 0, archived: false, content: { ...emptyContent(), name: initialCharacter } }
+      : structuredClone(initialCharacter);
+  });
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [picker, setPicker] = useState<{ kind: "IMAGE"; lookId: string } | { kind: "AUDIO" } | null>(null);
   const [voicesOpen, setVoicesOpen] = useState(false);
@@ -85,6 +100,14 @@ export function CharacterManagerDialog({ projectId, onClose }: { projectId: stri
     updateContent(content => ({
       ...content,
       looks: content.looks.map(look => (look.id === lookId ? change(look) : look)),
+    }));
+  }
+  function addView(lookId: string, versionId: string) {
+    updateLook(lookId, look => ({
+      ...look,
+      views: look.views.some(view => view.versionId === versionId)
+        ? look.views
+        : [...look.views, { versionId, purpose: "", description: "" }],
     }));
   }
   function selectProfile(profile: CharacterProfile) {
@@ -497,7 +520,10 @@ export function CharacterManagerDialog({ projectId, onClose }: { projectId: stri
                         type="button"
                         variant="outline"
                         disabled={look.views.length >= 14}
-                        onClick={() => setPicker({ kind: "IMAGE", lookId: look.id })}
+                        onClick={() => {
+                          if (onPickImage) onPickImage(versionId => addView(look.id, versionId));
+                          else setPicker({ kind: "IMAGE", lookId: look.id });
+                        }}
                       >
                         {t("character.addImage")}
                       </Button>
@@ -639,13 +665,7 @@ export function CharacterManagerDialog({ projectId, onClose }: { projectId: stri
           kind={picker.kind}
           onClose={() => setPicker(null)}
           onSelect={versionId => {
-            if (picker.kind === "IMAGE")
-              updateLook(picker.lookId, look => ({
-                ...look,
-                views: look.views.some(view => view.versionId === versionId)
-                  ? look.views
-                  : [...look.views, { versionId, purpose: "", description: "" }],
-              }));
+            if (picker.kind === "IMAGE") addView(picker.lookId, versionId);
             else
               updateContent(value => ({
                 ...value,

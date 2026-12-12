@@ -22,6 +22,10 @@ import dev.agenvas.character.application.CharacterModels.CharacterView;
 import dev.agenvas.character.application.CharacterModels.SaveCharacter;
 import dev.agenvas.character.application.CharacterService;
 import dev.agenvas.comicdrama.api.ComicDramaController.SaveRequest;
+import dev.agenvas.comicdrama.application.ComicDramaOperations;
+import dev.agenvas.comicdrama.application.ComicDramaOperations.Kind;
+import dev.agenvas.comicdrama.application.ComicDramaOperations.MediaRequest;
+import dev.agenvas.comicdrama.application.ComicDramaOperations.Proposal;
 import dev.agenvas.comicdrama.application.ComicDramaSampleService;
 import dev.agenvas.comicdrama.application.ComicDramaService;
 import dev.agenvas.comicdrama.domain.ComicDramaWorkspace;
@@ -30,6 +34,8 @@ import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.Document;
 import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.Episode;
 import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.Line;
 import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.LineKind;
+import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.Reference;
+import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.ReferenceKind;
 import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.Scene;
 import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.Shot;
 import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.Source;
@@ -37,10 +43,13 @@ import dev.agenvas.identity.application.AdminPrincipal;
 import dev.agenvas.identity.application.IdentityService;
 import dev.agenvas.project.application.ProjectService;
 import dev.agenvas.project.domain.Project;
+import dev.agenvas.provider.application.MediaCapabilityService;
 import dev.agenvas.shared.error.ApiProblemException;
 import dev.agenvas.storyboard.application.StoryboardService;
 import dev.agenvas.storyboard.domain.Storyboard.Role;
 import dev.agenvas.support.CanvasMediaFixture;
+import dev.agenvas.task.application.TaskService;
+import dev.agenvas.task.domain.Task;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -91,6 +100,12 @@ class ComicDramaPostgresIT {
 
     @Autowired
     ComicDramaService workbenches;
+    @Autowired
+    ComicDramaOperations operations;
+    @Autowired
+    TaskService tasks;
+    @Autowired
+    MediaCapabilityService capabilities;
     @Autowired
     IdentityService identities;
     @Autowired
@@ -190,6 +205,43 @@ class ComicDramaPostgresIT {
     }
 
     @Test
+    void storyboardUsesOnlyNamedVisualAssetsAndFreezesTheirNotesWithoutBindingMedia() {
+        var user = owner.userId();
+        var initial = samples.install(user, project, UUID.randomUUID(), 0, sample());
+        var first = initial.document().episodes().getFirst();
+        var image = first.shots().getFirst().imageVersionId();
+        var look = new CharacterLook(UUID.randomUUID(), "Journey", "Blue coat", "", "",
+                List.of(new CharacterView(image, "Front", "View metadata")));
+        characters.save(user, project, UUID.randomUUID(), new SaveCharacter(UUID.randomUUID(), 0,
+                new CharacterContent("Traveler", "Short silver hair", List.of(look), null)));
+        var scene = new Reference(UUID.randomUUID(), "Platform", ReferenceKind.SCENE,
+                first.shots().get(1).imageVersionId(), "Snow at night", List.of("Station", "Depot"));
+        var prop = new Reference(UUID.randomUUID(), "Lantern", ReferenceKind.PROP, image,
+                "Red silk", List.of());
+        var unrelated = new Reference(UUID.randomUUID(), "Piano", ReferenceKind.PROP,
+                first.shots().get(2).imageVersionId(), "Unrelated note", List.of());
+        var document = new Document("", "", initial.document().chapters(), List.of(first),
+                List.of(scene, prop, unrelated));
+        var saved = workbenches.save(user, project, initial.version(), document);
+        assertThat(workbenches.get(user, project).document().references()).containsExactly(scene, prop, unrelated);
+        var request = new Proposal(saved.version(), Kind.STORYBOARD, first.id(), first.scenes().getFirst().id(),
+                List.of(), "", null);
+        var command = UUID.randomUUID();
+        var operation = operations.propose(user, project, command, request);
+        var prompt = tasks.get(user, project, operation.taskId()).input().path("prompt").asText();
+        assertThat(prompt).contains("lineIds", "durationMs", "targetSeconds").hasSizeLessThanOrEqualTo(20_000);
+        var assets = mapper.readTree(prompt.split("\nStory input:\n", 2)[1]).path("assets");
+        assertThat(assets).hasSize(3);
+        assertThat(assets.toString()).contains("Traveler", "Journey", "Short silver hair", "Platform", "Station",
+                "Snow at night", "Lantern", "Red silk")
+                .doesNotContain("Depot", "Piano", "View metadata", image.toString(), look.id().toString());
+        assertThat(workbenches.get(user, project)).isEqualTo(saved);
+        workbenches.save(user, project, saved.version(), initial.document());
+        assertThat(operations.propose(user, project, command, request).taskId()).isEqualTo(operation.taskId());
+        assertThat(tasks.get(user, project, operation.taskId()).input().path("prompt").asText()).isEqualTo(prompt);
+    }
+
+    @Test
     void pinsAProjectCharacterLookAndNarrativePreferenceInTheExactWorkbenchRevision() {
         var initial = samples.install(owner.userId(), project, UUID.randomUUID(), 0, sample());
         var first = initial.document().episodes().getFirst();
@@ -201,12 +253,17 @@ class ComicDramaPostgresIT {
         var profile = characters.save(owner.userId(), project, character, new SaveCharacter(UUID.randomUUID(), 0,
                 new CharacterContent("Traveler", "", List.of(look), null)));
         var selection = new ComicDramaWorkspace.CharacterLook(profile.id(), profile.version(), lookId);
+        var setting = new Reference(UUID.randomUUID(), "Platform", ReferenceKind.SCENE,
+                first.shots().get(1).imageVersionId(), "", List.of("Station"));
+        var prop = new Reference(UUID.randomUUID(), "Lantern", ReferenceKind.PROP,
+                first.shots().get(2).imageVersionId(), "Red paper", List.of());
         var pinned = new Shot(shot.id(), shot.sceneId(), shot.title(), shot.description(), shot.framing(),
-                shot.durationMs(), shot.lineIds(), shot.imageVersionId(), null, shot.referenceVersionIds(),
+                shot.durationMs(), shot.lineIds(), shot.imageVersionId(), null,
+                List.of(setting.versionId(), prop.versionId()),
                 shot.appearanceBasis(), null, null, null, List.of(selection));
         var episode = new Episode(first.id(), first.title(), first.outline(), first.handoff(), first.targetSeconds(),
                 first.sources(), first.scenes(), List.of(pinned), null);
-        var draft = new Document("Ink", "", initial.document().chapters(), List.of(episode), List.of(),
+        var draft = new Document("Ink", "", initial.document().chapters(), List.of(episode), List.of(setting, prop),
                 "Reveal the answer only in the final shot.");
         var saved = workbenches.save(owner.userId(), project, initial.version(), draft);
         characters.save(owner.userId(), project, character, new SaveCharacter(UUID.randomUUID(), profile.version(),
@@ -216,6 +273,14 @@ class ComicDramaPostgresIT {
         assertThat(workbenches.save(owner.userId(), project, saved.version(), saved.document())).isEqualTo(saved);
         assertThat(saved.document().episodes().getFirst().shots().getFirst().characterLooks())
                 .containsExactly(selection);
+
+        var binding = capabilities.defaultFor(Task.Kind.IMAGE_GENERATION);
+        var request = new MediaRequest(saved.version(), episode.id(), Kind.KEYFRAME, pinned.id(),
+                binding.capabilityId(), binding.capabilityVersion(), null, null);
+        var quote = operations.quote(owner.userId(), project, request);
+        assertThat(quote.details().inputVersionIds()).containsExactly(setting.versionId(), prop.versionId(),
+                shot.imageVersionId());
+        assertThat(quote.details().prompt()).contains("Traveler", "Blue coat").doesNotContain("Later revision");
 
         var foreign = projects.create(owner.userId(), "Foreign workbench", Project.AspectRatio.PORTRAIT_9_16).id();
         var foreignShot = new Shot(UUID.randomUUID(), null, "Shot", "", "", 5000, List.of(), null, null, List.of(),

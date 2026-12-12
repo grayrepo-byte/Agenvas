@@ -10,17 +10,84 @@ import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.Edit;
 import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.Episode;
 import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.Line;
 import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.LineKind;
+import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.Reference;
+import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.ReferenceKind;
 import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.Scene;
 import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.Shot;
 import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.VisualKind;
 import dev.agenvas.shared.error.ApiProblemException;
 import java.math.BigDecimal;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 class ComicDramaValidationTest {
+    @Test
+    void acceptsLegacyScenesWithoutChangingTheSerializedContentUsedForCommandReplay() {
+        var mapper = new ObjectMapper();
+        var legacy = """
+                {"id":"%s","title":"Station","location":"","time":"","action":"","lines":[]}
+                """.formatted(UUID.randomUUID()).strip();
+        var scene = mapper.readValue(legacy, Scene.class);
+        assertThat(scene.actionRowsBeforeLines()).isEmpty();
+        assertThat(mapper.writeValueAsString(scene)).isEqualTo(legacy);
+        for (String invalid : List.of("0.2", "\"1\"", "true")) {
+            String request = legacy.replace("\"lines\":[]", "\"lines\":[],\"actionRowsBeforeLines\":[" + invalid + "]");
+            assertThatThrownBy(() -> mapper.readValue(request, Scene.class)).isInstanceOf(JacksonException.class);
+        }
+    }
+
+    @Test
+    void optionalScreenplayOrderCountsBlankRowsAndRejectsMissingOrOutOfOrderPositions() {
+        assertThat(ComicDramaValidation.validate(orderedScript(List.of()))).isEmpty();
+        assertThat(ComicDramaValidation.validate(orderedScript(List.of(0, 3, 3)))).isEmpty();
+        rejects(orderedScript(List.of(0, 1)));
+        rejects(orderedScript(List.of(0, 1, 2, 2)));
+        rejects(orderedScript(List.of(0, 2, 1)));
+        rejects(orderedScript(List.of(-1, 1, 2)));
+        rejects(orderedScript(List.of(0, 1, 4)));
+        rejects(orderedScript(Collections.nCopies(3, null)));
+    }
+
+    private Document orderedScript(List<Integer> rows) {
+        var lines = List.of("Stop.", "Wait!", "It's gone.").stream()
+                .map(text -> new Line(UUID.randomUUID(), text, "", "", LineKind.DIALOGUE, null, null)).toList();
+        var scene = new Scene(UUID.randomUUID(), "Station", "", "", "The train arrives.\n\n", lines, rows);
+        return document(List.of(scene), shot(null, List.of()), null);
+    }
+
+    @Test
+    void oldImageReferencesDefaultToEmptyNotesAndNewMetadataIsBounded() {
+        var version = UUID.randomUUID();
+        var legacy = new ObjectMapper().readValue("""
+                {"id":"%s","title":"Lantern","kind":"PROP","versionId":"%s"}
+                """.formatted(UUID.randomUUID(), version), Reference.class);
+        assertThat(legacy.description()).isEmpty();
+        assertThat(legacy.aliases()).isEmpty();
+        assertThat(ComicDramaValidation.validate(withReference(legacy)))
+                .containsExactly(new ComicDramaValidation.ReferenceCheck(version, Set.of(Artifact.Kind.IMAGE)));
+        var valid = new Reference(legacy.id(), "Lantern", ReferenceKind.PROP, version, "d".repeat(1_000),
+                Collections.nCopies(10, "n".repeat(80)));
+        assertThat(ComicDramaValidation.validate(withReference(valid))).hasSize(1);
+        rejects(withReference(
+                new Reference(legacy.id(), "", ReferenceKind.PROP, version, "d".repeat(1_001), List.of())));
+        rejects(withReference(
+                new Reference(legacy.id(), "", ReferenceKind.PROP, version, "", Collections.nCopies(11, "a"))));
+        rejects(withReference(
+                new Reference(legacy.id(), "", ReferenceKind.PROP, version, "", List.of("n".repeat(81)))));
+        rejects(withReference(
+                new Reference(legacy.id(), "", ReferenceKind.PROP, version, "", Collections.singletonList(null))));
+        rejects(withReference(new Reference(legacy.id(), "", ReferenceKind.PROP, null, "", List.of())));
+    }
+
+    private Document withReference(Reference reference) {
+        return new Document("", "", List.of(), List.of(), List.of(reference));
+    }
+
     @Test
     void bindsVisualAndAudioReferencesToTheirPreciseKindsAndDeduplicatesThem() {
         var visual = UUID.randomUUID();

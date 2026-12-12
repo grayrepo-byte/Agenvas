@@ -1,7 +1,7 @@
 import { useContext, useState, type ReactNode } from "react";
 import { Plus } from "@/shared/ui/icons";
 import { useQuery } from "@tanstack/react-query";
-import { listCharacters } from "@/shared/api/client";
+import { characterQueryOptions } from "../characters/characterQueries";
 import type { ComicDramaEpisode } from "@/shared/api/comicDrama";
 import { t } from "@/shared/i18n";
 import { Button } from "@/shared/ui/primitives/button";
@@ -20,16 +20,17 @@ import { CollectionActions, DramaField, TextField } from "./ComicDramaControls";
 import { DramaResourcePreview, type ChosenResource } from "./ComicDramaResourcePicker";
 import { readContentText } from "../canvas/artifactContent";
 import {
+  appendSceneLine,
   moveItem,
-  newLine,
   newScene,
   removeLine,
   removeScene,
   replaceById,
+  replaceSceneScript,
   type DramaLine,
   type DramaScene,
 } from "./comicDramaDraft";
-import { readPastedDramaScript } from "./comicDramaScriptImport";
+import { orderedScriptRows, readPastedDramaScript } from "./comicDramaScriptImport";
 import { ComicDramaReadOnly } from "./comicDramaReadOnly";
 
 export type PickDramaResource = (kind: ChosenResource["kind"], choose: (resource: ChosenResource) => void) => void;
@@ -73,10 +74,8 @@ export function ComicDramaScript({
   const [importing, setImporting] = useState(false);
   const scene = episode.scenes.find(item => item.id === sceneId) ?? episode.scenes[0];
   const characters = useQuery({
-    queryKey: ["characters", projectId],
-    queryFn: () => listCharacters(projectId),
+    ...characterQueryOptions(projectId),
     enabled: Boolean(scene),
-    retry: false,
   });
   const characterOptions = characters.data?.characters.filter(character => !character.archived) ?? [];
   const changeScenes = (update: (scenes: ComicDramaEpisode["scenes"]) => ComicDramaEpisode["scenes"]) =>
@@ -151,7 +150,11 @@ export function ComicDramaScript({
                 value={scene.action}
                 multiline
                 maxLength={20_000}
-                onChange={action => changeScenes(items => replaceById(items, scene.id, item => ({ ...item, action })))}
+                onChange={action =>
+                  changeScenes(items =>
+                    replaceById(items, scene.id, item => replaceSceneScript(item, { ...item, action })),
+                  )
+                }
               />
             </FieldGroup>
           </Panel>
@@ -162,11 +165,7 @@ export function ComicDramaScript({
                 type="button"
                 variant="outline"
                 disabled={readOnly}
-                onClick={() => {
-                  changeScenes(items =>
-                    replaceById(items, scene.id, item => ({ ...item, lines: [...item.lines, newLine()] })),
-                  );
-                }}
+                onClick={() => changeScenes(items => replaceById(items, scene.id, appendSceneLine))}
               >
                 <Plus data-icon="inline-start" aria-hidden />
                 {t("comicDrama.newLine")}
@@ -417,12 +416,13 @@ function ImportScript({
                   <summary>
                     {scene.title} · {t("comicDrama.importScriptLines", { 0: scene.lines.length })}
                   </summary>
-                  <p className="whitespace-pre-wrap">{scene.action}</p>
-                  {scene.lines.map(line => (
-                    <p key={line.id}>
-                      {line.speaker || t(LINE_LABELS[line.kind])} · {line.text}
-                    </p>
-                  ))}
+                  <p className="whitespace-pre-wrap">
+                    {orderedScriptRows(scene)
+                      .map(row =>
+                        typeof row === "string" ? row : `${row.speaker || t(LINE_LABELS[row.kind])} · ${row.text}`,
+                      )
+                      .join("\n")}
+                  </p>
                 </details>
               </li>
             ))}

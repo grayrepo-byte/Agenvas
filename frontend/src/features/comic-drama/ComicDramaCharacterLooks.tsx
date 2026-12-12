@@ -1,8 +1,8 @@
-import { useContext, useState } from "react";
+import { useContext, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getCharacterRevision } from "@/shared/api/characterNodes";
-import { listCharacters, type CharacterProfile } from "@/shared/api/client";
-import type { ComicDramaCharacterLook, ComicDramaDocument } from "@/shared/api/comicDrama";
+import type { CharacterProfile } from "@/shared/api/client";
+import type { ComicDramaCharacterLook } from "@/shared/api/comicDrama";
 import { t } from "@/shared/i18n";
 import { Button } from "@/shared/ui/primitives/button";
 import { Checkbox } from "@/shared/ui/primitives/checkbox";
@@ -15,8 +15,11 @@ import {
   DialogTitle,
 } from "@/shared/ui/primitives/dialog";
 import { Field, FieldGroup, FieldLabel } from "@/shared/ui/primitives/field";
-import { LoadingState } from "@/shared/ui/LoadingState";
-import { EmptyState, Notice, Panel } from "@/shared/ui/PagePrimitives";
+import { Badge } from "@/shared/ui/primitives/badge";
+import { Notice } from "@/shared/ui/PagePrimitives";
+import { PlaceholderIcon } from "@/shared/ui/PlaceholderIcon";
+import { DramaImageThumbnail } from "./ComicDramaResourcePicker";
+import type { ResolveDramaResource } from "./ComicDramaScript";
 import { Select } from "@/shared/ui/Select";
 import { CharacterReferenceImage } from "../characters/CharacterReferencePicker";
 import { DramaField } from "./ComicDramaControls";
@@ -27,10 +30,12 @@ export function DramaPinnedLook({
   projectId,
   selection,
   profile,
+  resolve,
 }: {
   projectId: string;
   selection: ComicDramaCharacterLook;
   profile: CharacterProfile | undefined;
+  resolve?: ResolveDramaResource;
 }) {
   const current = profile?.version === selection.characterVersion ? profile : undefined;
   const pinned = useQuery({
@@ -41,90 +46,97 @@ export function DramaPinnedLook({
   });
   const exact = current ?? pinned.data;
   const look = exact?.content.looks.find(item => item.id === selection.lookId);
+  const versionId = look?.views[0]?.versionId;
   return (
-    <span>
-      {exact?.content.name ?? profile?.content.name ?? t("comicDrama.characterReference")}
-      {look ? ` · ${look.name}` : ""} · v{selection.characterVersion}
+    <span className="inline-flex items-center gap-2">
+      {versionId && resolve?.(versionId) ? (
+        <span className="comic-drama-match-image">
+          <DramaImageThumbnail projectId={projectId} resource={resolve(versionId)} />
+        </span>
+      ) : null}
+      <span>
+        {exact?.content.name ?? profile?.content.name ?? t("comicDrama.characterReference")}
+        {look ? ` · ${look.name}` : ""} · v{selection.characterVersion}
+      </span>
     </span>
   );
 }
 
+export type CharacterShotUse = { key: string; title: string; current: ComicDramaCharacterLook };
+
 export function ComicDramaCharacterLooks({
   projectId,
-  document,
+  profile,
+  shots,
+  resolve,
   onUpdate,
+  children,
 }: {
   projectId: string;
-  document: ComicDramaDocument;
+  profile: CharacterProfile;
+  shots: CharacterShotUse[];
+  resolve: ResolveDramaResource;
   onUpdate: (update: DramaUpdate) => void;
+  children: ReactNode;
 }) {
   const readOnly = useContext(ComicDramaReadOnly);
-  const characters = useQuery({
-    queryKey: ["characters", projectId],
-    queryFn: () => listCharacters(projectId),
-    retry: false,
-  });
-  const active = characters.data?.characters.filter(item => !item.archived) ?? [];
-  const [replacement, setReplacement] = useState<CharacterProfile>();
-
-  function affected(characterId: string) {
-    return document.episodes.flatMap(episode =>
-      episode.shots.flatMap(shot => {
-        const current = shot.characterLooks?.find(look => look.characterId === characterId);
-        return current ? [{ key: `${episode.id}/${shot.id}`, title: `${episode.title} · ${shot.title}`, current }] : [];
-      }),
-    );
-  }
+  const [replacing, setReplacing] = useState(false);
+  const [previewId, setPreviewId] = useState("");
+  const { name, description, looks } = profile.content;
+  const preview = looks.find(item => item.id === previewId) ?? looks.find(item => item.views.length) ?? looks[0];
+  const image = preview?.views[0];
 
   return (
-    <Panel title={t("character.title")}>
-      {characters.isPending ? <LoadingState compact label={t("common.loading")} /> : null}
-      {characters.error ? (
-        <Notice tone="danger">
-          <p>{characters.error.message}</p>
-          <Button type="button" size="sm" variant="outline" onClick={() => void characters.refetch()}>
-            {t("common.retryRead")}
-          </Button>
-        </Notice>
-      ) : null}
-      {characters.isSuccess && !active.length ? <EmptyState title={t("character.empty")} /> : null}
-      <ul className="comic-drama-edit-list">
-        {active.map(profile => {
-          const used = affected(profile.id);
-          return (
-            <li className="comic-drama-stack" key={profile.id}>
-              <div className="comic-drama-row-heading">
-                <strong>
-                  {profile.content.name} · v{profile.version}
-                </strong>
-                {used.length && profile.content.looks.some(look => look.views.length > 0) ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={readOnly}
-                    onClick={() => setReplacement(profile)}
-                  >
-                    {t("comicDrama.changeCharacterLook")}
-                  </Button>
-                ) : null}
-              </div>
-              <p className="ui-muted">{profile.content.looks.map(look => look.name).join(" · ")}</p>
-              {used.length ? (
-                <p className="ui-muted">
-                  {t("comicDrama.referencesUsed", { 0: used.map(item => item.title).join(", ") })}
-                </p>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
-      {replacement && !readOnly ? (
+    <li className="comic-library-item">
+      <div className="comic-library-image">
+        {image ? (
+          <DramaImageThumbnail projectId={projectId} resource={resolve(image.versionId)} />
+        ) : (
+          <PlaceholderIcon kind="character" />
+        )}
+      </div>
+      <div className="comic-library-body">
+        <div className="comic-library-title">
+          <Badge variant="secondary">{t("comicDrama.libraryCharacters")}</Badge>
+          <strong title={name}>{name}</strong>
+          <span className="ui-muted">v{profile.version}</span>
+        </div>
+        {description ? (
+          <p className="comic-library-description ui-muted" title={description}>
+            {description}
+          </p>
+        ) : null}
+        {looks.length > 1 ? (
+          <Select
+            aria-label={t("comicDrama.libraryPreviewLook", { 0: name })}
+            value={preview?.id}
+            onChange={event => setPreviewId(event.target.value)}
+          >
+            {looks.map(look => (
+              <option key={look.id} value={look.id}>
+                {look.name}
+              </option>
+            ))}
+          </Select>
+        ) : preview ? (
+          <span className="truncate">{preview.name}</span>
+        ) : null}
+        {!image ? <p className="ui-muted">{t("comicDrama.libraryMissingLook")}</p> : null}
+        <div className="comic-library-footer">
+          {children}
+          {shots.length && looks.some(look => look.views.length) ? (
+            <Button type="button" variant="outline" size="sm" disabled={readOnly} onClick={() => setReplacing(true)}>
+              {t("comicDrama.changeCharacterLook")}
+            </Button>
+          ) : null}
+        </div>
+      </div>
+      {replacing && !readOnly ? (
         <ReplaceLook
           projectId={projectId}
-          profile={replacement}
-          shots={affected(replacement.id)}
-          onClose={() => setReplacement(undefined)}
+          profile={profile}
+          shots={shots}
+          onClose={() => setReplacing(false)}
           onApply={(lookId, targets) => {
             onUpdate(value => ({
               ...value,
@@ -135,8 +147,8 @@ export function ComicDramaCharacterLooks({
                     ? {
                         ...shot,
                         characterLooks: shot.characterLooks?.map(look =>
-                          look.characterId === replacement.id
-                            ? { characterId: replacement.id, characterVersion: replacement.version, lookId }
+                          look.characterId === profile.id
+                            ? { characterId: profile.id, characterVersion: profile.version, lookId }
                             : look,
                         ),
                       }
@@ -144,11 +156,11 @@ export function ComicDramaCharacterLooks({
                 ),
               })),
             }));
-            setReplacement(undefined);
+            setReplacing(false);
           }}
         />
       ) : null}
-    </Panel>
+    </li>
   );
 }
 
@@ -161,12 +173,14 @@ function ReplaceLook({
 }: {
   projectId: string;
   profile: CharacterProfile;
-  shots: { key: string; title: string; current: ComicDramaCharacterLook }[];
+  shots: CharacterShotUse[];
   onClose: () => void;
   onApply: (lookId: string, targets: Set<string>) => void;
 }) {
   const [lookId, setLookId] = useState("");
   const [targets, setTargets] = useState<string[]>([]);
+  const [basis] = useState({ profile, shots });
+  const changed = profile !== basis.profile || shots !== basis.shots;
   const look = profile.content.looks.find(item => item.id === lookId);
   const affected = look
     ? shots.filter(({ current }) => current.lookId !== look.id || current.characterVersion !== profile.version)
@@ -185,6 +199,7 @@ function ReplaceLook({
           </DialogTitle>
           <DialogDescription>{t("comicDrama.referenceImpact")}</DialogDescription>
         </DialogHeader>
+        {changed ? <Notice tone="warning">{t("comicDrama.reviewChanged")}</Notice> : null}
         <DramaField label={t("comicDrama.chooseLook")}>
           {id => (
             <Select
@@ -231,7 +246,11 @@ function ReplaceLook({
           <Button type="button" variant="ghost" onClick={onClose}>
             {t("common.cancel")}
           </Button>
-          <Button type="button" disabled={!look || !targets.length} onClick={() => onApply(lookId, new Set(targets))}>
+          <Button
+            type="button"
+            disabled={changed || !look || !targets.length}
+            onClick={() => onApply(lookId, new Set(targets))}
+          >
             {t("comicDrama.updateReferencesAndShots")}
           </Button>
         </DialogFooter>

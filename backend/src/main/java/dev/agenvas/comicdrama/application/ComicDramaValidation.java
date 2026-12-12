@@ -37,6 +37,9 @@ final class ComicDramaValidation {
     private static final int MAX_LINE_REFERENCES = 200;
     private static final int MAX_EPISODE_SOURCES = 100;
     private static final int MAX_SHARED_REFERENCES = 200;
+    private static final int MAX_REFERENCE_DESCRIPTION = 1_000;
+    private static final int MAX_REFERENCE_ALIASES = 10;
+    private static final int MAX_ALIAS_LENGTH = 80;
     private static final int MAX_SHOT_REFERENCES = 30;
     private static final int MAX_SHOT_CHARACTERS = 12;
     private static final int MAX_CAPTIONS = 500;
@@ -71,6 +74,10 @@ final class ComicDramaValidation {
         identities(document.references(), ComicDramaWorkspace.Reference::id, "reference.id");
         for (var reference : document.references()) {
             text(reference.title(), MAX_TITLE, "reference.title");
+            text(reference.description(), MAX_REFERENCE_DESCRIPTION, "reference.description");
+            list(reference.aliases(), MAX_REFERENCE_ALIASES, "reference.aliases");
+            for (String alias : reference.aliases())
+                text(alias, MAX_ALIAS_LENGTH, "reference.aliases");
             if (reference.kind() == null || reference.versionId() == null)
                 throw invalid("reference");
             reference(references, reference.versionId(), Artifact.Kind.IMAGE);
@@ -106,6 +113,7 @@ final class ComicDramaValidation {
             text(scene.time(), MAX_TITLE, "scene.time");
             text(scene.action(), MAX_TEXT, "scene.action");
             list(scene.lines(), MAX_LINES, "scene.lines");
+            validateActionRows(scene);
             for (var line : scene.lines()) {
                 if (line.id() == null || !lines.add(line.id()) || line.kind() == null)
                     throw invalid("line");
@@ -150,6 +158,23 @@ final class ComicDramaValidation {
         }
         if (episode.edit() != null)
             validateEdit(episode.edit(), references);
+    }
+
+    private static void validateActionRows(ComicDramaWorkspace.Scene scene) {
+        var rows = scene.actionRowsBeforeLines();
+        if (rows.isEmpty())
+            return;
+        String path = "scene.actionRowsBeforeLines";
+        if (rows.size() != scene.lines().size())
+            throw invalid(path);
+        // Count separators rather than using String.lines(), which drops a trailing blank action row.
+        int last = 1 + (int) scene.action().chars().filter(c -> c == '\n').count();
+        int previous = 0;
+        for (Integer row : rows) {
+            if (row == null || row < previous || row > last)
+                throw invalid(path);
+            previous = row;
+        }
     }
 
     private static void validateEdit(Edit edit, Map<UUID, Set<Artifact.Kind>> references) {

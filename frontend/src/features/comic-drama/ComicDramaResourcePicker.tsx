@@ -1,8 +1,9 @@
 import { useRef, useState } from "react";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { UploadSimple } from "@/shared/ui/icons";
+import { MagnifyingGlass, UploadSimple } from "@/shared/ui/icons";
 import {
   assetContentUrl,
+  assetThumbnailUrl,
   createArtifact,
   listProjectResources,
   uploadAudioAsset,
@@ -17,8 +18,10 @@ import { Button } from "@/shared/ui/primitives/button";
 import { Input } from "@/shared/ui/primitives/input";
 import { EmptyState, Notice } from "@/shared/ui/PagePrimitives";
 import { LoadingState } from "@/shared/ui/LoadingState";
+import { MediaThumbnail } from "@/shared/ui/MediaThumbnail";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/primitives/dialog";
 import { readContentText } from "../canvas/artifactContent";
+import "./ComicDramaLibrary.css";
 
 type MediaKind = Exclude<ResourceResult["kind"], "TEXT">;
 const UPLOAD = { IMAGE: uploadImageAsset, AUDIO: uploadAudioAsset, VIDEO: uploadVideoAsset } satisfies Record<
@@ -31,6 +34,11 @@ export type ChosenResource = Pick<ResourceResult, "versionId" | "kind" | "conten
 export function resourceContentUrl(projectId: string, resource: ChosenResource) {
   const assetId = readContentText(resource.content, "assetId");
   return assetId ? assetContentUrl(projectId, assetId) : null;
+}
+
+export function DramaImageThumbnail({ projectId, resource }: { projectId: string; resource?: ChosenResource }) {
+  const assetId = resource?.kind === "IMAGE" ? readContentText(resource.content, "assetId") : null;
+  return <MediaThumbnail kind="image" src={assetId ? assetThumbnailUrl(projectId, assetId) : null} loading="lazy" />;
 }
 
 export function DramaResourcePreview({ projectId, resource }: { projectId: string; resource: ChosenResource }) {
@@ -118,12 +126,17 @@ export function ComicDramaResourcePicker({
           <DialogTitle>{t(kind === "TEXT" ? "storyboard.chooseSource" : "comicDrama.chooseAsset")}</DialogTitle>
         </DialogHeader>
         <div className="comic-drama-actions">
-          <Input
-            type="search"
-            aria-label={t("resources.search")}
-            value={query}
-            onChange={event => setQuery(event.target.value)}
-          />
+          <div className="ui-search-field min-w-0 flex-1">
+            <MagnifyingGlass aria-hidden />
+            <Input
+              type="search"
+              variant="ghost"
+              aria-label={t("resources.search")}
+              placeholder={t("resources.search")}
+              value={query}
+              onChange={event => setQuery(event.target.value)}
+            />
+          </div>
           {kind !== "TEXT" ? (
             <>
               <input
@@ -175,10 +188,17 @@ export function ComicDramaResourcePicker({
           </Notice>
         ) : null}
         {resources.isSuccess && items.length === 0 ? <EmptyState title={t("resources.emptySearch")} /> : null}
-        <ul className="comic-drama-resources">
+        <ul className="comic-drama-resources" data-kind={kind}>
           {items.map(resource => (
             <li key={resource.versionId}>
-              <Button variant="ghost" type="button" disabled={upload.isPending} onClick={() => choose(resource)}>
+              <Button
+                variant="ghost"
+                size={kind === "IMAGE" ? "content" : "default"}
+                type="button"
+                disabled={upload.isPending}
+                onClick={() => choose(resource)}
+              >
+                {kind === "IMAGE" ? <DramaImageThumbnail projectId={projectId} resource={resource} /> : null}
                 <span className="truncate">{resource.title}</span>
                 <span>v{resource.versionNo}</span>
               </Button>

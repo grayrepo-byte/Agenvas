@@ -103,6 +103,131 @@ async function checkSource(excerpt) {
   await waitFor(() => !document.querySelector('[role="dialog"]'));
 }
 
+async function checkShotPlanning(path, projectId, episodeId) {
+  const before = await get(path);
+  const [first] = before.document.episodes;
+  await cdp("Page.navigate", {
+    url: new URL(`/projects/${projectId}/comic-drama?view=script&episode=${episodeId}`, origin).href,
+  });
+  await click("button", locale["comicDrama.importScript"]);
+  await fill('[role="dialog"] textarea', "第一场 南站\n林汐：找到了吗？\n林汐撑开旧伞。\n林汐：再找一次。");
+  await click('[role="dialog"] button', locale["storyboard.validateImport"]);
+  await click('[role="dialog"] button', locale["comicDrama.appendScenes"]);
+  await click("[role=tab]", locale["comicDrama.references"]);
+  await click(".comic-library-suggestions button", "人物 · 林汐");
+  await waitFor(() => document.querySelector('.ui-dialog input[id$="-name"]')?.value === "林汐");
+  await fill('.ui-dialog textarea[id$="-description"]', "车站管理员");
+  await click(".ui-dialog button", locale["character.addLook"]);
+  await fill('.ui-dialog input[id$="-name"]', "制服", 1);
+  await click(".ui-dialog button", locale["character.addImage"]);
+  await click('.comic-drama-resources[data-kind="IMAGE"] li:first-child button');
+  await fill('.ui-dialog input[id$="-purpose"]', "正面");
+  await click(".ui-dialog button", locale["character.previewSave"]);
+  await click(".ui-dialog button", locale["character.confirmSave"]);
+  await waitFor(label => document.querySelector(".ui-dialog")?.innerText.includes(label), locale["character.saved"]);
+  await click(".ui-dialog-header button", locale["ui.dialog.close"]);
+  const {
+    characters: [character],
+  } = await get(`/api/v1/projects/${projectId}/characters`);
+  const characterId = character.id;
+  const lookId = character.content.looks[0].id;
+  assert.equal(character.content.name, "林汐");
+  assert.equal(character.content.looks[0].name, "制服");
+  async function addReference(action, index, title, alias) {
+    await click("button", locale[action]);
+    await click(`.comic-drama-resources[data-kind="IMAGE"] li:nth-child(${index}) button`);
+    await waitFor(() => {
+      const dialog = document.querySelector("#comic-library-aliases")?.closest('[role="dialog"]');
+      const image = dialog?.querySelector("img.comic-drama-resource-preview");
+      return (
+        image?.complete &&
+        image.naturalWidth > 0 &&
+        !dialog.getAnimations().some(animation => animation.playState === "running")
+      );
+    });
+    await fill('[role="dialog"] input[data-slot="input"]', title);
+    await fill("#comic-library-aliases", alias);
+    await fill('[role="dialog"] textarea', "保持雨夜色调");
+    await click('[role="dialog"] button', locale["comicDrama.libraryAdd"]);
+    await waitFor(() => !document.querySelector('[role="dialog"]'));
+  }
+  await addReference("comicDrama.libraryAddScene", 2, "站台", "南站");
+  await addReference("comicDrama.libraryAddProp", 3, "红伞", "旧伞");
+  await waitFor(() => document.querySelectorAll(".comic-library-item").length === 3);
+  await click("button", locale["comicDrama.save"]);
+  await waitFor(() => document.querySelector(".comic-drama-save-state")?.textContent === "已保存");
+  await cdp("Page.reload");
+  await waitFor(() => document.querySelectorAll(".comic-library-item").length === 3);
+  await click("[role=tab]", locale["comicDrama.script"]);
+  await click("button", locale["comicDrama.planShots"]);
+  await waitFor(() => document.querySelectorAll(".comic-drama-review-row").length === 3);
+  assert.equal(await page(() => document.querySelectorAll('.comic-drama-match [aria-checked="true"]').length), 7);
+  const rows = await page(() => Array.from(document.querySelectorAll(".comic-drama-review-row"), row => row.innerText));
+  assert.ok(rows[0].includes("找到了吗？") && rows[1].includes("林汐撑开旧伞。") && rows[2].includes("再找一次。"));
+  await fill(".comic-drama-shot-timing label:first-child input", "特写");
+  await fill('.comic-drama-shot-timing input[type="number"]', "3.25");
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  await waitFor(() => window.innerWidth === 390);
+  await page(async () => {
+    const dialog = document.querySelector(".comic-drama-shot-review");
+    await Promise.all(dialog.getAnimations().map(animation => animation.finished));
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  assert.ok(
+    await page(() => {
+      const dialog = document.querySelector(".comic-drama-shot-review");
+      return dialog.scrollWidth <= dialog.clientWidth + 1 && dialog.getBoundingClientRect().right <= innerWidth;
+    }),
+    "Narrow shot review fits the viewport",
+  );
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 960, deviceScaleFactor: 1, mobile: false });
+  // Keep the two spoken shots. Reopen the plan to fill the action between them without moving the spoken shots.
+  await click(".comic-drama-review-row:nth-of-type(2) .comic-drama-check-label [role=checkbox]");
+  await click(".comic-drama-match [role=checkbox]");
+  await click('[role="dialog"] button', locale["comicDrama.applyShots"].replace("{0}", "2"));
+  // Applying from the script tab navigates to a new editor after the dialog closes.
+  await waitFor(
+    () =>
+      !document.querySelector(".comic-drama-shot-review") &&
+      new URL(location.href).searchParams.get("view") === "shots" &&
+      document.querySelectorAll(".comic-drama-index ol button[aria-pressed]").length === 2,
+  );
+  await click("button", locale["comicDrama.planShots"]);
+  await waitFor(() => document.querySelectorAll(".comic-drama-review-row").length === 1);
+  await click('[role="dialog"] button', locale["comicDrama.applyShots"].replace("{0}", "1"));
+  await waitFor(() =>
+    document.querySelector(".comic-drama-index ol button[aria-pressed=true]")?.textContent.includes("林汐撑开旧伞。"),
+  );
+  await click("button", locale["comicDrama.matchAssets"]);
+  await waitFor(() => document.querySelectorAll(".comic-drama-review-row").length === 1);
+  await click('[role="dialog"] button', locale["comicDrama.applyMatches"].replace("{0}", "1"));
+  await click("button", locale["comicDrama.save"]);
+  await waitFor(() => document.querySelector(".comic-drama-save-state")?.textContent === "已保存");
+  const saved = await get(path);
+  const [scene, prop] = saved.document.references;
+  const episode = saved.document.episodes[1];
+  assert.equal(episode.shots.length, 3);
+  const [question, action, reply] = episode.shots;
+  assert.deepEqual(episode.scenes[0].actionRowsBeforeLines, [0, 1]);
+  assert.equal(question.framing, "特写");
+  assert.equal(question.durationMs, 3250);
+  assert.deepEqual(question.lineIds, [episode.scenes[0].lines[0].id]);
+  assert.deepEqual(reply.lineIds, [episode.scenes[0].lines[1].id]);
+  assert.equal(action.description, "林汐撑开旧伞。");
+  assert.deepEqual(action.lineIds, []);
+  assert.deepEqual(scene.aliases, ["南站"]);
+  assert.equal(prop.description, "保持雨夜色调");
+  assert.deepEqual(action.referenceVersionIds, [scene.versionId, prop.versionId]);
+  assert.deepEqual(question.referenceVersionIds, [scene.versionId]);
+  assert.deepEqual(reply.referenceVersionIds, [scene.versionId]);
+  for (const shot of episode.shots)
+    assert.deepEqual(shot.characterLooks, [{ characterId, characterVersion: 1, lookId }]);
+  assert.deepEqual(saved.document.episodes[0], first);
+  assert.deepEqual(await get(`${path}/operations?episodeId=${episodeId}`), []);
+  await cdp("Page.reload");
+  await waitFor(() => document.querySelectorAll(".comic-drama-reference-tags li").length === 2);
+}
+
 async function checkReadOnlyProject(projectId, episodeId, excerpt, originalCaptions) {
   const projectPath = `/api/v1/projects/${projectId}`;
   const project = await get(projectPath);
@@ -609,10 +734,11 @@ try {
     "Narrow editor has horizontal document overflow",
   );
   await cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 960, deviceScaleFactor: 1, mobile: false });
+  await checkShotPlanning(path, projectId, remapped.document.episodes[1].id);
   await checkReadOnlyProject(projectId, first.id, boundaryTexts[0], archive.subtitles);
   assert.deepEqual(browser.exceptions, []);
   console.log(
-    "Comic drama browser smoke passed: two-chapter remapping, pinned sources, 9:16 export and SRT, receipt replay, restored clip order and settings, cold paused trim seek, mobile layout, archived preview and downloads.",
+    "Comic drama browser smoke passed: two-chapter remapping, pinned sources, 9:16 export and SRT, receipt replay, restored clip order and settings, cold paused trim seek, mobile layout, shared assets, screenplay order, timing edits, incremental storyboarding, batch reference matching, archived preview and downloads.",
   );
   console.log(
     `Sample preview ${previewMs} ms, local export ${exportMs} ms, zero manual media transfers and zero automatic generation tasks after edit.`,

@@ -70,11 +70,18 @@ public class CharacterService {
 
     @Transactional(readOnly = true)
     public CharacterIndex list(UUID owner, UUID project) {
-        projects.get(owner, project);
-        List<CharacterProfile> profiles = repository.profiles(project);
+        List<CharacterProfile> profiles = profiles(owner, project);
         return new CharacterIndex(profiles, repository.bindings(project).stream()
                 .map(row -> response(owner, row, profiles)).toList());
     }
+
+    /** A project can have many bound canvas items. Script planning needs only the character profiles. */
+    @Transactional(readOnly = true)
+    public List<CharacterProfile> profiles(UUID owner, UUID project) {
+        projects.get(owner, project);
+        return repository.profiles(project);
+    }
+
     /** Trusted readers receive a bounded catalog; media bytes are never loaded by this method. */
     @Transactional(readOnly = true)
     public CharacterIndex listForAgent(UUID owner, UUID project) {

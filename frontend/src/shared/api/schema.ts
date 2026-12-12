@@ -8314,6 +8314,8 @@ export interface components {
             time: string;
             action: string;
             lines: components["schemas"]["ComicDramaLine"][];
+            /** @description 每句台词之前累计出现的动作原文行数，按换行符分行并保留空行。非空时与台词一一对应，非递减且不超过动作总行数。省略或为空时不指定动作与台词的交错顺序。 */
+            actionRowsBeforeLines?: number[];
         };
         ComicDramaLine: {
             /** Format: uuid */
@@ -8374,6 +8376,10 @@ export interface components {
             kind: "SCENE" | "PROP";
             /** Format: uuid */
             versionId: string;
+            /** @description 分镜创作使用的场景或道具设定 */
+            description?: string;
+            /** @description 剧本里用于识别同一素材的其他名称 */
+            aliases?: string[];
         };
         ComicDramaEdit: {
             clips: components["schemas"]["ComicDramaClip"][];

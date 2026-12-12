@@ -1,10 +1,16 @@
 package dev.agenvas.comicdrama.domain;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.ValueDeserializer;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 /** Current project work or the exact document as it existed at one saved revision. */
 public record ComicDramaWorkspace(long version, Document document) {
@@ -55,7 +61,26 @@ public record ComicDramaWorkspace(long version, Document document) {
         }
     }
 
-    public record Scene(UUID id, String title, String location, String time, String action, List<Line> lines) {
+    /** Optional screenplay order. Omit empty metadata so existing sample command fingerprints stay valid. */
+    public record Scene(UUID id, String title, String location, String time, String action, List<Line> lines,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) @JsonDeserialize(contentUsing = ActionRowCount.class) List<Integer> actionRowsBeforeLines) {
+        public Scene {
+            actionRowsBeforeLines = Objects.requireNonNullElse(actionRowsBeforeLines, List.of());
+        }
+
+        public Scene(UUID id, String title, String location, String time, String action, List<Line> lines) {
+            this(id, title, location, time, action, lines, List.of());
+        }
+    }
+
+    /** Jackson normally truncates fractions and accepts numeric strings. Both would silently move dialogue. */
+    static final class ActionRowCount extends ValueDeserializer<Integer> {
+        @Override
+        public Integer deserialize(JsonParser parser, DeserializationContext context) {
+            if (!parser.hasToken(JsonToken.VALUE_NUMBER_INT))
+                return context.reportInputMismatch(Integer.class, "Expected an integer action row count");
+            return parser.getIntValue();
+        }
     }
 
     public enum LineKind {
@@ -127,7 +152,13 @@ public record ComicDramaWorkspace(long version, Document document) {
         SCENE, PROP
     }
 
-    public record Reference(UUID id, String title, ReferenceKind kind, UUID versionId) {
+    /** Names and notes help plan new shots. Existing shots continue to pin their original media. */
+    public record Reference(UUID id, String title, ReferenceKind kind, UUID versionId, String description,
+            List<String> aliases) {
+        public Reference {
+            description = Objects.requireNonNullElse(description, "");
+            aliases = Objects.requireNonNullElse(aliases, List.of());
+        }
     }
 
     public record Revision(long version, Instant createdAt) {

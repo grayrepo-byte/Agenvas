@@ -5,9 +5,12 @@ import type {
   ComicDramaScene,
   ComicDramaShot,
 } from "@/shared/api/comicDrama";
+import { insertPlannedShots } from "./comicDramaAutoShots";
+import { replaceSceneScript, withScriptScenes } from "./comicDramaDraft";
 
 type Update = (document: ComicDramaDocument) => ComicDramaDocument;
-type Proposal = { label: string; detail: string; previous?: string; apply: Update };
+type Proposal = { shot?: ComicDramaShot; label: string; detail: string; previous?: string; apply: Update };
+const MAX_PROPOSED_SHOTS = 60;
 
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error();
@@ -40,6 +43,11 @@ function episodeUpdate(episodeId: string, update: (episode: ComicDramaEpisode) =
 function proposalId(operationId: string, index: number) {
   const suffix = Number.parseInt(operationId.slice(-8), 16);
   return `${operationId.slice(0, -8)}${((suffix ^ index) >>> 0).toString(16).padStart(8, "0")}`;
+}
+
+/** Stable positions include previously adopted shots omitted from the current review. */
+export function storyboardProposalIds(operationId: string): string[] {
+  return Array.from({ length: MAX_PROPOSED_SHOTS }, (_, index) => proposalId(operationId, index + 1));
 }
 
 function sceneFrom(value: unknown, operationId: string, index: number): ComicDramaScene {
@@ -194,18 +202,19 @@ export function comicDramaProposals(
         label: draft.title,
         previous: prior.action,
         detail: draft.action,
-        apply: episodeUpdate(id, current => ({
-          ...current,
-          scenes: current.scenes.map(scene => (scene.id === prior.id ? { ...draft, id: prior.id, lines } : scene)),
-          shots: current.shots.map(shot =>
-            shot.sceneId === prior.id ? { ...shot, lineIds: shot.lineIds.filter(lineId => used.has(lineId)) } : shot,
+        apply: episodeUpdate(id, current =>
+          withScriptScenes(
+            current,
+            current.scenes.map(scene =>
+              scene.id === prior.id ? replaceSceneScript(scene, { ...draft, lines }) : scene,
+            ),
           ),
-        })),
+        ),
       },
     ];
   }
   if (operation.kind !== "STORYBOARD") return [];
-  return items(response.shots, 60)
+  return items(response.shots, MAX_PROPOSED_SHOTS)
     .map((value, index) => {
       const item = object(value);
       const scene = episode.scenes.find(scene => scene.id === item.sceneId);
@@ -232,12 +241,15 @@ export function comicDramaProposals(
       } satisfies ComicDramaShot;
       if (active.shots.some(item => item.id === shot.id)) return null;
       return {
+        shot,
         label: shot.title,
         detail: shot.description,
         apply: episodeUpdate(id, current =>
-          current.shots.some(item => item.id === shot.id) ? current : { ...current, shots: [...current.shots, shot] },
+          current.shots.some(item => item.id === shot.id)
+            ? current
+            : { ...current, shots: insertPlannedShots(current, [shot], storyboardProposalIds(operation.id)) },
         ),
       };
     })
-    .filter((proposal): proposal is Proposal => proposal !== null);
+    .filter(proposal => proposal !== null);
 }

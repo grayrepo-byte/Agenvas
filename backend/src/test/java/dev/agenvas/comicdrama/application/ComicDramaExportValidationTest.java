@@ -153,7 +153,11 @@ class ComicDramaExportValidationTest {
         var reviewed = new Shot(first.id(), scene.id(), "Video", "Corridor", "", 1_000, List.of(lineId), null, video,
                 List.of(), null, null, null, picture, List.of(),
                 mapper.writeValueAsString(List.of(List.of(lineId, "DIALOGUE", "Cast", "New words"))));
-        var revised = new Episode(episode.id(), episode.title(), "", "", BigDecimal.ONE, List.of(), List.of(scene),
+        // Restoring original action order alone does not invalidate the approved visual, dialogue or dub.
+        var ordered = new Scene(scene.id(), scene.title(), scene.location(), scene.time(), scene.action(),
+                scene.lines(),
+                List.of(0));
+        var revised = new Episode(episode.id(), episode.title(), "", "", BigDecimal.ONE, List.of(), List.of(ordered),
                 List.of(reviewed), edit);
         var accepted = verify(revised, request, true);
         assertThat(accepted.composition().at("/shots/0/requireOriginalAudio").asBoolean(false)).isFalse();
