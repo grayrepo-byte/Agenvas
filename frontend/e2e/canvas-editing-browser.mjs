@@ -1541,6 +1541,20 @@ async function runEmptyCreationRegression(baseUrl) {
   for (const name of ["文字", "图片", "音频", "视频"]) {
     await cdp("Page.navigate", { url: new URL(`${route}?locale=zh&empty-creation=1`, baseUrl).href });
     await waitFor(() => document.querySelectorAll(".canvas-empty-types button").length === 4);
+    if (name === "文字") {
+      await click(".workspace-add-button");
+      await waitFor(() => !!document.querySelector(".workspace-create-menu"));
+      await click(".workspace-add-button");
+      await waitFor(() => !document.querySelector(".workspace-create-menu"));
+      await click(".canvas-shortcuts-trigger");
+      await waitFor(() => !!document.querySelector(".canvas-shortcuts"));
+      await key("Escape", "Escape", 0, 27);
+      await waitFor(
+        () =>
+          document.activeElement?.matches(".canvas-shortcuts-trigger") && !document.querySelector(".canvas-shortcuts"),
+      );
+      assert.equal((await evidence()).items.length, 0);
+    }
     if (name === "图片") await clickNamed("button", "canvas.workspace.zoomOut");
     if (name === "视频") await clickNamed("button", "canvas.workspace.zoomIn");
     const before = await page(() => document.querySelector(".react-flow__viewport").style.transform);
@@ -1656,14 +1670,19 @@ async function runEditorFocusRegression(baseUrl) {
           node: node.toJSON(),
           canvas: canvas.toJSON(),
           toolbar: toolbar.toJSON(),
+          panels: [...document.querySelectorAll(".workspace-header-identity, .workspace-header-actions")].map(panel =>
+            panel.getBoundingClientRect().toJSON(),
+          ),
           editor: editor.toJSON(),
           zoom: window.__agenvasCanvasEditingFixture.viewport().zoom,
         };
       }, card(item.id));
-      const { node, canvas, toolbar, editor } = layout;
+      const { node, canvas, toolbar, editor, panels } = layout;
+      const obstacles = panels.filter(panel => panel.left < toolbar.right && panel.right > toolbar.left);
+      const headerInset = Math.max(0, ...obstacles.map(panel => panel.bottom - canvas.top));
       const expectedY = Math.min(
         canvas.height / 2,
-        Math.max(canvas.height / 3, 16 + node.height / 2 + node.top - toolbar.top),
+        Math.max(canvas.height / 3, 16 + headerInset + node.height / 2 + node.top - toolbar.top),
       );
       assert.ok(
         Math.abs(node.x + node.width / 2 - canvas.x - canvas.width / 2) < 1,
@@ -1675,6 +1694,10 @@ async function runEditorFocusRegression(baseUrl) {
       );
       assert.equal(layout.zoom, size.zoom, "These nodes fit without changing the current zoom");
       assert.ok(toolbar.top >= canvas.top + 15, `The upper toolbar retains its margin: ${JSON.stringify(layout)}`);
+      assert.ok(
+        obstacles.every(panel => panel.bottom <= toolbar.top),
+        "Header actions must not cover the focused toolbar",
+      );
       assert.ok(editor.top >= node.bottom && editor.height > 0, "Editor remains below the node with usable space");
       const focused = await viewport();
       await click(`${card(item.id)} .artifact-card-title-icon`);

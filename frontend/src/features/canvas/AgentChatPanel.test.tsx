@@ -269,6 +269,42 @@ it("fills the script breakdown and storyboard shortcut as an editable draft with
   expect(storedRuns).toHaveLength(0);
 });
 
+it.each(["已有的草稿", "已有的草稿\n"])("appends quick tasks on a new line without replacing %j", async draft => {
+  const preflight = vi.spyOn(api, "getRunPreflight").mockResolvedValue(PREFLIGHT);
+  mountPanel();
+  const user = userEvent.setup();
+  const input = await readyComposer();
+  fireEvent.change(input, { target: { value: draft } });
+  await user.click(await screen.findByRole("button", { name: /^梳理当前画布/ }));
+  await user.click(screen.getByRole("button", { name: /^完善选中的内容/ }));
+  expect(input).toHaveValue(
+    ["已有的草稿", t("agent.chat.suggestion.organize.prompt"), t("agent.chat.suggestion.polish.prompt")].join("\n"),
+  );
+  expect(input).toHaveFocus();
+  expect(preflight).not.toHaveBeenCalled();
+  expect(storedRuns).toHaveLength(0);
+});
+
+it("keeps the entire draft when a suggestion would exceed its limit and accepts an exact fit", async () => {
+  mountPanel();
+  const user = userEvent.setup();
+  const input = await readyComposer();
+  const shortcut = await screen.findByRole("button", { name: /^梳理当前画布/ });
+  const suggestion = t("agent.chat.suggestion.organize.prompt");
+  const over = "字".repeat(8000 - suggestion.length);
+  fireEvent.change(input, { target: { value: over } });
+  await user.click(shortcut);
+  expect(input).toHaveFocus();
+  expect(input).toHaveValue(over);
+  expect(screen.getByRole("alert")).toHaveTextContent(t("agent.chat.suggestionTooLong"));
+  fireEvent.change(input, { target: { value: over.slice(1) } });
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  await user.click(shortcut);
+  expect(input).toHaveValue(`${over.slice(1)}\n${suggestion}`);
+  expect(screen.getByText("8000 / 8000")).toBeInTheDocument();
+  expect(storedRuns).toHaveLength(0);
+});
+
 it.each(["会话列表", "Agent 设置"])("returns to a clean chat when creating a session from %s", async destination => {
   let created = 0;
   server.use(
@@ -562,7 +598,7 @@ describe("AgentChatPanel", () => {
     storedRuns = [{ ...current, status: "BLOCKED", updatedAt: "2026-09-26T10:00:01Z" }];
     mountPanel(current);
     expect(await screen.findByRole("button", { name: "结束本次运行" })).toBeEnabled();
-    expect(screen.getByText("需要处理", { selector: ".agent-chat-heading > span" })).toBeInTheDocument();
+    expect(screen.getByText("需要处理", { selector: ".agent-chat-presence" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "停止" })).not.toBeInTheDocument();
   });
 
@@ -871,7 +907,7 @@ describe("AgentChatPanel", () => {
     expect(body).not.toContainElement(error);
     expect(card).toContainElement(error);
     expect(screen.getAllByRole("alert")).toHaveLength(1);
-    expect(screen.getByText("任务失败", { selector: ".agent-chat-heading > span" })).toBeInTheDocument();
+    expect(screen.getByText("任务失败", { selector: ".agent-chat-presence" })).toBeInTheDocument();
   });
 
   it("restores sending after automatic completion of a blocked run and keeps the composer draft", async () => {
@@ -945,7 +981,7 @@ describe("AgentChatPanel", () => {
     const error = await screen.findByRole("alert");
     await waitFor(() => expect(error).toHaveTextContent("模型回合未能完成"));
     expect(error.closest(".agent-chat-body")).toBeNull();
-    expect(screen.getByText("需要处理", { selector: ".agent-chat-heading > span" })).toBeInTheDocument();
+    expect(screen.getByText("需要处理", { selector: ".agent-chat-presence" })).toBeInTheDocument();
   });
 
   it("preserves ordinary and composing Enter input while Ctrl+Enter submits directly", async () => {

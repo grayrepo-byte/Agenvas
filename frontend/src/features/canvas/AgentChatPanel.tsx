@@ -8,7 +8,6 @@ import {
   GearSix,
   MagicWand,
   Plus,
-  Sparkle,
   Square,
   Stack,
 } from "@/shared/ui/icons";
@@ -84,7 +83,7 @@ export type AgentChatPanelData = {
 };
 
 const EMPTY_CONVERSATION_DRAFT = "new-conversation";
-const EMPTY_DRAFT = { instruction: "" };
+const EMPTY_DRAFT = { instruction: "", suggestionTooLong: false };
 type ConversationDraft = typeof EMPTY_DRAFT;
 
 function resolveConversationRuns(
@@ -154,6 +153,7 @@ function AgentChatPanelContent({ data, headerActions }: { data: AgentChatPanelDa
     }
   }, [agent, configuration, configurationDirty]);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
   const positionedConversation = useRef<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, ConversationDraft>>({});
   const [preparing, setPreparing] = useState(false);
@@ -193,11 +193,11 @@ function AgentChatPanelContent({ data, headerActions }: { data: AgentChatPanelDa
   const runInstruction = draft.instruction;
   useEffect(() => {
     if (conversations.isPending) return;
-    const composer = document.getElementById(`${fieldId}-composer`);
+    const composer = composerRef.current;
     const dialog = composer?.closest("[role=dialog]");
     if (dialog && dialog === document.activeElement && !composer?.closest("[hidden]"))
       composer?.focus({ preventScroll: true });
-  }, [conversations.isPending, fieldId]);
+  }, [conversations.isPending]);
   const sessions = conversations.data?.pages.flatMap(page => page.items) ?? [];
   const currentConversation = sessions.find(session => session.id === conversationId);
   const runsKey = ["conversation-runs", data.projectId, agent.id, conversationId];
@@ -256,8 +256,16 @@ function AgentChatPanelContent({ data, headerActions }: { data: AgentChatPanelDa
     activeRun: projectActiveRun,
   };
 
-  function setRunInstruction(instruction: string) {
-    setDrafts(previous => ({ ...previous, [draftKey]: { ...(previous[draftKey] ?? EMPTY_DRAFT), instruction } }));
+  function setRunInstruction(instruction: string, suggestionTooLong = false) {
+    setDrafts(previous => ({ ...previous, [draftKey]: { instruction, suggestionTooLong } }));
+  }
+  function appendSuggestion(prompt: string) {
+    // A shortcut edits only this conversation's draft. Never discard or truncate the user's text.
+    const separator = runInstruction && !runInstruction.endsWith("\n") ? "\n" : "";
+    const next = runInstruction + separator + prompt;
+    if (next.length > MAX_INSTRUCTION) setRunInstruction(runInstruction, true);
+    else setRunInstruction(next);
+    composerRef.current?.focus({ preventScroll: true });
   }
   function selectInCache(conversation: AgentConversation) {
     queryClient.setQueryData<InfiniteData<AgentConversationList>>(conversationKey, previous => {
@@ -347,7 +355,7 @@ function AgentChatPanelContent({ data, headerActions }: { data: AgentChatPanelDa
           const submittedDraftKey = `${submitted.input.agentId}:${submitted.input.conversationId}`;
           const prior = previous[submittedDraftKey];
           if (!prior || prior.instruction.trim() !== submitted.input.instruction) return previous;
-          return { ...previous, [submittedDraftKey]: { ...prior, instruction: "" } };
+          return { ...previous, [submittedDraftKey]: EMPTY_DRAFT };
         });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["snapshot", data.projectId] }),
@@ -539,27 +547,37 @@ function AgentChatPanelContent({ data, headerActions }: { data: AgentChatPanelDa
   return (
     <article aria-label={t("agent.chat.panelLabel", { "0": agent.name })} className="agent-chat-surface">
       <header className="agent-chat-header">
-        <span className="agent-chat-avatar">
-          <Sparkle weight="fill" size={18} aria-hidden="true" />
-        </span>
         <div className="agent-chat-heading">
           <div className="agent-chat-title">
             <h3>{t("agent.chat.directorTitle")}</h3>
             <Badge variant="outline">{t("agent.chat.builtin")}</Badge>
           </div>
-          <span className="agent-chat-presence" data-active={Boolean(ownRun || preparing)}>
-            {pendingApprovals.length
-              ? t("agent.trace.waitingApproval")
-              : retryTask
-                ? t(retryTask.status === "READY" ? "agent.retry.waiting" : "agent.retry.running")
-                : ownRun
-                  ? RUN_STATUS_LABELS[ownRun.status]
-                  : preparing
-                    ? t("agent.chat.starting")
-                    : failedRun
-                      ? RUN_STATUS_LABELS[failedRun.status]
-                      : t("agent.chat.ready")}
-          </span>
+          <div className="agent-chat-meta">
+            <span className="agent-chat-presence" data-active={Boolean(ownRun || preparing)}>
+              {pendingApprovals.length
+                ? t("agent.trace.waitingApproval")
+                : retryTask
+                  ? t(retryTask.status === "READY" ? "agent.retry.waiting" : "agent.retry.running")
+                  : ownRun
+                    ? RUN_STATUS_LABELS[ownRun.status]
+                    : preparing
+                      ? t("agent.chat.starting")
+                      : failedRun
+                        ? RUN_STATUS_LABELS[failedRun.status]
+                        : t("agent.chat.ready")}
+            </span>
+            {view === "chat" ? (
+              <div className="agent-chat-context nodrag" title={t("agent.chat.canvasAccessHint")}>
+                <Stack size={14} aria-hidden />
+                <span>{t("agent.chat.canvasNodeCount", { "0": data.canvasNodeCount })}</span>
+                {data.selectedNodeCount ? (
+                  <Badge variant="secondary">
+                    {t("agent.chat.selectedNodeCount", { "0": data.selectedNodeCount })}
+                  </Badge>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
         </div>
         {headerActions}
       </header>
@@ -578,11 +596,7 @@ function AgentChatPanelContent({ data, headerActions }: { data: AgentChatPanelDa
           }
           type="button"
         >
-          {view !== "chat" ? (
-            <ArrowLeft data-icon="inline-start" />
-          ) : (
-            <span className="agent-chat-session-dot" aria-hidden="true" />
-          )}
+          {view !== "chat" ? <ArrowLeft data-icon="inline-start" /> : null}
           <span>
             {currentConversation
               ? conversationTitle(currentConversation)
@@ -627,17 +641,6 @@ function AgentChatPanelContent({ data, headerActions }: { data: AgentChatPanelDa
           {t("agent.chat.createSession")}
         </Button>
       </nav>
-      {view === "chat" ? (
-        <div className="agent-chat-context nodrag">
-          <div className="agent-chat-context-counts" title={t("agent.chat.canvasAccessHint")}>
-            <Stack size={14} aria-hidden="true" />
-            <span>{t("agent.chat.canvasNodeCount", { "0": data.canvasNodeCount })}</span>
-            {data.selectedNodeCount ? (
-              <Badge variant="secondary">{t("agent.chat.selectedNodeCount", { "0": data.selectedNodeCount })}</Badge>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
       {ownRun && ownRun.conversationId !== conversationId ? (
         <div className="agent-chat-active-session">
           <span>{t("agent.chat.otherSessionRunningHint")}</span>
@@ -793,7 +796,7 @@ function AgentChatPanelContent({ data, headerActions }: { data: AgentChatPanelDa
             ) : (
               <>
                 {!displayedRuns.length ? (
-                  <MessageScrollerItem messageId="conversation-state">
+                  <MessageScrollerItem messageId="conversation-state" className="agent-chat-start">
                     {conversations.isPending ? (
                       <CanvasLoadingState compact label={t("agent.chat.restoringSession")} />
                     ) : null}
@@ -822,10 +825,10 @@ function AgentChatPanelContent({ data, headerActions }: { data: AgentChatPanelDa
                     (!conversationId || runs.isSuccess) ? (
                       <Empty className="agent-chat-empty">
                         <EmptyHeader>
-                          <EmptyTitle>{t("agent.chat.emptyTitle")}</EmptyTitle>
                           <EmptyMedia className="agent-chat-empty-art">
                             <PlaceholderIcon kind="director" />
                           </EmptyMedia>
+                          <EmptyTitle>{t("agent.chat.emptyTitle")}</EmptyTitle>
                         </EmptyHeader>
                         <div className="agent-chat-suggestions">
                           {(
@@ -836,12 +839,10 @@ function AgentChatPanelContent({ data, headerActions }: { data: AgentChatPanelDa
                             ] as const
                           ).map(({ key: suggestion, icon: Icon }) => (
                             <Button
-                              variant="outline"
+                              variant="ghost"
+                              size="content"
                               key={suggestion}
-                              onClick={() => {
-                                setRunInstruction(t(`agent.chat.suggestion.${suggestion}.prompt`));
-                                document.getElementById(`${fieldId}-composer`)?.focus();
-                              }}
+                              onClick={() => appendSuggestion(t(`agent.chat.suggestion.${suggestion}.prompt`))}
                               type="button"
                             >
                               <Icon data-icon="inline-start" />
@@ -849,7 +850,7 @@ function AgentChatPanelContent({ data, headerActions }: { data: AgentChatPanelDa
                                 <strong>{t(`agent.chat.suggestion.${suggestion}.title`)}</strong>
                                 <small>{t(`agent.chat.suggestion.${suggestion}.description`)}</small>
                               </span>
-                              <ArrowUpRight data-icon="inline-end" />
+                              <Plus data-icon="inline-end" aria-hidden />
                             </Button>
                           ))}
                         </div>
@@ -876,6 +877,11 @@ function AgentChatPanelContent({ data, headerActions }: { data: AgentChatPanelDa
         ) : null}
       </MessageScroller>
       <div className="agent-chat-feedback nodrag nowheel nopan">
+        {view === "chat" && draft.suggestionTooLong ? (
+          <Alert className="agent-chat-limit">
+            <AlertDescription>{t("agent.chat.suggestionTooLong")}</AlertDescription>
+          </Alert>
+        ) : null}
         {data.runRequest && !preparing ? (
           <Alert>
             <AlertDescription>
@@ -990,6 +996,7 @@ function AgentChatPanelContent({ data, headerActions }: { data: AgentChatPanelDa
             <p className="agent-chat-run-status">{t("agent.chat.endBlockedHint")}</p>
           ) : null}
           <Textarea
+            ref={composerRef}
             variant="ghost"
             id={`${fieldId}-composer`}
             aria-label={t("agent.chat.currentTask")}
@@ -1067,7 +1074,14 @@ function AgentChatPanelContent({ data, headerActions }: { data: AgentChatPanelDa
               </Button>
             )}
           </div>
-          <p className="agent-chat-composer-hint">{t("agent.chat.composerHint")}</p>
+          <div className="agent-chat-composer-hint">
+            <span>{t("agent.chat.composerHint")}</span>
+            {runInstruction.length >= MAX_INSTRUCTION * 0.9 ? (
+              <span className="agent-chat-length">
+                {runInstruction.length} / {MAX_INSTRUCTION}
+              </span>
+            ) : null}
+          </div>
         </form>
       ) : null}
     </article>

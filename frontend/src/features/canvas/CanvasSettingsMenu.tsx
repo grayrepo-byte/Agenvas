@@ -9,6 +9,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "../../shared/ui/primitives/dropdown-menu";
+import { ToolHint, useCanvasPopupFocus } from "./CanvasToolMenu";
 import type { CanvasDisplayPreferences } from "./useCanvasDisplayPreferences";
 
 export function CanvasSettingsMenu({
@@ -26,28 +27,35 @@ export function CanvasSettingsMenu({
 }) {
   useLocale();
   const [open, setOpen] = useState(false);
+  const popupFocus = useCanvasPopupFocus();
   return (
     <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
       <div className="workspace-settings">
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            type="button"
-            className="workspace-settings-trigger"
-            aria-label={t("canvas.settings.title")}
-            title={t("canvas.settings.title")}
-            aria-haspopup="menu"
-            aria-expanded={open}
-            disabled={disabled}
-          >
-            <GearSix size={20} />
-          </Button>
-        </DropdownMenuTrigger>
+        <ToolHint label={t("canvas.settings.title")}>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              type="button"
+              className="workspace-settings-trigger"
+              onFocus={popupFocus.onTriggerFocus}
+              aria-label={t("canvas.settings.title")}
+              aria-haspopup="menu"
+              aria-expanded={open}
+              disabled={disabled}
+            >
+              <GearSix size={20} />
+            </Button>
+          </DropdownMenuTrigger>
+        </ToolHint>
         {open ? (
           <DropdownMenuContent
+            side="right"
+            align="end"
+            sideOffset={12}
+            collisionPadding={12}
             aria-labelledby={undefined}
-            onEscapeKeyDown={event => event.stopPropagation()}
+            onEscapeKeyDown={popupFocus.onEscapeKeyDown}
             className="workspace-settings-menu"
             aria-label={t("canvas.settings.title")}
           >

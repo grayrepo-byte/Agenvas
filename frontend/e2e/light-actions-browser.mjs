@@ -218,6 +218,18 @@ try {
       return { width: button.offsetWidth, height: button.offsetHeight, border: style.borderStyle };
     });
     assert.deepEqual(add, { width: 46, height: 46, border: "dashed" });
+    // Selecting the video pans the viewport. Sample the chip after the pan
+    // settles so the real pointer stays over it while its action appears.
+    await waitFor(async () => {
+      const chip = document.querySelector(".media-draft-reference-chip");
+      const start = chip.getBoundingClientRect();
+      for (let frame = 0; frame < 3; frame++) {
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        const current = chip.getBoundingClientRect();
+        if (current.x !== start.x || current.y !== start.y) return false;
+      }
+      return chip.isConnected;
+    });
     await move(".media-draft-reference-chip");
     await waitFor(() => getComputedStyle(document.querySelector(".media-draft-reference-remove")).opacity === "1");
     assert.equal(await page(() => document.querySelector(".media-draft-reference-remove").offsetWidth), 32);

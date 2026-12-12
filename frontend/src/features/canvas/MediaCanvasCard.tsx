@@ -314,6 +314,11 @@ export function MediaCanvasCard({
   const isImage = artifact.kind === "IMAGE";
   const isAudio = artifact.kind === "AUDIO";
   const isVideo = artifact.kind === "VIDEO";
+  const downloadLabel = isImage
+    ? t("media.card.downloadImage")
+    : isAudio
+      ? t("media.card.downloadAudio")
+      : t("media.card.downloadVideo");
   const reversePrompt = useImageReversePrompt({
     projectId: artifact.projectId,
     artifactId: artifact.id,
@@ -880,19 +885,16 @@ export function MediaCanvasCard({
             </Button>
           ) : null}
           {assetId ? (
-            <a
-              href={assetContentUrl(artifact.projectId, assetId)}
-              download
-              aria-label={
-                isImage
-                  ? t("media.card.downloadImage")
-                  : isAudio
-                    ? t("media.card.downloadAudio")
-                    : t("media.card.downloadVideo")
-              }
-            >
-              <DownloadSimple size={19} />
-            </a>
+            <Button asChild variant="ghost" size="icon-sm">
+              <a
+                href={assetContentUrl(artifact.projectId, assetId)}
+                download
+                aria-label={downloadLabel}
+                title={downloadLabel}
+              >
+                <DownloadSimple aria-hidden />
+              </a>
+            </Button>
           ) : null}
         </>
       }

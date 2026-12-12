@@ -429,9 +429,9 @@ button:disabled {
 
 /* NodeToolbar follows the selected node's elevated z-index, which can exceed 1002.
    Keep the editor's stacking context and upward-opening parameters above node actions,
-   while global dialogs and their popup controls retain their own higher layers. */
+   leaving the next layer for the director and higher layers for global dialogs. */
 .react-flow__node-toolbar.workspace-media-toolbar {
-  z-index: calc(var(--ui-z-dialog) - 1) !important;
+  z-index: calc(var(--ui-z-dialog) - 2) !important;
 }
 
 .workspace-editor-content > .workspace-bottom-close {
@@ -1567,10 +1567,6 @@ button:disabled {
   border-color: var(--line);
   background: var(--ui-canvas-chrome);
   color: var(--ink);
-}
-/* The minimap must not cover prompt controls in the node-anchored editor. */
-.workspace-canvas:has(.workspace-media-editor) .react-flow__minimap {
-  display: none;
 }
 
 .workspace-shell .react-flow__controls svg {

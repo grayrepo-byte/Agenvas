@@ -1,11 +1,11 @@
 import { t, useLocale } from "../../shared/i18n";
 import {
+  Aperture,
   CaretDown,
   Check,
   Clock,
   MinusCircle,
   Question,
-  Robot,
   Sparkle,
   Wrench,
   User,
@@ -74,7 +74,7 @@ export function AgentChatMessage({
 }) {
   useLocale();
   const labelId = useId();
-  const RoleIcon = role === "user" ? User : Robot;
+  const RoleIcon = role === "user" ? User : Aperture;
   return (
     <Message
       role="article"

@@ -360,6 +360,11 @@ describe("ProjectWorkspacePage", () => {
     await user.click(add);
     const menu = screen.getByRole("listbox", { name: "添加卡片" }).closest(".workspace-create-menu");
     expect(menu).toHaveStyle({ left: "72px", top: "240px" });
+    expect(add).toHaveAttribute("aria-expanded", "true");
+    await user.click(add);
+    expect(add).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("listbox", { name: "添加卡片" })).not.toBeInTheDocument();
+    await user.click(add);
     expect(creates).not.toHaveBeenCalled();
     expect(placements).not.toHaveBeenCalled();
     await user.click(screen.getByRole("option", { name: "文字" }));
@@ -527,7 +532,7 @@ describe("ProjectWorkspacePage", () => {
     expect(writes).not.toHaveBeenCalled();
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("listbox", { name: "添加卡片" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "创建第一个节点" })).toBeVisible();
+    await waitFor(() => expect(screen.getByRole("button", { name: "创建第一个节点" })).toHaveFocus());
     expect(writes).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "创建第一个节点" }));
     await user.click(screen.getByRole("option", { name: "音频" }));
@@ -1686,7 +1691,10 @@ describe("ProjectWorkspacePage", () => {
     fireEvent.doubleClick(await screen.findByRole("article", { name: "Notes · 文字" }));
     expect(await screen.findByLabelText("所选卡片编辑区")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByLabelText("文字生成提示词")).toHaveFocus());
-    screen.getByLabelText("文字生成提示词").blur();
+    await user.click(screen.getByRole("button", { name: "画布快捷键" }));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "画布快捷键" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("所选卡片编辑区")).toBeVisible();
     await user.keyboard("{Escape}");
     expect(screen.queryByLabelText("所选卡片编辑区")).not.toBeInTheDocument();
 

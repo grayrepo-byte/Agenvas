@@ -21,6 +21,7 @@
   --ui-selected: #33353a;
   --ui-border: #303236;
   --ui-border-strong: #62666e;
+  --ui-border-hover: color-mix(in srgb, var(--ui-border) 50%, var(--ui-border-strong));
   --ui-text: #eff0f2;
   --ui-text-secondary: #c5c7cc;
   --ui-text-muted: #9da1aa;

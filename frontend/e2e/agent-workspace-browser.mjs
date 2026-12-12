@@ -282,6 +282,28 @@ try {
     if (viewport.width >= 1280) {
       await click('[data-id="synthetic-story"] .content-card-bar');
       await waitFor(() => document.querySelector('[data-id="synthetic-story"]')?.classList.contains("selected"));
+      // Typing immediately interrupts the focus motion. Check the settled selection with the dock open.
+      await waitFor(() => {
+        const node = document.querySelector('.react-flow__node[data-id="synthetic-story"]')?.getBoundingClientRect();
+        const rail = document.querySelector(".workspace-tool-rail").getBoundingClientRect();
+        const dock = document.querySelector(".agent-chat-dock-panel").getBoundingClientRect();
+        return node && Math.abs(node.left + node.width / 2 - (rail.right + dock.left) / 2) < 1;
+      });
+      assert.ok(
+        await page(() => {
+          const strip = document.querySelector(".artifact-actions-toolbar").getBoundingClientRect();
+          const editor = document.querySelector(".workspace-media-editor").getBoundingClientRect();
+          const dock = document.querySelector(".agent-chat-dock-panel").getBoundingClientRect();
+          if (editor.right > dock.left - 15 || strip.right > dock.left - 15) return false;
+          return [...document.querySelectorAll(".workspace-header-identity, .workspace-header-actions")].every(
+            panel => {
+              const rect = panel.getBoundingClientRect();
+              return rect.right <= strip.left || rect.left >= strip.right || rect.bottom <= strip.top;
+            },
+          );
+        }),
+        "The focused text toolbar and editor clear the director and project controls",
+      );
       assert.ok(
         await page(
           selector => document.querySelector(`${selector} .agent-chat-context`).textContent.includes("已选 1"),

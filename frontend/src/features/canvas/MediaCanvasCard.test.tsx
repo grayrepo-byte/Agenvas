@@ -251,6 +251,16 @@ describe("MediaCanvasCard", () => {
       view.rerender(card(true));
       expect(await screen.findByRole("button", { name: "版本 v1" })).toBeVisible();
       expect(readHistory).toHaveBeenCalledTimes(1);
+      if (displayMode === "RESULT") {
+        const label = { IMAGE: "下载图片", VIDEO: "下载视频", AUDIO: "下载音频" }[kind];
+        const download = screen.getByRole("link", { name: label });
+        expect(download).toHaveAttribute("title", label);
+        expect(download).toHaveAttribute("download");
+        expect(download).toHaveAttribute("href", "/api/v1/projects/project-1/assets/saved-asset/content");
+        download.focus();
+        await userEvent.keyboard("{ArrowRight}");
+        expect(screen.getByRole("button", { name: "版本 v1" })).toHaveFocus();
+      }
       view.rerender(card(false));
       versions = [...versions, { ...result, id: "later-version", versionNo: 12 }];
       await act(async () => {

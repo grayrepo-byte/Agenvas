@@ -1,4 +1,4 @@
-import { CopySimple, LinkSimple, LockSimple, PencilSimple, Stack, TextT, X } from "@/shared/ui/icons";
+import { CopySimple, LinkSimple, PencilSimple, Stack, TextT, X } from "@/shared/ui/icons";
 import { PlaceholderIcon } from "@/shared/ui/PlaceholderIcon";
 import type { MouseEvent, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -138,8 +138,13 @@ export function ContentCanvasCard({
       ) : (
         <>
           <div className="content-card-bar">
-            <Icon size={17} aria-hidden />
             <h3 title={header}>{header}</h3>
+            {references > 0 ? (
+              <span className="content-card-chip">
+                <LinkSimple size={12} aria-hidden />
+                {t("text.card.referenceCount", { "0": references })}
+              </span>
+            ) : null}
           </div>
           {emptyText ? (
             <div className="content-card-empty nowheel" onDoubleClick={beginEditing}>
@@ -158,19 +163,6 @@ export function ContentCanvasCard({
               <p className="content-card-text nodrag nopan">{text}</p>
             </div>
           )}
-          {references > 0 || locked ? (
-            <footer className="content-card-sources">
-              {references > 0 ? (
-                <span className="content-card-chip">
-                  <LinkSimple size={12} aria-hidden />
-                  {t("text.card.referenceCount", { "0": references })}
-                </span>
-              ) : null}
-              {locked ? (
-                <LockSimple className="content-card-locked" size={13} aria-label={t("canvas.card.locked")} />
-              ) : null}
-            </footer>
-          ) : null}
         </>
       )}
     </ArtifactCardFrame>
