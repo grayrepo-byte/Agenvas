@@ -292,8 +292,11 @@ try {
   const projectLayout = await page(() => {
     const nav = document.querySelector(".app-sidebar nav");
     const frames = [...document.querySelectorAll(".project-card .project-frame-outline")];
+    const longTitle = document.querySelector(".project-card-heading h3");
     return {
       navFits: nav.scrollHeight <= nav.clientHeight + 1,
+      titleClipped: longTitle.scrollWidth > longTitle.clientWidth,
+      fullNameOnHover: longTitle.querySelector("a").title.includes(longTitle.textContent),
       heights: [...document.querySelectorAll(".project-card")].map(card => card.getBoundingClientRect().height),
       aspects: frames.map(frame => {
         const { width, height } = frame.getBoundingClientRect();
@@ -303,6 +306,7 @@ try {
   });
   assert.ok(projectLayout.navFits, "All navigation groups fit at desktop height");
   assert.ok(Math.max(...projectLayout.heights) - Math.min(...projectLayout.heights) < 1, "Project rows align");
+  assert.ok(projectLayout.titleClipped && projectLayout.fullNameOnHover, "Truncated project names remain available");
   await move(".projects-filter-actions button[title]", true);
   await waitFor(() => !!document.querySelector('.projects-filter-actions button[aria-busy="true"]:disabled'));
   assert.equal(await page(() => document.querySelectorAll(".project-card").length), projectLayout.heights.length);

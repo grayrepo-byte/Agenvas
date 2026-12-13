@@ -93,6 +93,11 @@
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 282px), 1fr));
   gap: 20px;
 }
+/* Keep browsing rows equal without making every card as tall as an inline form or error. */
+.projects-grid[data-view="GRID"]:not(:has(.project-rename, .ui-notice)) {
+  grid-auto-rows: 1fr;
+  align-items: stretch;
+}
 .project-placeholder {
   border-radius: var(--ui-radius-lg);
   border: 1px solid var(--ui-border);
@@ -316,6 +321,14 @@
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+.projects-grid[data-view="GRID"] .project-card-heading {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.projects-grid[data-view="GRID"] .project-card-heading h3 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .project-card-meta {
   grid-column: 1;
   margin: 0;
@@ -439,6 +452,10 @@
   }
 }
 @container (max-width: 340px) {
+  .projects-grid[data-view="GRID"] .project-card-meta,
+  .projects-grid[data-view="GRID"] .project-card-meta time {
+    column-gap: 6px;
+  }
   .projects-grid[data-view="LIST"] .project-card-cover {
     display: none;
   }

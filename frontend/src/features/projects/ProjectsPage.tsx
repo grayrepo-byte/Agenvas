@@ -477,11 +477,15 @@ function ProjectCard({ project, scene, hidden }: { project: Project; scene: numb
           {editing ? (
             <ProjectFormat aspectRatio={project.aspectRatio} />
           ) : (
-            <h3>
+            <h3 title={archived ? project.name : undefined}>
               {archived ? (
                 project.name
               ) : (
-                <Link className="project-open" to={`/projects/${project.id}`} title={t("projects.openCanvas")}>
+                <Link
+                  className="project-open"
+                  to={`/projects/${project.id}`}
+                  title={`${project.name} · ${t("projects.openCanvas")}`}
+                >
                   {project.name}
                 </Link>
               )}

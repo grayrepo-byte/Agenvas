@@ -53,7 +53,7 @@ function project(
 let projects: Project[] = parameters.has("empty")
   ? []
   : [
-      project("coastal-letter", "海岸来信 · 品牌短片", "LANDSCAPE_16_9", "2026-10-21T07:45:00Z"),
+      project("coastal-letter", "海岸来信 · 品牌短片秋季特别篇 2026-10-21", "LANDSCAPE_16_9", "2026-10-21T07:45:00Z"),
       project("objects-in-light", "光与物 · 产品视觉", "SQUARE_1_1", "2026-10-20T15:20:00Z"),
       project("city-fragments", "城市切片 · 竖屏叙事", "PORTRAIT_9_16", "2026-10-19T10:40:00Z"),
       project("autumn-campaign", "秋日提案 · 视觉探索", "LANDSCAPE_16_9", "2026-10-18T04:10:00Z"),
