@@ -2,11 +2,16 @@ import { queryOptions, skipToken } from "@tanstack/react-query";
 import {
   getAssetMetadata,
   getMediaDraft,
+  getMediaSettings,
   listCanvasMediaVersions,
   type CanvasItem,
   type MediaDraft,
 } from "../../shared/api/client";
 import { readContentText } from "./artifactContent";
+
+export function mediaSettingsQueryOptions() {
+  return queryOptions({ queryKey: ["media-settings"], queryFn: getMediaSettings });
+}
 
 export function mediaDraftQueryOptions(projectId: string, canvasItemId: string) {
   return queryOptions({

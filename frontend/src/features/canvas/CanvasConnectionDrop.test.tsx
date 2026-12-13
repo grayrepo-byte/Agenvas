@@ -446,7 +446,7 @@ async function dropOn(nodeId: string | null, sourceId = "image-id-card") {
 
 describe("canvas connection drop target", () => {
   it("selects an image-input model before connecting when the default only supports text-to-image", async () => {
-    const settings = mediaSettings([textOnly, compatible], textOnly.id);
+    const settings = mediaSettings([textOnly, { ...compatible, supportedImageAspectRatios: ["3:4"] }], textOnly.id);
     let saved: SaveMediaDraftRequest | undefined;
     server.use(
       http.get("/api/v1/settings/media-connections", () => HttpResponse.json(settings)),
@@ -476,6 +476,7 @@ describe("canvas connection drop target", () => {
     await userEvent.setup().click(screen.getByRole("option", { name: "图片" }));
     await waitFor(() => expect(canvasConnections).toHaveLength(1));
     expect(saved?.capabilityId).toBe(compatible.id);
+    expect(placements[0]).toMatchObject({ x: 240, y: 160, width: 480, height: 640 });
     expect(canvasConnections[0]).toMatchObject({ sourceVersionId: imageVersionId, expectedTargetDraftVersion: 1 });
     expect(createdArtifacts).toHaveLength(1);
   });
@@ -541,6 +542,45 @@ describe("canvas connection drop target", () => {
     await userEvent.setup().click(screen.getByRole("button", { name: "重试" }));
     await waitFor(() => expect(canvasConnections).toHaveLength(1));
     expect(createdArtifacts).toHaveLength(1);
+  });
+
+  it("keeps ordinary creation available at the pointer when model settings cannot be read", async () => {
+    server.use(http.get("/api/v1/settings/media-connections", () => new HttpResponse(null, { status: 503 })));
+    await renderFlow();
+    fireEvent.doubleClick(screen.getByTestId("flow"), { clientX: 620, clientY: 400 });
+    await userEvent.setup().click(screen.getByRole("option", { name: "图片" }));
+    await waitFor(() => expect(placements).toHaveLength(1));
+    expect(placements[0]).toMatchObject({ x: 240, y: 160, width: 640, height: 360 });
+    expect(draftSaves).toHaveLength(0);
+  });
+
+  it("replays the same portrait placement even when the default changes before retry", async () => {
+    server.use(
+      http.get("/api/v1/settings/media-connections", () =>
+        HttpResponse.json(mediaSettings([{ ...compatible, supportedImageAspectRatios: ["9:16"] }])),
+      ),
+      http.post(
+        "/api/v1/projects/:projectId/canvas/commands",
+        async ({ request }) => {
+          const { commands } = (await request.json()) as { commands: CanvasCommand[] };
+          placements.push(...commands);
+          return HttpResponse.error();
+        },
+        { once: true },
+      ),
+    );
+    const client = await renderFlow();
+    fireEvent.doubleClick(screen.getByTestId("flow"), { clientX: 620, clientY: 400 });
+    await userEvent.setup().click(screen.getByRole("option", { name: "图片" }));
+    const retry = await screen.findByRole("button", { name: "重试" });
+    expect(placements[0]).toMatchObject({ x: 240, y: 160, width: 360, height: 640 });
+    server.use(http.get("/api/v1/settings/media-connections", () => HttpResponse.json(mediaSettings())));
+    client.setQueryData(["media-settings"], mediaSettings());
+    await userEvent.setup().click(retry);
+    await waitFor(() => expect(placements).toHaveLength(2));
+    expect(placements[1]).toEqual(placements[0]);
+    expect(createdArtifacts).toHaveLength(1);
+    expect(draftSaves).toHaveLength(0);
   });
 
   it("retries model initialization without creating or placing another node", async () => {

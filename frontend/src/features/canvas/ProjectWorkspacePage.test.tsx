@@ -458,11 +458,19 @@ describe("ProjectWorkspacePage", () => {
   });
 
   it.each([
-    { kind: "TEXT", label: "文字", content: { format: "PLAIN_TEXT", text: "" }, x: 290, y: 215 },
-    { kind: "IMAGE", label: "图片", content: null, x: 180, y: 170 },
-    { kind: "VIDEO", label: "视频", content: null, x: 180, y: 170 },
-    { kind: "AUDIO", label: "音频", content: null, x: 220, y: 200 },
-  ])("creates $kind directly from the empty canvas at its center", async ({ kind, label, content, x, y }) => {
+    {
+      kind: "TEXT",
+      label: "文字",
+      content: { format: "PLAIN_TEXT", text: "" },
+      x: 290,
+      y: 215,
+      width: 420,
+      height: 270,
+    },
+    { kind: "IMAGE", label: "图片", content: null, x: 320, y: 30, width: 360, height: 640 },
+    { kind: "VIDEO", label: "视频", content: null, x: 180, y: 30, width: 640, height: 640 },
+    { kind: "AUDIO", label: "音频", content: null, x: 220, y: 200, width: 560, height: 300 },
+  ])("creates $kind directly from the empty canvas at its center", async ({ kind, label, content, ...layout }) => {
     const creates = vi.fn();
     const placements = vi.fn();
     server.use(
@@ -470,6 +478,36 @@ describe("ProjectWorkspacePage", () => {
       http.get("/api/v1/auth/csrf", () => HttpResponse.json({ headerName: "X-XSRF-TOKEN", token: "test-token" })),
       projectProjection("Creation project"),
       canvasProjection(() => []),
+      http.get("/api/v1/settings/media-connections", () =>
+        HttpResponse.json({
+          connections: [
+            {
+              platform: "MOCK",
+              enabled: true,
+              capabilities: [
+                { id: "first", enabled: true, kind: "IMAGE_GENERATION", settings: {} },
+                {
+                  id: "portrait",
+                  enabled: true,
+                  kind: "IMAGE_GENERATION",
+                  supportedImageAspectRatios: ["AUTO", "9:16"],
+                  settings: { defaultParameters: { aspectRatio: "9:16" } },
+                },
+                {
+                  id: "square",
+                  enabled: true,
+                  kind: "VIDEO_GENERATION",
+                  settings: { defaultParameters: { aspectRatio: "1:1" } },
+                },
+              ],
+            },
+          ],
+          defaults: [
+            { kind: "IMAGE_GENERATION", capabilityId: "portrait" },
+            { kind: "VIDEO_GENERATION", capabilityId: "square" },
+          ],
+        }),
+      ),
       http.post("/api/v1/projects/:projectId/artifacts", async ({ request }) => {
         creates(await request.json());
         return HttpResponse.json({ id: "created-artifact" }, { status: 201 });
@@ -502,8 +540,7 @@ describe("ProjectWorkspacePage", () => {
         expect.objectContaining({
           type: "PLACE_ARTIFACT",
           artifactId: "created-artifact",
-          x,
-          y,
+          ...layout,
         }),
       ],
     });

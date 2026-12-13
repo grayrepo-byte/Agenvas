@@ -31,7 +31,6 @@ import {
   createArtifact,
   getDirectMediaQueueStatus,
   assetThumbnailUrl,
-  getMediaSettings,
   getAssetMetadata,
   listArtifactVersions,
   listArtifacts,
@@ -63,6 +62,7 @@ import {
 import { t, useLocale } from "../../shared/i18n";
 import { estimatedMediaCost } from "../../shared/mediaPricing";
 import { mediaDraftPricingInputs } from "./mediaDraftPricing";
+import { mediaSettingsQueryOptions } from "./mediaDisplay";
 import { isAudioFile, isVideoFile, MEDIA_FILE_ACCEPT } from "../../shared/mediaFiles";
 import { LoadingState as CanvasLoadingState } from "../../shared/ui/LoadingState";
 import { OptionContent } from "../../shared/ui/OptionContent";
@@ -119,6 +119,7 @@ import {
   QUALITY_OPTIONS,
   QUALITY_LABELS,
   GENERATION_COUNT_OPTIONS,
+  mediaDraftCapabilities,
   normalizedImageParameters,
   normalizedVideoParameters,
   preferredImageVideoMode,
@@ -388,7 +389,7 @@ export function MediaDraftEditor({
       queryFn: () => listArtifactVersions(artifact.projectId, candidate.id),
     })),
   });
-  const settings = useQuery({ queryKey: ["media-settings"], queryFn: getMediaSettings });
+  const settings = useQuery(mediaSettingsQueryOptions());
   const tasksKey = ["direct-media-tasks", artifact.projectId, canvasItemId] as const;
   const directTasks = useQuery({
     queryKey: tasksKey,
@@ -456,21 +457,10 @@ export function MediaDraftEditor({
   const [assetSelection, setAssetSelection] = useState<string[]>([]);
   const [assetSelectionError, setAssetSelectionError] = useState<Error | null>(null);
   const id = useId();
-  const mediaKind = artifact.kind === "IMAGE" ? "IMAGE_GENERATION" : isAudio ? "AUDIO_GENERATION" : "VIDEO_GENERATION";
-  const availableCapabilities = (settings.data?.connections ?? [])
-    .filter(connection => connection.enabled && connection.platform !== "LOCAL")
-    .flatMap(connection =>
-      connection.capabilities
-        .filter(capability => capability.enabled && capability.kind === mediaKind)
-        .map(capability => ({
-          ...capability,
-          connectionName: connection.name,
-          mock: connection.platform === "MOCK",
-        })),
-    );
-  const defaultCapabilityId = settings.data?.defaults.find(item => item.kind === mediaKind)?.capabilityId;
-  const chosenCapability = availableCapabilities.find(
-    item => item.id === (fields?.capabilityId ?? defaultCapabilityId),
+  const { availableCapabilities, chosenCapability } = mediaDraftCapabilities(
+    settings.data,
+    artifact.kind,
+    fields?.capabilityId,
   );
 
   const runningHub = chosenCapability?.settings.runningHub;

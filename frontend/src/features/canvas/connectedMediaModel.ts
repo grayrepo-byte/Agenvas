@@ -1,5 +1,5 @@
 import type { Artifact, MediaCapability, MediaSettings } from "../../shared/api/client";
-import { preferredImageVideoMode, type MediaDraftFields } from "./mediaDraftCapability";
+import { mediaDraftCapabilities, preferredImageVideoMode, type MediaDraftFields } from "./mediaDraftCapability";
 import { activeWorkflowMediaFields, workflowDefinition } from "./workflowDraft";
 
 export type ConnectedMediaModel = Pick<
@@ -62,15 +62,8 @@ export function connectedMediaModel(
   sourceKind: Artifact["kind"],
 ): ConnectedMediaModel | null {
   if (kind === "TEXT") return null;
-  const mediaKind = `${kind}_GENERATION`;
-  const candidates = settings.connections
-    .filter(connection => connection.enabled && connection.platform !== "LOCAL")
-    .flatMap(connection =>
-      connection.capabilities.filter(capability => capability.enabled && capability.kind === mediaKind),
-    );
-  const defaultId = settings.defaults.find(item => item.kind === mediaKind)?.capabilityId;
-  const preferred = candidates.find(capability => capability.id === defaultId);
-  for (const capability of preferred ? [preferred, ...candidates.filter(item => item.id !== defaultId)] : candidates) {
+  const { availableCapabilities: candidates, chosenCapability: preferred } = mediaDraftCapabilities(settings, kind);
+  for (const capability of preferred ? [preferred, ...candidates.filter(item => item !== preferred)] : candidates) {
     const fields = connectionFields(capability, kind, sourceKind);
     if (fields) return fields;
   }

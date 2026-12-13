@@ -306,8 +306,10 @@ function mediaModel(kind: "IMAGE" | "VIDEO" | "AUDIO", acceptsImage = true): Med
     settings: {},
   };
 }
+const defaultImageModel = mediaModel("IMAGE", false);
+const videoModel = mediaModel("VIDEO");
 const mediaSettings: MediaSettings = {
-  defaults: [{ kind: "IMAGE_GENERATION", capabilityId: mediaModel("IMAGE", false).id, version: 0 }],
+  defaults: [{ kind: "IMAGE_GENERATION", capabilityId: defaultImageModel.id, version: 0 }],
   connections: [
     {
       id: "synthetic-provider",
@@ -320,10 +322,16 @@ const mediaSettings: MediaSettings = {
       keyMask: null,
       connectivityStatus: "NOT_CHECKED",
       realGenerationTested: false,
-      capabilities: [mediaModel("IMAGE", false), mediaModel("IMAGE"), mediaModel("VIDEO"), mediaModel("AUDIO")],
+      capabilities: [defaultImageModel, mediaModel("IMAGE"), videoModel, mediaModel("AUDIO")],
     },
   ],
 };
+if (options.has("empty-creation")) {
+  defaultImageModel.supportedImageAspectRatios = ["AUTO", "9:16"];
+  defaultImageModel.settings.defaultParameters = { aspectRatio: "9:16" };
+  videoModel.settings.defaultParameters = { aspectRatio: "1:1" };
+  mediaSettings.defaults.push({ kind: "VIDEO_GENERATION", capabilityId: videoModel.id, version: 0 });
+}
 function mediaDraft(canvasItemId: string): MediaDraft {
   return (
     mediaDrafts.get(canvasItemId) ?? {
@@ -871,7 +879,10 @@ window.fetch = async (input, init) => {
   else if (path.endsWith("/settings/diagnostics")) value = { llmMode: "MOCK" };
   else if (path.endsWith("/settings/media-connections"))
     value =
-      options.has("prompt-links") || options.has("connection-drop") || options.has("editor-close")
+      options.has("prompt-links") ||
+      options.has("connection-drop") ||
+      options.has("editor-close") ||
+      options.has("empty-creation")
         ? mediaSettings
         : { connections: [], defaults: [] };
   else if (path.endsWith("/settings/media-functions")) value = [];

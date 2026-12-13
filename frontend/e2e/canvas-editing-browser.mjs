@@ -1570,6 +1570,10 @@ async function runShortcutRegression(baseUrl) {
 }
 async function runEmptyCreationRegression(baseUrl) {
   await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  const defaultFrames = {
+    图片: { ratio: "9:16", width: 360, height: 640 },
+    视频: { ratio: "1:1", width: 640, height: 640 },
+  };
   for (const name of ["文字", "图片", "音频", "视频"]) {
     await cdp("Page.navigate", { url: new URL(`${route}?locale=zh&empty-creation=1`, baseUrl).href });
     await waitFor(() => document.querySelectorAll(".canvas-empty-types button").length === 4);
@@ -1591,6 +1595,15 @@ async function runEmptyCreationRegression(baseUrl) {
     if (name === "视频") await clickNamed("button", "canvas.workspace.zoomIn");
     const before = await page(() => document.querySelector(".react-flow__viewport").style.transform);
     await click(await namedSelector(".canvas-empty-types button", name));
+    const frame = defaultFrames[name];
+    if (frame)
+      await waitFor(
+        ratio =>
+          document
+            .querySelector(".workspace-media-editor .media-draft-parameters-anchor > button")
+            ?.textContent.includes(ratio),
+        frame.ratio,
+      );
     await waitFor(() => {
       const node = document.querySelector(".react-flow__node");
       const canvas = document.querySelector(".react-flow");
@@ -1601,9 +1614,12 @@ async function runEmptyCreationRegression(baseUrl) {
     });
     await page(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const after = await page(() => {
-      const node = document.querySelector(".react-flow__node").getBoundingClientRect();
+      const element = document.querySelector(".react-flow__node");
+      const node = element.getBoundingClientRect();
       const canvas = document.querySelector(".react-flow").getBoundingClientRect();
       return {
+        width: element.offsetWidth,
+        height: element.offsetHeight,
         dx: node.x + node.width / 2 - canvas.x - canvas.width / 2,
         dy: node.y + node.height / 2 - canvas.y - canvas.height / 2,
         viewport: document.querySelector(".react-flow__viewport").style.transform,
@@ -1614,11 +1630,16 @@ async function runEmptyCreationRegression(baseUrl) {
       `The first ${name} card must stay centered: ${JSON.stringify(after)}`,
     );
     assert.equal(after.viewport, before, "Creating a centered card must not move the empty canvas viewport");
-    assert.equal((await evidence()).items.length, 1);
+    const { items } = await evidence();
+    assert.equal(items.length, 1);
+    if (frame) {
+      assert.deepEqual([items[0].width, items[0].height], [frame.width, frame.height], `Saved ${name} size`);
+      assert.deepEqual([after.width, after.height], [frame.width, frame.height], `Rendered ${name} size`);
+    }
   }
   assert.deepEqual(runtimeErrors, []);
   console.log(
-    "Empty canvas creation passed: first text/image/audio/video card remains centered, visible and persisted without a viewport jump; synthetic only",
+    "Empty canvas creation passed with centered cards, stable viewport and matching 9:16 image and 1:1 video defaults. Synthetic only.",
   );
 }
 

@@ -72,7 +72,6 @@ import {
   disconnectCanvasConnection,
   getCurrentUser,
   getMediaDraft,
-  getMediaSettings,
   getProject,
   getProjectSnapshot,
   listCanvasConnections,
@@ -132,7 +131,7 @@ import {
   projectCanvasRelations,
 } from "./canvasRelations";
 import { CANVAS_SELECTION_MODE, useCanvasStore } from "./canvasStore";
-import { CANVAS_MAX_SIZE, imageNodeResizeBounds, projectImageNodeSize } from "./imageNodeLayout";
+import { CANVAS_MAX_SIZE, imageDraftAspectRatio, imageNodeResizeBounds, projectImageNodeSize } from "./imageNodeLayout";
 import {
   AUDIO_CARD_HEIGHT,
   AUDIO_CARD_WIDTH,
@@ -172,6 +171,8 @@ import { hasOpenCanvasEditingOverlay, resolveCanvasEditingShortcut } from "./can
 import { CanvasEditingContext, canvasItemPresentation } from "./useCanvasEditing";
 import { CANVAS_EDIT_ITEM_LIMIT, useCanvasOrganization } from "./useCanvasOrganization";
 import { connectedMediaModel, type ConnectedMediaModel } from "./connectedMediaModel";
+import { initialMediaAspectRatio, mediaDraftCapabilities } from "./mediaDraftCapability";
+import { mediaSettingsQueryOptions } from "./mediaDisplay";
 import { fieldsFromMediaDraft } from "./useMediaDraftSession";
 
 type LayoutPatch = Pick<ResizeParams, "x" | "y" | "width" | "height"> & { groupId?: string | null };
@@ -236,6 +237,11 @@ const ARTIFACT_LABELS: Record<Artifact["kind"], string> = {
     return t("common.audio");
   },
 };
+
+// Toolbar and empty-canvas actions center the final frame. Pointer and group actions anchor its top left.
+function creationOrigin(point: CreationPoint, size: { width: number; height: number }, centerAtPoint: boolean) {
+  return centerAtPoint ? { ...point, x: point.x - size.width / 2, y: point.y - size.height / 2 } : point;
+}
 
 function focusArtifactEditor() {
   document
@@ -484,6 +490,8 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
     itemId: string;
     title: string;
     artifactId?: string;
+    placement?: CreationPoint & { width: number; height: number; zIndex: number };
+    initialModel?: ConnectedMediaModel;
   } | null>(null);
   const drafts = useCanvasStore(state => state.drafts);
   const [draggingIds, setDraggingIds] = useState<string[]>([]);
@@ -707,15 +715,17 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
     mutationFn: async ({
       kind,
       point,
+      centerAtPoint = false,
       director = false,
       connectionSource,
     }: {
       kind: "IMAGE" | "VIDEO" | "AUDIO";
       point: CreationPoint;
+      centerAtPoint?: boolean;
       director?: boolean;
       connectionSource?: ConnectionSource;
     }) => {
-      const fingerprint = JSON.stringify({ projectId, kind, point, director, connectionSource });
+      const fingerprint = JSON.stringify({ projectId, kind, point, centerAtPoint, director, connectionSource });
       if (mediaProgress.current?.fingerprint !== fingerprint) {
         mediaProgress.current = {
           fingerprint,
@@ -725,15 +735,33 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
         };
       }
       const pending = mediaProgress.current;
-      let initialModel: ConnectedMediaModel | undefined;
-      if (connectionSource) {
-        const source = queryClient
-          .getQueryData<Canvas>(["canvas", projectId])
-          ?.items.find(item => item.id === connectionSource.sourceCanvasItemId);
-        const settings = await queryClient.fetchQuery({ queryKey: ["media-settings"], queryFn: getMediaSettings });
-        const model = source?.artifact && connectedMediaModel(settings, kind, source.artifact.kind);
-        if (!model) throw new CanvasConnectionError(t("canvas.workspace.noCompatibleModel"));
-        initialModel = model;
+      if (!pending.placement) {
+        let size = DEFAULT_ARTIFACT_CARD_SIZES[kind];
+        if (connectionSource || (!director && kind !== "AUDIO")) {
+          const settingsQuery = mediaSettingsQueryOptions();
+          // Only a connected creation requires a verified compatible model.
+          const settings = connectionSource
+            ? await queryClient.fetchQuery(settingsQuery)
+            : await queryClient
+                .fetchQuery({ ...settingsQuery, retry: false })
+                .catch(() => queryClient.getQueryData(settingsQuery.queryKey));
+          if (connectionSource) {
+            const source = queryClient
+              .getQueryData<Canvas>(["canvas", projectId])
+              ?.items.find(item => item.id === connectionSource.sourceCanvasItemId);
+            const model = settings && source?.artifact && connectedMediaModel(settings, kind, source.artifact.kind);
+            if (!model) throw new CanvasConnectionError(t("canvas.workspace.noCompatibleModel"));
+            pending.initialModel = model;
+          }
+          const { chosenCapability } = mediaDraftCapabilities(settings, kind, pending.initialModel?.capabilityId);
+          size = projectImageNodeSize(size, imageDraftAspectRatio(initialMediaAspectRatio(chosenCapability)));
+        }
+        // A lost placement acknowledgement must replay identical geometry even if model defaults change.
+        pending.placement = {
+          ...creationOrigin(point, size, centerAtPoint),
+          ...size,
+          zIndex: canvas.data?.items.length ?? 0,
+        };
       }
       if (!pending.artifactId) {
         const artifact = await createArtifact(
@@ -743,21 +771,16 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
         );
         pending.artifactId = artifact.id;
       }
-      const index = canvas.data?.items.length ?? 0;
       const saved = await saveCanvasCommands(queryClient, projectId, [
         {
           type: "PLACE_ARTIFACT",
           itemId: pending.itemId,
           artifactId: pending.artifactId,
-          x: point.x,
-          y: point.y,
-          groupId: point.groupId,
-          ...DEFAULT_ARTIFACT_CARD_SIZES[kind],
-          zIndex: index,
+          ...pending.placement,
           locked: false,
         },
       ]);
-      return { saved, itemId: pending.itemId, director, initialModel };
+      return { saved, itemId: pending.itemId, director, initialModel: pending.initialModel };
     },
     ...canvasMutationFeedback,
     onSuccess: ({ saved, itemId, director, initialModel }, { connectionSource }) => {
@@ -1718,17 +1741,15 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
     if (!point) return;
     const source = creationMenu?.connectionSource;
     if (source === null || (source && kind === "TEXT")) return;
-    // Center toolbar/empty-state creations without moving the viewport. Pointer placements
-    // retain their original top-left anchor so double-clicking remains spatially predictable.
-    const size = DEFAULT_ARTIFACT_CARD_SIZES[kind];
-    const origin = centerAtPoint ? { x: point.x - size.width / 2, y: point.y - size.height / 2 } : point;
     setCreationMenu(null);
     setPaneMenu(null);
     setResourcesOpen(false);
     const create = () => {
       if (kind === "TEXT") {
-        if (!addTextCard.isPending) addTextCard.mutate({ point: origin });
-      } else if (!addBlankMedia.isPending) addBlankMedia.mutate({ kind, point: origin, connectionSource: source });
+        if (!addTextCard.isPending)
+          addTextCard.mutate({ point: creationOrigin(point, DEFAULT_ARTIFACT_CARD_SIZES.TEXT, centerAtPoint) });
+      } else if (!addBlankMedia.isPending)
+        addBlankMedia.mutate({ kind, point, centerAtPoint, connectionSource: source });
     };
     // Creating inside a folded group first expands it through the ordinary edit command.
     // Failure stops creation; retries of placement keep the original group and coordinates.
@@ -2656,14 +2677,9 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                 size="icon-sm"
                 aria-label={t("director.title")}
                 disabled={addBlankMedia.isPending || !canvas.isSuccess}
-                onClick={() => {
-                  const center = canvasCenter();
-                  addBlankMedia.mutate({
-                    kind: "IMAGE",
-                    point: { x: center.x - VISUAL_MEDIA_CARD_WIDTH / 2, y: center.y - VISUAL_MEDIA_CARD_HEIGHT / 2 },
-                    director: true,
-                  });
-                }}
+                onClick={() =>
+                  addBlankMedia.mutate({ kind: "IMAGE", point: canvasCenter(), centerAtPoint: true, director: true })
+                }
               >
                 <Cube />
               </Button>
