@@ -144,6 +144,13 @@
 .auth-card [data-slot="input-group"]:focus-within {
   border-color: var(--ui-focus-border);
 }
+/* The group owns the background, even while the autofill color fades out on edit. */
+.auth-card [data-slot="input-group"] > [data-slot="input"] {
+  background-clip: text;
+}
+.auth-card [data-slot="input"]:is(:autofill, :-webkit-autofill) {
+  -webkit-text-fill-color: var(--ui-text);
+}
 .auth-card [data-slot="input"],
 .auth-card [data-slot="field-label"] {
   font-size: 14px;
