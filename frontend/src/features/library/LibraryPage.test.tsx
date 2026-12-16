@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { http, HttpResponse } from "msw";
@@ -82,7 +82,60 @@ it("removes the matching-asset count and keeps refresh with the filters", async 
   expect(screen.getByRole("tab", { name: "全部资源" })).toBeInTheDocument();
 });
 
-it("shows audio with a placeholder and hides only text in both asset-page lists", async () => {
+it.each(["我的资产", "回收站"])(
+  "clears all restrictions in %s without changing sorting or leaving the tab",
+  async tab => {
+    const requests: URLSearchParams[] = [];
+    server.use(
+      http.get("/api/v1/auth/me", () => HttpResponse.json({ id: "admin", loginName: "admin", role: "ADMIN" })),
+      http.get("/api/v1/library/entries", ({ request }) => {
+        requests.push(new URL(request.url).searchParams);
+        return HttpResponse.json({ items: [], total: 0, nextCursor: null, categoryCounts: {} });
+      }),
+    );
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <MemoryRouter>
+          <LibraryPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("tab", { name: tab }));
+    const search = screen.getByRole("searchbox", { name: "搜索资产" });
+    const favorite = screen.getByRole("button", { name: "只看收藏" });
+    const sort = screen.getByRole("combobox", { name: "排序" });
+    await user.click(sort);
+    await user.click(screen.getByRole("option", { name: "名称" }));
+    expect(screen.queryByRole("button", { name: "清除筛选" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "场景 (0)" }));
+    await user.click(screen.getByRole("combobox", { name: "媒体类型" }));
+    await user.click(screen.getByRole("option", { name: "图片" }));
+    await user.click(favorite);
+    await user.type(search, "夜");
+    await screen.findByText("没有匹配的资产");
+    expect(favorite).toHaveAttribute("aria-pressed", "true");
+    expect(Object.fromEntries(requests.at(-1)!)).toMatchObject({
+      category: "SCENE",
+      kind: "IMAGE",
+      favorite: "true",
+      sort: "NAME",
+      query: "夜",
+    });
+    await user.click(screen.getByText("清除筛选"));
+    expect(search).toHaveFocus();
+    expect(search).toHaveValue("");
+    expect(favorite).toHaveAttribute("aria-pressed", "false");
+    expect(sort).toHaveTextContent("名称");
+    expect(screen.getByRole("radio", { name: "全部" })).toBeChecked();
+    expect(screen.getByRole("combobox", { name: "媒体类型" })).toHaveTextContent("全部类型");
+    expect(screen.getByRole("tab", { name: tab })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByText(tab === "回收站" ? "回收站为空" : "还没有资产")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "清除筛选" })).not.toBeInTheDocument();
+  },
+);
+
+it("distinguishes missing, failed and audio previews while hiding text in both asset-page lists", async () => {
   const requests: URL[] = [];
   const base = {
     category: "OTHER",
@@ -99,7 +152,7 @@ it("shows audio with a placeholder and hides only text in both asset-page lists"
       requests.push(new URL(request.url));
       return HttpResponse.json({
         items: [
-          { ...base, id: "image", name: "图片结果", kind: "IMAGE" },
+          { ...base, id: "image", name: "图片结果", kind: "IMAGE", hasThumbnail: true },
           { ...base, id: "video", name: "视频结果", kind: "VIDEO" },
           { ...base, id: "text", name: "文字结果", kind: "TEXT", textContent: { format: "PLAIN_TEXT", text: "文字" } },
           { ...base, id: "audio", name: "音频结果", kind: "AUDIO", hasThumbnail: true },
@@ -120,8 +173,12 @@ it("shows audio with a placeholder and hides only text in both asset-page lists"
   const user = userEvent.setup();
   for (const tab of ["我的资产", "回收站"]) {
     await user.click(await screen.findByRole("tab", { name: tab }));
-    await screen.findByRole("button", { name: "查看 图片结果" });
-    expect(screen.getByRole("button", { name: "查看 视频结果" })).toBeInTheDocument();
+    const image = await screen.findByRole("button", { name: "查看 图片结果" });
+    fireEvent.error(within(image).getByAltText(""));
+    expect(within(image).getByTitle("预览暂不可用")).toBeInTheDocument();
+    const video = screen.getByRole("button", { name: "查看 视频结果" });
+    expect(video.querySelector(".ui-placeholder-icon")).toBeInTheDocument();
+    expect(within(video).queryByTitle("预览暂不可用")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "查看 文字结果" })).not.toBeInTheDocument();
     const audio = screen.getByRole("button", { name: "查看 音频结果" });
     expect(audio.querySelector("img")).toBeNull();

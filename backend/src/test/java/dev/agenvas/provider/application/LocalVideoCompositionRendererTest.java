@@ -200,6 +200,106 @@ class LocalVideoCompositionRendererTest {
     }
 
     @Test
+    void mixedStillAndVideoUseExactFrameBoundariesAndPerShotOriginalSound() throws Exception {
+        Path still = temp.resolve("comic-frame.png");
+        var image = new java.awt.image.BufferedImage(160, 90, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        var pixels = image.createGraphics();
+        try {
+            pixels.setColor(java.awt.Color.RED);
+            pixels.fillRect(0, 0, image.getWidth(), image.getHeight());
+        } finally {
+            pixels.dispose();
+        }
+        assertThat(javax.imageio.ImageIO.write(image, "png", still.toFile())).isTrue();
+        Path video = video("comic-video.mp4", "2", true, "1");
+        Path voice = audio("comic-voice.wav", "1.35", "1");
+        UUID stillId = UUID.randomUUID(), videoId = UUID.randomUUID(), voiceId = UUID.randomUUID();
+        ObjectNode request = request("BACKGROUND");
+        request.putObject("output").put("aspectRatio", "9:16");
+        request.withArray("shots").addObject().put("imageVersionId", stillId.toString()).put("durationMs", 1050)
+                .put("allowDialogueCarry", true)
+                .putArray("lines").addObject().put("audioVersionId", voiceId.toString()).put("startMs", 100);
+        addShot(request, videoId, 1000).put("keepAudio", false);
+        addShot(request, videoId, 1000).put("keepAudio", true);
+        var sources = Map.of(stillId, new LocalVideoCompositionRenderer.Source(still, 0, "png"),
+                videoId, source(video, 2000), voiceId, source(voice, 1350));
+
+        var preview = renderer.preview(request, sources, scratch("comic-preview"));
+        assertThat(preview.path("frames").asInt()).isEqualTo(91);
+        assertThat(preview.at("/shots/0/imageVersionId").asText()).isEqualTo(stillId.toString());
+        assertThat(preview.at("/shots/0/videoVersionId").isMissingNode()).isTrue();
+        assertThat(preview.at("/shots/0/lines/0/startMs").asInt()).isEqualTo(100);
+        assertThat(preview.at("/shots/1/timelineStartMs").asInt()).isEqualTo(1033);
+        assertThat(preview.at("/shots/2/keepAudio").booleanValue()).isTrue();
+
+        var result = renderer.render(request, sources, scratch("comic-render"), () -> false, () -> {
+        });
+        assertThat(result.schedule().path("width").asInt()).isEqualTo(720);
+        assertThat(result.schedule().path("height").asInt()).isEqualTo(1280);
+        assertThat(result.schedule().at("/shots/0/imageVersionId").asText()).isEqualTo(stillId.toString());
+        assertThat(result.schedule().at("/shots/0/lines/0/endMs").asInt()).isBetween(1440, 1460);
+        assertThat(result.schedule().at("/shots/1/lines")).isEmpty();
+        for (int frame : List.of(30, 31)) {
+            Path frameFile = temp.resolve("comic-output-" + frame + ".png");
+            tools.ffmpeg(List.of("-v", "error", "-i", result.path().toString(), "-vf", "select=eq(n\\," + frame + ")",
+                    "-frames:v", "1", "-y", frameFile.toString()));
+            var rendered = javax.imageio.ImageIO.read(frameFile.toFile());
+            var centre = new java.awt.Color(rendered.getRGB(rendered.getWidth() / 2, rendered.getHeight() / 2));
+            if (frame == 30)
+                assertThat(centre.getRed()).isGreaterThan(200);
+            else {
+                assertThat(centre.getRed()).isLessThan(20);
+                assertThat(centre.getBlue()).isGreaterThan(80);
+            }
+        }
+        byte[] pcm = decodeAudio(result.path(), "comic-output.pcm");
+        assertThat(positiveCrossings(pcm, 300, 400)).isBetween(64, 68);
+        assertThat(positiveCrossings(pcm, 1150, 1250)).isBetween(64, 68);
+        assertThat(rms(pcm, 1600, 1900)).isLessThan(0.001);
+        assertThat(rms(pcm, 2300, 2700)).isGreaterThan(0.04);
+    }
+
+    @Test
+    void requiredOriginalAudioMustBeAudibleInTheSelectedRange() throws Exception {
+        Path noTrack = video("without-audio.mp4", "1.5", false, null);
+        Path silentTrack = video("silent-audio.mp4", "1.5", true, "0");
+        Path audibleTrack = video("audible-audio.mp4", "1.5", true, "1");
+        UUID version = UUID.randomUUID();
+        var request = request("MUTE");
+        var shot = addShot(request, version, 1000).put("keepAudio", true).put("requireOriginalAudio", true);
+        assertThatThrownBy(() -> renderer.preview(request, Map.of(version, source(noTrack, 1500)),
+                scratch("no-audio-preview"))).isInstanceOf(LocalVideoCompositionRenderer.OriginalAudioMissing.class);
+        assertThatThrownBy(() -> renderer.render(request, Map.of(version, source(silentTrack, 1500)),
+                scratch("silent-audio-render"), () -> false, () -> {
+                }))
+                .isInstanceOf(LocalVideoCompositionRenderer.OriginalAudioMissing.class);
+        var audible = renderer.preview(request, Map.of(version, source(audibleTrack, 1500)),
+                scratch("audible-audio-preview"));
+        assertThat(audible.path("durationMs").asInt()).isEqualTo(1000);
+        assertThat(audible.at("/shots/0/originalDialogue/0/startMs").asInt(-1)).isNotNegative();
+        assertThat(audible.at("/shots/0/originalDialogue/0/endMs").asInt()).isBetween(1, 1000);
+        shot.remove("requireOriginalAudio");
+        var optional = renderer.preview(request, Map.of(version, source(noTrack, 1500)), scratch("optional-audio"));
+        assertThat(optional.path("durationMs").asInt()).isEqualTo(1000);
+    }
+
+    @Test
+    void aDubCannotCarryOverTheNextClipWithRequiredOriginalDialogue() throws Exception {
+        Path first = video("dubbed.mp4", "1", false, null);
+        Path second = video("native.mp4", "1", true, "1");
+        Path voice = audio("long-dub.wav", "1.35", "1");
+        UUID firstId = UUID.randomUUID(), secondId = UUID.randomUUID(), voiceId = UUID.randomUUID();
+        var request = request("MUTE");
+        addShot(request, firstId, 1000).put("allowDialogueCarry", true).withArray("lines").addObject()
+                .put("audioVersionId", voiceId.toString());
+        addShot(request, secondId, 1000).put("keepAudio", true).put("requireOriginalAudio", true);
+        var sources = Map.of(firstId, source(first, 1000), secondId, source(second, 1000), voiceId,
+                source(voice, 1350));
+        assertThatThrownBy(() -> renderer.preview(request, sources, scratch("required-original-boundary")))
+                .isInstanceOf(VideoCompositionPlanner.DoesNotFit.class);
+    }
+
+    @Test
     void sixCroppedClipsHaveExactlySixtySecondsIncludingTheAacTail() throws Exception {
         Path source = video("fractional-source.mp4", "10.125", false, null);
         UUID videoId = UUID.randomUUID();
@@ -345,6 +445,71 @@ class LocalVideoCompositionRendererTest {
         assertThat(rms(pcm, 200, 700)).isGreaterThan(0.01);
         assertThat(rms(pcm, 1800, 2500)).isLessThan(0.0001);
         assertThat(result.schedule().path("durationMs").asInt()).isEqualTo(3000);
+    }
+
+    @Test
+    void pictureScanFollowsFinalTimingWithoutRetainingItsSamplesOrBlockingDownload() throws Exception {
+        UUID held = UUID.randomUUID(), black = UUID.randomUUID(), moving = UUID.randomUUID();
+        Path stillVideo = video("hold.mp4", "2", false, null);
+        Path dark = temp.resolve("dark.mp4"), live = temp.resolve("move.mp4");
+        for (var path : List.of(dark, live)) {
+            String input = path.equals(dark) ? "color=c=black" : "testsrc2";
+            tools.ffmpeg(List.of("-v", "error", "-f", "lavfi", "-i", input + (path.equals(dark) ? ":" : "=")
+                    + "s=160x90:r=30:d=3", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-y", path.toString()));
+        }
+        ObjectNode request = request("MUTE").put("reviewPictures", true);
+        addShot(request, held, 1500).put("speed", .5);
+        addShot(request, black, 2710);
+        addShot(request, moving, 3000);
+        Path work = scratch("review");
+        var result = renderer.render(request, Map.of(held, source(stillVideo, 2000), black, source(dark, 3000),
+                moving, source(live, 3000)), work, () -> false, () -> {
+                });
+        assertThat(result.path()).isNotEmptyFile();
+        assertThat(result.schedule().at("/shots/0/pictureReview/status").asText()).isEqualTo("STATIC");
+        assertThat(result.schedule().at("/shots/0/pictureReview/endMs").asInt()).isEqualTo(3000);
+        assertThat(result.schedule().at("/shots/1/pictureReview/status").asText()).isEqualTo("BLACK");
+        assertThat(result.schedule().at("/shots/1/pictureReview/endMs").asInt()).isEqualTo(2700);
+        assertThat(result.schedule().at("/shots/2/pictureReview/status").asText()).isEqualTo("CLEAR");
+        assertThat(result.schedule().path("durationMs").asInt()).isEqualTo(8700);
+        assertThat(work.resolve("review.gray")).doesNotExist();
+    }
+
+    @Test
+    void checkedScoreLoopsUnderOriginalSpeechThenRecoversAndFadesWithoutChangingTheCut() throws Exception {
+        Path source = video("quiet-clip.mp4", "2", false, null);
+        Path dialogue = video("speech-clip.mp4", "1", true, "1");
+        Path score = audio("theme.wav", "1", "1");
+        UUID silent = UUID.randomUUID(), speech = UUID.randomUUID(), music = UUID.randomUUID();
+        ObjectNode request = request("MUTE");
+        addShot(request, silent, 1000);
+        addShot(request, speech, 1000).put("keepAudio", true).put("requireOriginalAudio", true);
+        addShot(request, silent, 2000);
+        request.putObject("music").put("audioVersionId", music.toString()).put("volume", 0.5).put("smartMix", true);
+        var result = renderer.render(request, Map.of(silent, source(source, 2000), speech, source(dialogue, 1000),
+                music, source(score, 1000)), scratch("loop-render"), () -> false, () -> {
+                });
+        assertThat(result.schedule().at("/music/smartMix").asBoolean()).isTrue();
+        assertThat(result.schedule().path("durationMs").asInt()).isEqualTo(4000);
+        byte[] pcm = decodeAudio(result.path(), "loop-result.pcm");
+        double normal = toneLevel(pcm, 200, 700);
+        assertThat(normal).isGreaterThan(.005);
+        assertThat(toneLevel(pcm, 1200, 1700) / normal).isBetween(.38, .53);
+        assertThat(toneLevel(pcm, 2500, 2800) / normal).isBetween(.88, 1.12);
+        assertThat(toneLevel(pcm, 3850, 3950) / normal).isLessThan(.22);
+    }
+
+    // Isolate the 660 Hz melody from the concurrently playing 440 Hz dialogue fixture.
+    private double toneLevel(byte[] pcm, int startMs, int endMs) {
+        var data = java.nio.ByteBuffer.wrap(pcm).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        double sin = 0, cos = 0;
+        for (int index = startMs * 8; index < endMs * 8; index++) {
+            double sample = data.getShort(index * 2) / 32768.0;
+            double phase = 2 * Math.PI * 660 * index / 8000.0;
+            sin += sample * Math.sin(phase);
+            cos += sample * Math.cos(phase);
+        }
+        return Math.hypot(sin, cos) / (8 * (endMs - startMs));
     }
 
     @Test

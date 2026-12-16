@@ -463,18 +463,8 @@
   max-height: 90px;
   overflow: auto;
 }
-.video-edit-spinner {
-  animation: video-edit-spin 1s linear infinite;
-}
-@keyframes video-edit-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .video-edit-spinner {
-    animation: none;
-  }
+.video-edit-status > .ui-activity {
+  color: var(--ui-accent-text);
 }
 @media (max-width: 1100px) {
   .video-edit-workspace {

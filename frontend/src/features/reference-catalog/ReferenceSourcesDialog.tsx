@@ -9,6 +9,7 @@ import {
   type ReferenceSource,
 } from "../../shared/api/referenceCatalog";
 import { t, useLocale } from "../../shared/i18n";
+import { LoadingState } from "../../shared/ui/LoadingState";
 import { Dialog } from "../../shared/ui/Dialog";
 import { Select } from "../../shared/ui/Select";
 import { Notice } from "../../shared/ui/PagePrimitives";
@@ -164,7 +165,7 @@ export function ReferenceSourcesDialog({
             ))}
         </Select>
       </Field>
-      {sources.isPending ? <p role="status">{t("common.loading")}</p> : null}
+      {sources.isPending ? <LoadingState compact label={t("common.loading")} /> : null}
       {sources.error ? (
         <Notice tone="danger">
           <p>{sources.error.message}</p>
@@ -173,7 +174,7 @@ export function ReferenceSourcesDialog({
           </Button>
         </Notice>
       ) : null}
-      {load.isPending ? <p role="status">{t("reference.loadingSource")}</p> : null}
+      {load.isPending ? <LoadingState compact label={t("reference.loadingSource")} /> : null}
       {load.error ? (
         <Notice tone="danger">
           <p>{referenceFailureMessage(load.error)}</p>

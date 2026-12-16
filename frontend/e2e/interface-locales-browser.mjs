@@ -402,12 +402,30 @@ try {
     await waitFor(() => !document.querySelector(".ui-language-options"));
     await waitFor(() => document.activeElement?.classList.contains("ui-language-trigger"));
     const draft = "用户输入草稿：保留原文";
-    await input('.projects-create input:not([type="hidden"])', draft);
-    await chooseLocale(3, "ru");
-    assert.equal(await page(() => document.querySelector('.projects-create input:not([type="hidden"])').value), draft);
-    await chooseLocale(1, "en");
-    assert.equal(await page(() => document.querySelector('.projects-create input:not([type="hidden"])').value), draft);
-    await input('.projects-create input:not([type="hidden"])', "Synthetic user draft");
+    const newProject = '.projects-create-actions [data-variant="default"]';
+    await click(newProject);
+    await input(".projects-create input", draft);
+    await click(".projects-aspects [data-aspect='SQUARE_1_1']");
+    // The language control is outside the modal. Dismiss and reopen the same
+    // draft to verify both the name and the chosen frame across locale changes.
+    for (const [index, locale] of [
+      [3, "ru"],
+      [1, "en"],
+    ]) {
+      await click(".projects-create .ui-dialog-header button");
+      await waitFor(() => !document.querySelector(".projects-create"));
+      await chooseLocale(index, locale);
+      await click(newProject);
+      await waitFor(() => document.activeElement?.matches(".projects-create input"));
+      assert.equal(await page(() => document.querySelector(".projects-create input").value), draft);
+      assert.equal(
+        await page(
+          () => document.querySelector('.projects-aspects [aria-checked="true"] [data-aspect]').dataset.aspect,
+        ),
+        "SQUARE_1_1",
+      );
+    }
+    await input(".projects-create input", "Synthetic user draft");
     await snapshot(`en-retained-draft-${viewport.width}`);
     for (const locale of ["ru", "ja"])
       for (const [name, path, ready] of screens.filter(([name]) => name !== "login")) {

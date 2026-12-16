@@ -40,6 +40,11 @@
   color: var(--ui-danger);
 }
 
+.smart-edit-reference-picker .canvas-loading-state {
+  justify-self: center;
+}
+
+.smart-edit-reference-picker .canvas-loading-state,
 .smart-edit-reference-picker .smart-edit-reference-empty {
   grid-column: 1 / -1;
   padding: var(--ui-space-3) var(--ui-space-2);

@@ -205,6 +205,7 @@ function FunctionRow({
               variant={dirty ? "default" : "outline"}
               type="button"
               size="sm"
+              loading={save.isPending}
               disabled={!dirty || stale || save.isPending}
               onClick={() => {
                 setSaved(false);

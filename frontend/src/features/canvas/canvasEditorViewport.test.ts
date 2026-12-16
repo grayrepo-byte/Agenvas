@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { calculateCanvasEditorViewport, type CanvasEditorViewportInput } from "./canvasEditorViewport";
+import {
+  calculateCanvasEditorViewport,
+  canvasFocusArea,
+  centeredToolbarInset,
+  type CanvasEditorViewportInput,
+} from "./canvasEditorViewport";
 
 const input = (patch: Partial<CanvasEditorViewportInput> = {}): CanvasEditorViewportInput => ({
   canvas: { width: 1280, height: 900 },
@@ -78,5 +83,33 @@ describe("calculateCanvasEditorViewport", () => {
     );
     expect(result.zoom).toBe(0.4);
     expect(result.centerOffsetY).toBe(40);
+  });
+});
+
+describe("centeredToolbarInset", () => {
+  const canvas = { left: 50, width: 1200, top: 80 };
+  const panels = [
+    { left: 70, right: 440, bottom: 138 },
+    { left: 910, right: 1230, bottom: 146 },
+  ];
+  it("keeps the transparent header gap free", () => {
+    expect(centeredToolbarInset(canvas, 420, panels)).toBe(0);
+    expect(centeredToolbarInset(canvas, 0, panels)).toBe(0);
+  });
+  it("reserves only the panels in the path of the centered toolbar", () => {
+    expect(centeredToolbarInset(canvas, 500, panels)).toBe(58);
+    expect(centeredToolbarInset(canvas, 560, panels)).toBe(66);
+    expect(centeredToolbarInset(canvas, 560, [])).toBe(0);
+  });
+});
+
+describe("canvasFocusArea", () => {
+  const canvas = { left: 0, width: 1280, top: 0 };
+  it("centers a complete stack between tools and the open director with room for both margins", () => {
+    expect(canvasFocusArea(canvas, 70, 820, 718, 16)).toEqual({ left: 70, width: 750, top: 0 });
+  });
+  it("uses the full canvas instead of clipping long actions or forcing a zoom change", () => {
+    expect(canvasFocusArea(canvas, 70, 820, 1150, 16)).toEqual(canvas);
+    expect(canvasFocusArea(canvas, 70, 500, 700, 16)).toEqual(canvas);
   });
 });

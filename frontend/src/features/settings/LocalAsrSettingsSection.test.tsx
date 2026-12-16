@@ -69,6 +69,14 @@ function mount(client = createQueryClient()) {
   );
 }
 describe("managed local speech recognition settings", () => {
+  it("replaces the initial activity indicator with a read error", async () => {
+    server.use(http.get("/api/v1/settings/local-asr", () => new HttpResponse(null, { status: 500 })));
+    mount();
+    expect(screen.getByRole("status", { name: t("localAsr.loading") })).toBeVisible();
+    expect(await screen.findByRole("alert")).toHaveTextContent(t("localAsr.error"));
+    expect(screen.queryByText(t("localAsr.loading"))).not.toBeInTheDocument();
+  });
+
   it("persists consent without downloading, then downloads only on explicit request and can cancel and retry", async () => {
     mount();
     const user = userEvent.setup();

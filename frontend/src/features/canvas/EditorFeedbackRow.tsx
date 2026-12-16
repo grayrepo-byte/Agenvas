@@ -1,4 +1,7 @@
-import { CheckCircle, CircleNotch, Info, WarningCircle } from "@/shared/ui/icons";
+import type { Task } from "@/shared/api/client";
+import { ActivityIndicator } from "@/shared/ui/ActivityIndicator";
+import { CheckCircle, Info, WarningCircle } from "@/shared/ui/icons";
+import { TaskStatusIcon } from "@/shared/ui/TaskStatusIcon";
 import type { ReactNode } from "react";
 import "./EditorFeedbackRow.css";
 
@@ -7,23 +10,18 @@ export function EditorFeedbackRow({
   children,
   action,
   ariaLabel,
+  taskStatus,
   tone = "neutral",
   title,
 }: {
   children?: ReactNode;
   action?: ReactNode;
   ariaLabel?: string;
+  taskStatus?: Task["status"];
   tone?: "neutral" | "loading" | "warning" | "danger" | "success";
   title?: string;
 }) {
-  const Icon =
-    tone === "loading"
-      ? CircleNotch
-      : tone === "warning" || tone === "danger"
-        ? WarningCircle
-        : tone === "success"
-          ? CheckCircle
-          : Info;
+  const Icon = tone === "warning" || tone === "danger" ? WarningCircle : tone === "success" ? CheckCircle : Info;
   return (
     <div
       className="editor-feedback-row"
@@ -31,7 +29,13 @@ export function EditorFeedbackRow({
       role={tone === "danger" ? "alert" : "status"}
       aria-label={ariaLabel}
     >
-      <Icon className="editor-feedback-icon" aria-hidden="true" />
+      {taskStatus ? (
+        <TaskStatusIcon status={taskStatus} animated={tone === "loading"} />
+      ) : tone === "loading" ? (
+        <ActivityIndicator className="editor-feedback-icon" />
+      ) : (
+        <Icon className="editor-feedback-icon" aria-hidden="true" />
+      )}
       <div className="editor-feedback-copy">
         {title ? <strong>{title}</strong> : null}
         {children ? <span>{children}</span> : null}

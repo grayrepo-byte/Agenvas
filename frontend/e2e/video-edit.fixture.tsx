@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { encodeSubtitleFile } from "../src/features/canvas/subtitles/subtitleExchange";
+import { encodeSubtitleFile } from "../src/shared/media/subtitleExchange";
 import { VideoEditDialog } from "../src/features/canvas/VideoEditDialog";
 import type { CanvasItem } from "../src/shared/api/client";
 import { resolveLocale, setLocale } from "../src/shared/i18n";

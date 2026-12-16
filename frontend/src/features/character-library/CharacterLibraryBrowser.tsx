@@ -6,6 +6,7 @@ import {
   type LibraryCharacter,
 } from "../../shared/api/characterLibrary";
 import { t, useLocale } from "../../shared/i18n";
+import { LoadingState } from "../../shared/ui/LoadingState";
 import { Alert, AlertDescription } from "../../shared/ui/primitives/alert";
 import { Badge } from "../../shared/ui/primitives/badge";
 import { Button } from "../../shared/ui/primitives/button";
@@ -53,7 +54,7 @@ export function CharacterLibraryBrowser({
           {cl("showArchived")}
         </Button>
       ) : null}
-      {list.isPending ? <p role="status">{t("common.loading")}</p> : null}
+      {list.isPending ? <LoadingState compact label={t("common.loading")} /> : null}
       {list.error ? (
         <Alert variant="destructive">
           <AlertDescription>

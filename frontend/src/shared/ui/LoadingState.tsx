@@ -1,25 +1,26 @@
 import { t, useLocale } from "../i18n";
 import { useEffect, useState } from "react";
+import { ActivityIndicator } from "./ActivityIndicator";
 import "./LoadingState.css";
 
-/**
- * Adapted from Beautiful UI's MIT-licensed Loading State (Drive variant).
- * https://github.com/slev12397/beautiful-ui/blob/main/components/primitives/LoadingState.tsx
- * Copyright (c) 2026 Shane Levine. See beautiful-ui-LICENSE.txt.
- * The animation indicates activity; only the caller's persisted state names the work.
- */
-const GRID_COLUMNS = 3;
-const GRID_CELLS = GRID_COLUMNS * GRID_COLUMNS;
-const GRID_CENTER_ROW = 1;
-const WAVE_STAGGER_MS = 90;
 const ELAPSED_UPDATE_MS = 1_000;
 const MILLISECONDS_PER_SECOND = 1_000;
 const SECONDS_PER_MINUTE = 60;
-const CHEVRON_DELAYS = Array.from({ length: GRID_CELLS }, (_, index) => {
-  const row = Math.floor(index / GRID_COLUMNS);
-  const column = index % GRID_COLUMNS;
-  return (column + Math.abs(row - GRID_CENTER_ROW)) * WAVE_STAGGER_MS;
-});
+
+/** Only use the full-page treatment when no interactive page is available. */
+export function PageLoadingState({ label }: { label: string }) {
+  return (
+    <main className="app-page app-page-loading">
+      <div className="ui-page-loader ui-creation-sky" role="status" aria-label={label}>
+        <ActivityIndicator variant="startup" illustrated />
+        <span className="ui-page-loader-brand" aria-hidden="true">
+          Agenvas
+        </span>
+        {label}
+      </div>
+    </main>
+  );
+}
 
 type LoadingStateProps = {
   label: string;
@@ -56,11 +57,7 @@ export function LoadingState({ label, startedAt, compact = false }: LoadingState
       role="status"
       aria-label={label}
     >
-      <span className="canvas-loading-state__grid" aria-hidden="true">
-        {CHEVRON_DELAYS.map((delay, index) => (
-          <span key={index} className="canvas-loading-state__pixel" style={{ animationDelay: `${delay}ms` }} />
-        ))}
-      </span>
+      <ActivityIndicator />
       <span className="canvas-loading-state__label">{label}</span>
       {elapsed !== undefined && (
         <span className="canvas-loading-state__elapsed" aria-hidden="true" title={t("ui.loadingState.elapsedTimeHint")}>

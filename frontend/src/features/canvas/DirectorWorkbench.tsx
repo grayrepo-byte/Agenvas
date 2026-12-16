@@ -1,3 +1,4 @@
+import { ActivityIndicator } from "@/shared/ui/ActivityIndicator";
 import { createClientId } from "../../shared/lib/clientId";
 import {
   ArrowClockwise,
@@ -545,7 +546,7 @@ export function DirectorWorkbench(props: Props) {
                 disabled={editingDisabled || (!ready && !attempt.current)}
                 onClick={() => save.mutate()}
               >
-                <Camera data-icon="inline-start" />
+                {save.isPending ? <ActivityIndicator /> : <Camera data-icon="inline-start" />}
                 {save.isPending ? t("director.saving") : save.error ? t("common.retrySave") : t("director.capture")}
               </Button>
             ) : (
@@ -1207,8 +1208,8 @@ export function DirectorWorkbench(props: Props) {
                           disabled={editingDisabled || submitDisabled}
                           onClick={() => submit({ viewAngle: directorViewAngle(scene) }, directorCameraPrompt(scene))}
                         >
-                          <Sparkle data-icon="inline-start" />
-                          {angle.isPending ? t("media.card.generating") : t("director.generateAngle")}
+                          {angle.isPending ? <ActivityIndicator /> : <Sparkle data-icon="inline-start" />}
+                          {angle.isPending ? t("media.editor.submittingTask") : t("director.generateAngle")}
                         </Button>
                       </>
                     )}

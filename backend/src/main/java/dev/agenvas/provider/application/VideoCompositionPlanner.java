@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-/** Deterministic timing after the Agent has assigned exact video/audio versions to shots. */
+/** Deterministic timing for shots with pinned picture and audio versions. */
 final class VideoCompositionPlanner {
     static final int FPS = 30;
     private final VideoCompositionLimits limits;
@@ -21,13 +21,23 @@ final class VideoCompositionPlanner {
     private static final int MAX_ACTIVITY_GAP_MS = 400;
     record Line(UUID audioVersionId, Integer startMs, AudioActivityAnalyzer.Analysis audio) {
     }
-    record Shot(UUID videoVersionId, int sourceStartMs, int durationMs, double speed,
-            AudioActivityAnalyzer.Analysis sourceActivity, List<Line> lines) {
+    record Shot(UUID pictureVersionId, int sourceStartMs, int durationMs, double speed,
+            AudioActivityAnalyzer.Analysis sourceActivity, List<Line> lines, boolean allowDialogueCarry,
+            boolean requiresOriginalAudio) {
+        Shot(UUID pictureVersionId, int sourceStartMs, int durationMs, double speed,
+                AudioActivityAnalyzer.Analysis sourceActivity, List<Line> lines) {
+            this(pictureVersionId, sourceStartMs, durationMs, speed, sourceActivity, lines, false, false);
+        }
+
+        Shot(UUID pictureVersionId, int sourceStartMs, int durationMs, double speed,
+                AudioActivityAnalyzer.Analysis sourceActivity, List<Line> lines, boolean allowDialogueCarry) {
+            this(pictureVersionId, sourceStartMs, durationMs, speed, sourceActivity, lines, allowDialogueCarry, false);
+        }
     }
     record PlacedLine(UUID audioVersionId, int startMs, int endMs, int trimStartMs, int trimEndMs,
             double speed, String alignmentEvidence, int limitMs) {
     }
-    record PlacedShot(UUID videoVersionId, int sourceStartMs, int sourceDurationMs, double speed, int durationMs,
+    record PlacedShot(UUID pictureVersionId, int sourceStartMs, int sourceDurationMs, double speed, int durationMs,
             int timelineStartMs,
             int frames, List<AudioActivityAnalyzer.Window> sourceActivityWindows, List<PlacedLine> lines) {
     }
@@ -45,16 +55,19 @@ final class VideoCompositionPlanner {
             throw new IllegalArgumentException("Invalid composition bounds");
         List<PlacedShot> output = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
+        var frameCounts = shots.stream().mapToInt(VideoCompositionPlanner::frameCount).toArray();
+        if (java.util.Arrays.stream(frameCounts).sum() > limits.maxFrames())
+            throw new IllegalArgumentException("Invalid composition duration");
         int totalFrames = 0;
         for (int shotIndex = 0; shotIndex < shots.size(); shotIndex++) {
             Shot shot = shots.get(shotIndex);
-            if (!Double.isFinite(shot.speed()) || shot.speed() < 0.5 || shot.speed() > 2 || shot.durationMs() < 1
-                    || shot.durationMs() > VideoCompositionLimits.SOURCE_DURATION_MS)
-                throw new IllegalArgumentException("Invalid shot speed or source duration");
-            int frames = (int) Math.floor(shot.durationMs() * (double) FPS / (1000 * shot.speed()));
+            int frames = frameCounts[shotIndex];
             int duration = frames * 1000 / FPS;
-            if (frames < 1 || (long) totalFrames + frames > limits.maxFrames() || shot.sourceStartMs() < 0)
+            if (frames < 1 || shot.sourceStartMs() < 0)
                 throw new IllegalArgumentException("Invalid composition duration");
+            int dialogueDuration = shot.allowDialogueCarry() && !shot.lines().isEmpty()
+                    ? availableDialogueDuration(shots, frameCounts, shotIndex, totalFrames)
+                    : duration;
             if (Math.abs(duration - shot.durationMs() / shot.speed()) > 0.001)
                 warnings.add("SHOT_" + (shotIndex + 1) + "_ROUNDED_TO_VIDEO_FRAME");
             var activity = scaledActivity(shot.sourceActivity(), shot.speed(), duration);
@@ -68,7 +81,7 @@ final class VideoCompositionPlanner {
                 var audio = line.audio();
                 if (audio == null || audio.windows().isEmpty() || audio.trimEndMs() <= audio.trimStartMs())
                     throw new IllegalArgumentException("VIDEO_COMPOSITION_AUDIO_SILENT");
-                int bound = duration - TAIL_MS;
+                int bound = dialogueDuration - TAIL_MS;
                 int reserve = 0;
                 for (int next = index + 1; next < shot.lines().size(); next++) {
                     Line future = shot.lines().get(next);
@@ -79,6 +92,10 @@ final class VideoCompositionPlanner {
                     reserve += minimumDuration(future) + GAP_MS;
                 }
                 int latestEnd = bound - reserve;
+                if (index + 1 < shot.lines().size()) {
+                    // Other lines belonging to this shot must still be able to start before its cut.
+                    latestEnd = Math.min(latestEnd, duration - GAP_MS - 1);
+                }
                 int start = line.startMs() == null ? cursor : line.startMs();
                 String evidence = line.startMs() == null ? "DURATION_FALLBACK" : "EXPLICIT_SCRIPT_ANCHOR";
                 if (line.startMs() == null && waveform) {
@@ -117,7 +134,7 @@ final class VideoCompositionPlanner {
                                         ? "_ACTIVITY_WINDOW_TOO_SHORT_DURATION_FALLBACK"
                                         : "_NO_REMAINING_SOUND_WINDOW_DURATION_FALLBACK"));
                 }
-                if (start < cursor || start < 0 || latestEnd <= start)
+                if (start < cursor || start < 0 || start >= duration || latestEnd <= start)
                     throw new DoesNotFit();
                 int trimmed = audio.trimEndMs() - audio.trimStartMs();
                 int available = latestEnd - start;
@@ -139,15 +156,40 @@ final class VideoCompositionPlanner {
                 // Reserve a small atempo rounding margin, then remeasure the full rendered line.
                 lines.add(new PlacedLine(line.audioVersionId(), start, end, audio.trimStartMs(), audio.trimEndMs(),
                         speed, evidence,
-                        Math.min(duration, latestEnd + TAIL_MS)));
+                        Math.min(dialogueDuration, latestEnd + TAIL_MS)));
                 cursor = end + GAP_MS;
             }
-            output.add(new PlacedShot(shot.videoVersionId(), shot.sourceStartMs(), shot.durationMs(), shot.speed(),
+            output.add(new PlacedShot(shot.pictureVersionId(), shot.sourceStartMs(), shot.durationMs(), shot.speed(),
                     duration, totalFrames * 1000 / FPS,
                     frames, activity == null ? List.of() : activity.windows(), List.copyOf(lines)));
             totalFrames += frames;
         }
         return new Plan(totalFrames * 1000 / FPS, totalFrames, List.copyOf(output), List.copyOf(warnings));
+    }
+
+    private static int frameCount(Shot shot) {
+        if (!Double.isFinite(shot.speed()) || shot.speed() < 0.5 || shot.speed() > 2 || shot.durationMs() < 1
+                || shot.durationMs() > VideoCompositionLimits.SOURCE_DURATION_MS)
+            throw new IllegalArgumentException("Invalid shot speed or source duration");
+        return (int) Math.floor(shot.durationMs() * (double) FPS / (1000 * shot.speed()));
+    }
+
+    private static int availableDialogueDuration(List<Shot> shots, int[] frameCounts, int current, int startFrame) {
+        int endFrame = startFrame + frameCounts[current];
+        int timelineStartMs = startFrame * 1000 / FPS;
+        for (int next = current + 1; next < shots.size(); next++) {
+            var nextShot = shots.get(next);
+            // Native dialogue has no independent timing anchor. Reserve its complete selected range.
+            if (nextShot.requiresOriginalAudio())
+                return endFrame * 1000 / FPS - timelineStartMs;
+            var nextLines = nextShot.lines();
+            if (!nextLines.isEmpty()) {
+                Integer anchor = nextLines.getFirst().startMs();
+                return endFrame * 1000 / FPS - timelineStartMs + (anchor == null ? 0 : anchor);
+            }
+            endFrame += frameCounts[next];
+        }
+        return endFrame * 1000 / FPS - timelineStartMs;
     }
 
     private AudioActivityAnalyzer.Analysis scaledActivity(AudioActivityAnalyzer.Analysis activity, double speed,

@@ -7,14 +7,22 @@
   min-height: 0;
   max-height: var(--draft-available-height);
   flex-direction: column;
-  border: 1px solid var(--ui-canvas-border);
+  border: 1px solid var(--ui-canvas-glass-border);
   border-radius: var(--ui-canvas-radius);
   padding: 10px 11px;
   background: var(--ui-canvas-chrome);
   color: var(--draft-text);
-  font-size: 13px;
-  box-shadow: var(--ui-canvas-shadow);
+  font-size: var(--ui-text-md);
+  box-shadow: var(--ui-canvas-shadow-raised);
   color-scheme: dark;
+}
+.media-draft-editor:has(.media-draft-prompt:focus-visible) {
+  border-color: var(--ui-focus-border);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .media-draft-editor {
+    transition: border-color var(--ui-duration) var(--ui-ease-out);
+  }
 }
 
 .media-draft-controls {
@@ -34,7 +42,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 18px;
+  gap: var(--ui-space-1) var(--ui-space-2);
   min-height: 20px;
   padding: 0 2px;
 }
@@ -64,8 +72,9 @@
 }
 .media-draft-save-state {
   margin-left: auto;
-  padding-right: 28px;
-  font-size: 10px;
+  padding-right: 36px;
+  font-size: var(--ui-text-xs);
+  font-variant-numeric: tabular-nums;
   color: var(--ui-text-subtle);
 }
 .media-draft-save-state.is-error {
@@ -100,7 +109,7 @@
   justify-content: center;
   width: 46px;
   height: 46px;
-  border: 1px dashed var(--ui-canvas-border);
+  border: 1px dashed var(--ui-border-strong);
   border-radius: 10px;
   background: transparent;
   color: var(--ui-text-secondary);
@@ -242,6 +251,8 @@
     var(--prompt-content-height, calc(var(--ui-editor-text-size) * var(--ui-editor-line-height) + var(--ui-space-4)));
   max-height: min(var(--ui-canvas-editor-prompt-limit), calc(var(--draft-available-height) * 0.5));
   margin: 7px 0 6px;
+  border-radius: var(--ui-radius-md);
+  background: color-mix(in srgb, var(--ui-field) 46%, transparent);
 }
 /* A centered node can leave a short area below it. Scroll the panel rather than
    collapsing the prompt below one editable line or overlapping the run controls. */
@@ -270,7 +281,8 @@
   border: 0;
   border-radius: var(--ui-radius-md);
   background: transparent;
-  color: var(--ui-text-secondary);
+  color: var(--ui-text);
+  caret-color: var(--ui-accent-text);
   box-shadow: none;
   outline: none;
   padding: var(--ui-space-2) var(--ui-space-3);

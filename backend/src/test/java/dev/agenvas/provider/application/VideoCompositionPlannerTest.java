@@ -79,6 +79,27 @@ class VideoCompositionPlannerTest {
     }
 
     @Test
+    void optedInDialogueContinuesAcrossACutAndStopsBeforeTheNextLine() {
+        var narration = line(1200, 200);
+        var following = shot(1000, null, List.of(line(200, 500)));
+        assertThatThrownBy(() -> planner.plan(List.of(shot(1000, null, List.of(narration)), following)))
+                .isInstanceOf(VideoCompositionPlanner.DoesNotFit.class);
+
+        var carry = new VideoCompositionPlanner.Shot(UUID.randomUUID(), 0, 1000, 1, null,
+                List.of(narration), true);
+        var plan = planner.plan(List.of(carry, following));
+        assertThat(plan.shots().getFirst().durationMs()).isEqualTo(1000);
+        assertThat(plan.shots().getFirst().lines().getFirst().endMs()).isEqualTo(1400);
+        assertThat(plan.shots().getFirst().lines().getFirst().limitMs()).isEqualTo(1500);
+        assertThat(plan.shots().get(1).timelineStartMs() + plan.shots().get(1).lines().getFirst().startMs())
+                .isEqualTo(1500);
+        assertThatThrownBy(() -> planner.plan(List.of(carry, shot(1000, null, List.of(line(200, null))))))
+                .isInstanceOf(VideoCompositionPlanner.DoesNotFit.class);
+        assertThatThrownBy(() -> planner.plan(List.of(carry)))
+                .isInstanceOf(VideoCompositionPlanner.DoesNotFit.class);
+    }
+
+    @Test
     void longerEditsKeepExactFramesBeyondTheOldShotAndMinuteLimits() {
         var shots = java.util.stream.IntStream.range(0, 13).mapToObj(index -> shot(6000, null, List.of())).toList();
         var plan = planner.plan(shots);

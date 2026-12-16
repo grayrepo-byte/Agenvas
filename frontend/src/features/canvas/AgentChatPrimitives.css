@@ -124,16 +124,11 @@
   background: var(--agent-chat-field);
 }
 
-.agent-chat-task__label,
-.agent-chat-task__running {
+.agent-chat-task__label {
   flex: 1;
   min-width: 0;
   font-size: 12px;
   font-weight: 500;
-}
-
-.agent-chat-task__running .canvas-loading-state {
-  justify-content: flex-start;
 }
 
 .agent-chat-task__status {
@@ -145,6 +140,12 @@
   font-size: 10px;
   line-height: 1.6;
   white-space: nowrap;
+}
+
+.agent-chat-task--running .agent-chat-task__icon,
+.agent-chat-task--running .agent-chat-task__status {
+  background: var(--ui-accent-subtle);
+  color: var(--ui-accent-text);
 }
 
 .agent-chat-task--completed .agent-chat-task__icon,

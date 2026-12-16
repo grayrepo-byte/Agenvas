@@ -34,15 +34,23 @@ public final class AutoDlWorkflows {
                     Set.of(), Set.of(), Set.of(), false, false, audioFields.size(), 0);
         }
         public String resolution(String tier, String ratio) {
+            String prefix = resolutionPrefix(tier, ratio);
+            return resolutions.stream().filter(value -> value.startsWith(prefix))
+                    .findFirst().orElseThrow(() -> invalid(
+                            ApiMessage.of("api.auto-dl-workflows.this-workflow-does-not-support", tier, ratio)));
+        }
+        public boolean supportsAspectRatio(String tier, String ratio) {
+            String prefix = resolutionPrefix(tier, ratio);
+            return resolutions.stream().anyMatch(value -> value.startsWith(prefix));
+        }
+        private static String resolutionPrefix(String tier, String ratio) {
             String orientation = switch (ratio) {
                 case "9:16" -> "竖";
                 case "16:9" -> "横";
                 case "1:1" -> "(1:1)";
                 default -> throw invalid(ApiMessage.of("api.auto-dl-workflows.autodl-does-not-support-this-frame"));
             };
-            return resolutions.stream().filter(value -> value.startsWith(tier + orientation))
-                    .findFirst().orElseThrow(() -> invalid(
-                            ApiMessage.of("api.auto-dl-workflows.this-workflow-does-not-support", tier, ratio)));
+            return tier + orientation;
         }
         public void validate(String prompt, int seconds, String inputMode, int images, int audios) {
             if (prompt.isBlank() || prompt.codePointCount(0, prompt.length()) > promptLimit

@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useLayoutEffect, useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CompositionPlayback } from "./compositionPlayback";
-import { createCompositionTimeline, type CompositionSourceClip } from "./compositionTimeline";
+import { createCompositionTimeline, type CompositionSourceClip } from "@/shared/media/compositionTimeline";
 import { VideoCompositionTimeline } from "./VideoCompositionTimeline";
 import { CompositionFrameReader } from "./compositionFrameReader";
 beforeEach(() => vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {}));

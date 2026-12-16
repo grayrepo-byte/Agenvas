@@ -86,7 +86,7 @@ describe("VideoStudioResults", () => {
       "aria-hidden",
       "true",
     );
-    expect(empty.querySelector("img, .task-status-icon")).not.toBeInTheDocument();
+    expect(empty.querySelector("img, .task-status-icon, .ui-studio-frame")).not.toBeInTheDocument();
     rerender(<VideoStudioResults generation={generation("READY")} />);
     expect(container.querySelector(".video-studio-result-empty")).not.toBeInTheDocument();
     expect(screen.getByRole("status", { name: t("tasks.status.queued") })).toBeVisible();
@@ -95,6 +95,7 @@ describe("VideoStudioResults", () => {
     rerender(<VideoStudioResults generation={generation("WAITING_PROVIDER")} />);
     expect(screen.getByRole("status", { name: t("logs.calls.waitingForExternal") })).toBeVisible();
     rerender(<VideoStudioResults generation={generation("UNKNOWN", [], "PROVIDER_CALL_TIMEOUT")} />);
+    expect(container.querySelector(".ui-creation-sky")).not.toBeInTheDocument();
     expect(container.querySelector(".task-status-icon")).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(t("tasks.status.unknown"));
     expect(screen.getByRole("alert")).toHaveTextContent(t("imageStudio.unknownHint"));
@@ -119,11 +120,30 @@ describe("VideoStudioResults", () => {
     const icon = container.querySelector("svg.task-status-icon");
     expect(icon).toHaveAttribute("data-task-phase", phase);
     expect(icon).toHaveAttribute("aria-hidden", "true");
+    const indicators = container.querySelectorAll('.ui-activity--generation[data-animated="true"]');
+    expect(indicators).toHaveLength(phase === "generating" ? 1 : 0);
+    const sky = container.querySelector(".video-studio-pending.ui-creation-sky.is-generating");
+    if (phase === "generating") {
+      expect(sky?.querySelector("svg.task-status-icon")).toBe(icon);
+      expect(icon?.querySelector(".ui-flight-plane")).toBeInTheDocument();
+      expect(icon?.querySelector(".ui-flight-stars")).toBeInTheDocument();
+      expect(sky?.querySelector(".ui-studio-corners")).not.toBeInTheDocument();
+    } else {
+      expect(sky).not.toBeInTheDocument();
+    }
+    if (phase === "queued" || phase === "generating") {
+      expect(screen.getByText("A paper boat")).toBeVisible();
+    }
+    if (phase === "queued")
+      expect(container.querySelector(".video-studio-pending .ui-studio-corners")).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(t(label));
     expect(container.querySelector("img, video")).not.toBeInTheDocument();
 
     rerender(<VideoStudioResults generation={generation(status, [archived("clip")])} />);
-    expect(container.querySelector(".task-status-icon")).not.toBeInTheDocument();
+    expect(
+      container.querySelector(".task-status-icon, .video-studio-pending, .ui-activity--generation, .ui-creation-sky"),
+    ).not.toBeInTheDocument();
     expect(player(container)).toHaveAttribute("src", source("clip"));
   });
 

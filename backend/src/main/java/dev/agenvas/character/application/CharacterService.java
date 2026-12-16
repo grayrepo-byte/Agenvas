@@ -39,7 +39,7 @@ import tools.jackson.databind.node.ObjectNode;
 /** Stable characters are applied to a shot only through a fresh, explicitly confirmed draft plan. */
 @Service
 public class CharacterService {
-    private static final int MAX_CHARACTERS = 200;
+    public static final int MAX_CHARACTERS = 200;
     private static final int MAX_SHOT_CHARACTERS = 20;
     private final CharacterRepository repository;
     private final ProjectService projects;
@@ -70,11 +70,18 @@ public class CharacterService {
 
     @Transactional(readOnly = true)
     public CharacterIndex list(UUID owner, UUID project) {
-        projects.get(owner, project);
-        List<CharacterProfile> profiles = repository.profiles(project);
+        List<CharacterProfile> profiles = profiles(owner, project);
         return new CharacterIndex(profiles, repository.bindings(project).stream()
                 .map(row -> response(owner, row, profiles)).toList());
     }
+
+    /** A project can have many bound canvas items. Script planning needs only the character profiles. */
+    @Transactional(readOnly = true)
+    public List<CharacterProfile> profiles(UUID owner, UUID project) {
+        projects.get(owner, project);
+        return repository.profiles(project);
+    }
+
     /** Trusted readers receive a bounded catalog; media bytes are never loaded by this method. */
     @Transactional(readOnly = true)
     public CharacterIndex listForAgent(UUID owner, UUID project) {
@@ -651,7 +658,7 @@ public class CharacterService {
                         base.clothing(),
                         base.expression(),
                         base.description(),
-                        snapshot.look().views());
+                        snapshot.look().views(), base.ageStage());
                 if (!expected.equals(snapshot.look())
                         || !base.views().containsAll(snapshot.look().views())
                         || snapshot.look().views().stream()
@@ -810,7 +817,8 @@ public class CharacterService {
                         text(view.description(), 2000, false)));
             }
             looks.add(new CharacterLook(look.id(), text(look.name(), 160, true), text(look.clothing(), 2000, false),
-                    text(look.expression(), 2000, false), text(look.description(), 4000, false), List.copyOf(views)));
+                    text(look.expression(), 2000, false), text(look.description(), 4000, false), List.copyOf(views),
+                    text(look.ageStage(), 120, false)));
         }
         CharacterVoice voice = content.voice();
         if (voice != null) {

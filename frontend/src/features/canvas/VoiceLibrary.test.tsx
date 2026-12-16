@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale, SUPPORTED_LOCALES, t } from "../../shared/i18n";
 import { selectValue } from "../../test/controls";
 import { VoiceLibrary } from "./VoiceLibrary";
-import { getVoiceDisplayName, VOICES } from "./voiceCatalog";
+import { getVoiceDisplayName, VOICES } from "@/shared/media/voiceCatalog";
 
 function mount() {
   const onSelect = vi.fn();

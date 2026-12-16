@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Set;
 import java.util.Optional;
 import java.util.UUID;
 import org.jooq.Condition;
@@ -71,6 +72,15 @@ public class JooqAssetRepository implements AssetRepository {
                 .where(ASSET.PROJECT_ID.eq(projectId), ASSET.ID.eq(assetId),
                         ASSET.STUDIO_PURGE_AFTER.isNull())
                 .fetchOptional(this::map);
+    }
+
+    @Override
+    public List<Asset> availableById(UUID projectId, Set<UUID> assetIds) {
+        if (assetIds.isEmpty())
+            return List.of();
+        return dsl.selectFrom(ASSET)
+                .where(ASSET.PROJECT_ID.eq(projectId), ASSET.ID.in(assetIds), ASSET.STUDIO_PURGE_AFTER.isNull())
+                .fetch(this::map);
     }
 
     @Override

@@ -1,3 +1,4 @@
+import { LoadingState } from "@/shared/ui/LoadingState";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { t, useLocale } from "../../shared/i18n";
 import { Alert, AlertDescription } from "../../shared/ui/primitives/alert";
@@ -148,9 +149,9 @@ export function DirectorViewport(props: DirectorViewportProps) {
           )}
         </div>
         {status === "loading" && (
-          <p className="director-viewport__loading" role="status">
-            {t("common.loading")}
-          </p>
+          <div className="director-viewport__loading">
+            <LoadingState compact label={t("common.loading")} />
+          </div>
         )}
         {status === "unavailable" && (
           <div className="director-viewport__failure">

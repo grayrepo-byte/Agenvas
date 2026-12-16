@@ -9,7 +9,7 @@ import {
   type CompositionTimeline,
   type CompositionTimelineClip,
   type CompositionVoice,
-} from "./compositionTimeline";
+} from "@/shared/media/compositionTimeline";
 
 export type CompositionPlaybackState = {
   positionMs: number;

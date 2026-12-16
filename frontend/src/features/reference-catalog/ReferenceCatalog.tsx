@@ -21,13 +21,16 @@ import {
 } from "../../shared/api/referenceCatalog";
 import { t, useLocale } from "../../shared/i18n";
 import { createCommandKey } from "../../shared/lib/clientId";
+import { ActivityIndicator } from "../../shared/ui/ActivityIndicator";
 import { Dialog } from "../../shared/ui/Dialog";
-import { Notice } from "../../shared/ui/PagePrimitives";
+import { LoadingState } from "../../shared/ui/LoadingState";
+import { EmptyState, Notice } from "../../shared/ui/PagePrimitives";
+import { PlaceholderIcon } from "../../shared/ui/PlaceholderIcon";
 import { Select } from "../../shared/ui/Select";
 import { Button } from "../../shared/ui/primitives/button";
 import { Input } from "../../shared/ui/primitives/input";
 import { Field, FieldGroup, FieldLabel } from "../../shared/ui/primitives/field";
-import { ArrowClockwise, Database, GearSix, MagnifyingGlass } from "../../shared/ui/icons";
+import { ArrowClockwise, Database, GearSix, MagnifyingGlass, WarningCircle } from "../../shared/ui/icons";
 import { ToggleGroup, ToggleGroupItem } from "../../shared/ui/primitives/toggle-group";
 import { ReferenceSourcesDialog } from "./ReferenceSourcesDialog";
 import { referenceLabel, referenceFacetLabel } from "./referenceLabels";
@@ -174,7 +177,7 @@ export function ReferenceCatalog({
         </div>
       </div>
       <FieldGroup className="reference-filters" role="search" aria-label={t("reference.search")}>
-        <Field className="reference-search-field">
+        <Field className="reference-search-field" data-filtered={Boolean(query)}>
           <FieldLabel htmlFor={`${id}-search`}>
             <MagnifyingGlass size={16} aria-hidden />
             {t("reference.search")}
@@ -189,7 +192,7 @@ export function ReferenceCatalog({
             onChange={event => setQuery(event.target.value)}
           />
         </Field>
-        <Field className="reference-source-field">
+        <Field className="reference-source-field" data-filtered={Boolean(sourceId)}>
           <FieldLabel htmlFor={`${id}-source`}>{t("reference.source")}</FieldLabel>
           <div className="reference-source-choice">
             {ready ? (
@@ -207,7 +210,7 @@ export function ReferenceCatalog({
                 ))}
               </Select>
             ) : (
-              <p role="status">{t("common.loading")}</p>
+              <Input id={`${id}-source`} disabled value={t(sources.error ? "common.failed" : "common.loading")} />
             )}
             {user.data?.role === "ADMIN" ? (
               <Button
@@ -222,7 +225,7 @@ export function ReferenceCatalog({
             ) : null}
           </div>
         </Field>
-        <Field>
+        <Field data-filtered={Boolean(category)}>
           <FieldLabel htmlFor={`${id}-category`}>{t("reference.category")}</FieldLabel>
           <Select
             id={`${id}-category`}
@@ -246,7 +249,7 @@ export function ReferenceCatalog({
             ["reference.angle", angle, setAngle, available?.angles ?? []],
           ] as const
         ).map(([label, value, setter, choices]) => (
-          <Field key={label}>
+          <Field key={label} data-filtered={Boolean(value)}>
             <FieldLabel htmlFor={`${id}-${label}`}>{t(label)}</FieldLabel>
             <Select
               id={`${id}-${label}`}
@@ -263,7 +266,7 @@ export function ReferenceCatalog({
             </Select>
           </Field>
         ))}
-        <Field>
+        <Field data-filtered={Boolean(extended)}>
           <FieldLabel htmlFor={`${id}-extended`}>{t("reference.classification")}</FieldLabel>
           <Select
             id={`${id}-extended`}
@@ -294,8 +297,8 @@ export function ReferenceCatalog({
           </Button>
         </Notice>
       ) : null}
-      {list.isPending ? <p role="status">{t("common.loading")}</p> : null}
-      {list.isSuccess && !entries.length ? <p className="reference-empty">{t("reference.empty")}</p> : null}
+      {list.isPending && !sources.error ? <LoadingState compact label={t("common.loading")} /> : null}
+      {list.isSuccess && !entries.length ? <EmptyState placeholder="references" title={t("reference.empty")} /> : null}
       <div className="reference-grid">
         {entries.map(entry => {
           const title = referenceLabel(entry.title, entry.localizedTitle, locale);
@@ -306,6 +309,7 @@ export function ReferenceCatalog({
               size="content"
               type="button"
               variant="outline"
+              aria-haspopup="dialog"
               aria-label={t("reference.preview", { "0": title })}
               onClick={() => {
                 const key = JSON.stringify([
@@ -326,7 +330,7 @@ export function ReferenceCatalog({
               }}
             >
               <ReferenceCardImage entry={entry} />
-              <strong>{title}</strong>
+              <strong title={title}>{title}</strong>
               <span>
                 {[
                   referenceLabel(entry.category ?? "", entry.localizedCategory, locale),
@@ -387,7 +391,7 @@ export function ReferenceCatalog({
 function ReferenceCardImage({ entry }: { entry: ReferenceEntry }) {
   const element = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(() => typeof IntersectionObserver === "undefined");
-  const [failed, setFailed] = useState(false);
+  const [failedPreview, setFailedPreview] = useState<string>();
   useEffect(() => {
     if (visible || !element.current) return;
     const observer = new IntersectionObserver(
@@ -406,17 +410,34 @@ function ReferenceCardImage({ entry }: { entry: ReferenceEntry }) {
   const sharedPreview = entry.importAllowed ? entry.variants.map(referencePreviewUrl).find(Boolean) : undefined;
   const cache = usePrivateReferenceCache(entry, variant, Boolean(sharedPreview), undefined, visible);
   const preview = sharedPreview ?? (cache.allowed && cache.image ? privateReferencePreviewUrl(cache.image) : undefined);
+  const failed = Boolean(preview && preview === failedPreview);
+  const cacheError = cache.error || cache.index.error || cache.ownerError;
+  const loading = cache.busy || (visible && cache.visible && cache.index.isPending);
   return (
     <span ref={element} className="reference-card-image">
       {preview && !failed ? (
-        <img src={preview} alt="" loading="lazy" onError={() => setFailed(true)} />
+        <img
+          key={preview}
+          src={preview}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailedPreview(preview)}
+        />
       ) : (
-        <span>
+        <span className="reference-card-placeholder">
+          {failed || cacheError ? (
+            <WarningCircle aria-hidden />
+          ) : loading ? (
+            <ActivityIndicator animated={false} />
+          ) : (
+            <PlaceholderIcon kind="references" />
+          )}
           {failed
             ? t("reference.previewFailed")
-            : cache.error || cache.index.error || cache.ownerError
+            : cacheError
               ? t("reference.private.failed")
-              : cache.busy || (visible && cache.visible && cache.index.isPending)
+              : loading
                 ? t("common.loading")
                 : t("reference.metadataOnly")}
         </span>
@@ -624,7 +645,7 @@ function ReferencePreview({
           />
         ) : privateCache.allowed &&
           (privateCache.busy || (privateCache.index.isPending && !privateCache.ownerError)) ? (
-          <p role="status">{t("reference.private.caching")}</p>
+          <LoadingState compact label={t("reference.private.caching")} />
         ) : (
           <p>
             {t(

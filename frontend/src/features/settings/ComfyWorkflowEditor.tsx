@@ -279,6 +279,7 @@ export function ComfyWorkflowEditor({
           </Field>
           <Button
             type="button"
+            loading={reading || imported.isPending}
             disabled={!source.trim() || reading || imported.isPending}
             onClick={() => {
               if (new TextEncoder().encode(source).length > LIMITS.jsonBytes) {

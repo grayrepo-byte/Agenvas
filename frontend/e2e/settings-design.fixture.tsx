@@ -9,6 +9,7 @@ import { MediaFunctionSettingsPage } from "../src/features/settings/MediaFunctio
 import { MediaSettingsPage } from "../src/features/settings/MediaSettingsPage";
 import { StorageSettingsPage } from "../src/features/settings/StorageSettingsPage";
 import { SystemLogsPage } from "../src/features/settings/SystemLogsPage";
+import type { LocalAsrSettings } from "../src/features/settings/localAsrApi";
 import { SystemSettingsPage } from "../src/features/settings/SystemSettingsPage";
 import { LibraryPage } from "../src/features/library/LibraryPage";
 import { SkillsPage } from "../src/features/skills/SkillsPage";
@@ -76,6 +77,25 @@ routes.add("/library");
 routes.add("/skills");
 const initialRoute =
   requestedRoute && routes.has(requestedRoute.split("?")[0] ?? "") ? requestedRoute : "/settings/providers";
+
+// A manual, synthetic installation never downloads a model or probes the host.
+let localAsr: LocalAsrSettings = {
+  mode: "MANUAL",
+  enabled: false,
+  version: 1,
+  state: "READY",
+  operationId: null,
+  downloadedBytes: 0,
+  totalBytes: 0,
+  errorCode: null,
+  readiness: "DISABLED",
+  modelId: "synthetic-local",
+  engineVersion: "operator-provided",
+  source: "urn:synthetic:local-asr",
+  sha256: null,
+  license: "OPERATOR_PROVIDED",
+  memory: { admitted: true, usedBytes: null, limitBytes: null },
+};
 
 let llm: LlmSettings = {
   configured: true,
@@ -863,6 +883,20 @@ window.fetch = async (input, init) => {
   if (path === "/api/v1/auth/csrf") return Response.json({ headerName: "X-CSRF-TOKEN", token: "synthetic-preview" });
   if (path === "/api/v1/auth/logout" || path === "/api/v1/auth/change-password")
     return new Response(null, { status: 204 });
+  if (path === "/api/v1/settings/local-asr" || path === "/api/v1/settings/local-asr/check") {
+    if (method === "GET" && path.endsWith("/local-asr")) return Response.json(localAsr);
+    if (body.expectedVersion !== localAsr.version) return error("Synthetic settings changed.", 409, "VERSION_CONFLICT");
+    if (method === "POST" && path.endsWith("/check")) return Response.json(localAsr);
+    if (method !== "PUT" || !path.endsWith("/local-asr") || typeof body.enabled !== "boolean")
+      return error("Invalid synthetic speech settings.", 400);
+    localAsr = {
+      ...localAsr,
+      enabled: body.enabled,
+      readiness: body.enabled ? "AVAILABLE" : "DISABLED",
+      version: localAsr.version + 1,
+    };
+    return Response.json(localAsr);
+  }
   if (path === "/api/v1/settings/director") {
     if (method === "GET") return Response.json(director);
     if (method !== "PUT") return error("Unsupported synthetic director settings method.", 405);

@@ -89,12 +89,14 @@
 }
 
 :root:lang(zh) {
-  font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", sans-serif;
   line-break: strict;
 }
 
 :root:lang(ja) {
-  font-family: "Noto Sans JP", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif;
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans JP", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif;
   line-break: strict;
 }
 
@@ -104,7 +106,8 @@
 
 body {
   margin: 0;
-  min-width: 320px;
+  /* A non-overlay scrollbar can take part of a 320px viewport. */
+  min-width: min(320px, 100%);
   min-height: 100vh;
   background: var(--canvas);
   color: var(--ink);
@@ -184,9 +187,9 @@ button:disabled {
 .workspace-header-actions {
   flex-shrink: 0;
 }
-.workspace-header :is(button, a) {
-  font-size: var(--ui-text-sm);
-  font-weight: 400;
+.workspace-header :is(button, a)[data-ui-button] {
+  font-size: var(--ui-text-md);
+  font-weight: 500;
 }
 .workspace-header :is(button, a):not(:hover) {
   color: var(--ui-text-secondary);
@@ -199,8 +202,8 @@ button:disabled {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--ui-text-md);
-  font-weight: 500;
+  font-size: var(--ui-editor-text-size);
+  font-weight: 600;
   padding-right: 8px;
 }
 .workspace-sync-status {
@@ -267,6 +270,15 @@ button:disabled {
   position: absolute;
   z-index: 15;
   outline: none;
+  border: 1px solid var(--ui-canvas-glass-border);
+  border-radius: var(--ui-canvas-radius);
+  box-shadow: var(--ui-menu-shadow);
+}
+.workspace-create-menu[data-centered="true"] {
+  inset: 0;
+  height: fit-content;
+  max-height: calc(100% - 2 * var(--ui-space-3));
+  margin: auto;
 }
 .workspace-create-menu [cmdk-list] {
   outline: none;
@@ -305,11 +317,12 @@ button:disabled {
   width: var(--ui-canvas-control-size);
   height: var(--ui-canvas-control-size);
   min-width: 0;
+  padding: 0;
   border-radius: var(--ui-radius-md);
   color: var(--ui-text-muted);
 }
 .workspace-tool-modes .workspace-tool-item[aria-checked="true"] {
-  background: var(--ui-accent-subtle);
+  background: color-mix(in srgb, var(--ui-accent) 20%, var(--ui-canvas-card));
   color: var(--ui-accent-text);
 }
 .workspace-settings {
@@ -429,9 +442,9 @@ button:disabled {
 
 /* NodeToolbar follows the selected node's elevated z-index, which can exceed 1002.
    Keep the editor's stacking context and upward-opening parameters above node actions,
-   while global dialogs and their popup controls retain their own higher layers. */
+   leaving the next layer for the director and higher layers for global dialogs. */
 .react-flow__node-toolbar.workspace-media-toolbar {
-  z-index: calc(var(--ui-z-dialog) - 1) !important;
+  z-index: calc(var(--ui-z-dialog) - 2) !important;
 }
 
 .workspace-editor-content > .workspace-bottom-close {
@@ -1212,10 +1225,6 @@ button:disabled {
   flex: none;
   border-radius: 50%;
 }
-.smart-edit-submit-progress {
-  font-size: 16px;
-  letter-spacing: 1px;
-}
 .smart-edit-composer > p {
   margin: 0;
   color: var(--ui-danger);
@@ -1567,10 +1576,6 @@ button:disabled {
   border-color: var(--line);
   background: var(--ui-canvas-chrome);
   color: var(--ink);
-}
-/* The minimap must not cover prompt controls in the node-anchored editor. */
-.workspace-canvas:has(.workspace-media-editor) .react-flow__minimap {
-  display: none;
 }
 
 .workspace-shell .react-flow__controls svg {

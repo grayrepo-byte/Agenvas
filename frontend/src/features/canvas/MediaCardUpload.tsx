@@ -1,3 +1,4 @@
+import { LoadingState } from "@/shared/ui/LoadingState";
 import { createClientId } from "../../shared/lib/clientId";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -109,7 +110,7 @@ export function MediaCardUpload({
   if (compact)
     return (
       <div className="media-card-upload-status nodrag nowheel nopan">
-        {upload.isPending ? <p role="status">{t("media.upload.uploadingMedia", { "0": label })}</p> : null}
+        {upload.isPending ? <LoadingState compact label={t("media.upload.uploadingMedia", { "0": label })} /> : null}
         {upload.error ? (
           <div className="media-card-error" role="alert">
             <span>{errorMessage}</span>

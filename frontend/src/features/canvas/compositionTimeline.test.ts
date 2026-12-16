@@ -10,7 +10,7 @@ import {
   trimCompositionClip,
   visibleCompositionCaptions,
   type CompositionSourceClip,
-} from "./compositionTimeline";
+} from "@/shared/media/compositionTimeline";
 const clip = (id: string, overrides: Partial<CompositionSourceClip> = {}): CompositionSourceClip => ({
   id,
   title: id,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { encodeSubtitleFile } from "./subtitleExchange";
+import { encodeSubtitleFile } from "@/shared/media/subtitleExchange";
 describe("subtitle file download", () => {
   it("exports corrected timeline milliseconds and multilingual text safely in SRT and VTT", () => {
     const cues = [{ text: "中文 <b>&\nSecond line", startMs: 1250, endMs: 2400 }];

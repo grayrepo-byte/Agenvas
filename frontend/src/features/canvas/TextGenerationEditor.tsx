@@ -9,6 +9,7 @@ import {
   listDirectTextTasks,
   runDirectTextGeneration,
   type Artifact,
+  type Task,
 } from "../../shared/api/client";
 import { t, useLocale } from "../../shared/i18n";
 import { Button } from "../../shared/ui/primitives/button";
@@ -126,22 +127,6 @@ export function TextGenerationEditor({ artifact, canvasItemId }: { artifact: Art
         : diagnostics.data?.llmMode === "MOCK"
           ? t("text.generation.mock")
           : t("text.generation.modelMissing");
-  const taskMessage =
-    latestTask?.status === "SUCCEEDED"
-      ? latestTask.output?.selected === false
-        ? t("text.generation.resultArchived")
-        : t("text.generation.resultSelected")
-      : latestTask?.status === "UNKNOWN"
-        ? t("tasks.status.unknown")
-        : latestTask?.status === "BLOCKED"
-          ? t("tasks.status.blocked")
-          : latestTask?.status === "FAILED"
-            ? taskErrorDetail(latestTask.errorCode)
-            : latestTask?.status === "CANCELED"
-              ? t("text.generation.canceled")
-              : occupied
-                ? t("text.generation.generating")
-                : null;
 
   return (
     <div className="media-draft-editor text-generation-editor" aria-label={t("text.generation.title")}>
@@ -265,24 +250,40 @@ export function TextGenerationEditor({ artifact, canvasItemId }: { artifact: Art
             {submissionError instanceof ApiError ? submissionError.message : t("text.generation.submitFailed")}
           </EditorFeedbackRow>
         ) : null}
-        {taskMessage ? (
-          <EditorFeedbackRow
-            tone={
-              latestTask?.status === "FAILED"
-                ? "danger"
-                : latestTask?.status === "UNKNOWN" || latestTask?.status === "BLOCKED"
-                  ? "warning"
-                  : latestTask?.status === "SUCCEEDED"
-                    ? "success"
-                    : occupied
-                      ? "loading"
-                      : "neutral"
-            }
-          >
-            {taskMessage}
-          </EditorFeedbackRow>
-        ) : null}
+        {!submitting && latestTask ? <TextTaskFeedback task={latestTask} /> : null}
       </div>
     </div>
   );
+}
+
+function TextTaskFeedback({ task }: { task: Task }) {
+  useLocale();
+  switch (task.status) {
+    case "SUCCEEDED":
+      return (
+        <EditorFeedbackRow tone="success">
+          {task.output?.selected === false ? t("text.generation.resultArchived") : t("text.generation.resultSelected")}
+        </EditorFeedbackRow>
+      );
+    case "UNKNOWN":
+    case "BLOCKED":
+      return (
+        <EditorFeedbackRow tone="warning">
+          {task.status === "UNKNOWN" ? t("tasks.status.unknown") : t("tasks.status.blocked")}
+        </EditorFeedbackRow>
+      );
+    case "FAILED":
+      return <EditorFeedbackRow tone="danger">{taskErrorDetail(task.errorCode)}</EditorFeedbackRow>;
+    case "CANCELED":
+      return <EditorFeedbackRow taskStatus={task.status}>{t("text.generation.canceled")}</EditorFeedbackRow>;
+    case "READY":
+    case "SUBMITTING":
+    case "RUNNING":
+    case "WAITING_PROVIDER":
+      return (
+        <EditorFeedbackRow tone="loading" taskStatus={task.status}>
+          {task.status === "READY" ? t("tasks.status.queued") : t("text.generation.generating")}
+        </EditorFeedbackRow>
+      );
+  }
 }

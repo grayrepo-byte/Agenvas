@@ -29,7 +29,9 @@ afterEach(() => vi.unstubAllGlobals());
 it("shows the actual zoom, resets it, fits the canvas, and opens/closes the overview", async () => {
   const user = userEvent.setup();
   render(<CanvasViewportControls hasNodes />);
-  expect(screen.getByRole("button", { name: "回到 100%" })).toHaveTextContent("67%");
+  const reset = screen.getByRole("button", { name: "回到 100%" });
+  expect(reset).toHaveTextContent("67%");
+  expect(reset).toHaveAttribute("aria-description", "当前缩放 67%");
   await user.click(screen.getByRole("button", { name: "回到 100%" }));
   expect(flow.zoomTo).toHaveBeenCalledWith(1, { duration: 220, ease: canvasViewportEase, interpolate: "linear" });
   await user.click(screen.getByRole("button", { name: "适应画布" }));
@@ -82,4 +84,34 @@ it("uses immediate viewport changes when the system requests reduced motion", as
     interpolate: "linear",
     nodes: [{ id: "visible" }],
   });
+});
+
+it("suspends the overview while the editor occupies its space and restores it afterward", async () => {
+  const user = userEvent.setup();
+  const view = render(<CanvasViewportControls hasNodes />);
+  const overview = screen.getByRole("button", { name: "画布缩略图" });
+  await user.click(overview);
+  view.rerender(<CanvasViewportControls hasNodes editorOpen />);
+  expect(overview).toBeDisabled();
+  expect(overview).toHaveAttribute("aria-pressed", "false");
+  expect(screen.queryByRole("img", { name: "导航概览" })).not.toBeInTheDocument();
+  view.rerender(<CanvasViewportControls hasNodes />);
+  expect(overview).toBeEnabled();
+  expect(overview).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("img", { name: "导航概览" })).toBeVisible();
+});
+
+it("opens keyboard help even on an empty canvas and returns focus on Escape", async () => {
+  const user = userEvent.setup();
+  render(<CanvasViewportControls hasNodes={false} />);
+  const help = screen.getByRole("button", { name: "画布快捷键" });
+  expect(help).toHaveAttribute("aria-expanded", "false");
+  await user.click(help);
+  const shortcuts = await screen.findByRole("dialog", { name: "画布快捷键" });
+  expect(shortcuts).toHaveTextContent("按住并拖动画布");
+  expect(shortcuts).toHaveTextContent("全选节点");
+  expect(shortcuts).toHaveTextContent("不撤销生成");
+  await user.keyboard("{Escape}");
+  expect(shortcuts).not.toBeInTheDocument();
+  expect(help).toHaveFocus();
 });

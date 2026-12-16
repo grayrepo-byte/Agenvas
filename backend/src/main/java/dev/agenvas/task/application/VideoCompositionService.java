@@ -4,6 +4,7 @@ import dev.agenvas.artifact.application.ArtifactService;
 import dev.agenvas.artifact.application.MediaDraftService;
 import dev.agenvas.artifact.domain.Artifact;
 import dev.agenvas.asset.application.AssetService;
+import dev.agenvas.asset.domain.Asset;
 import dev.agenvas.canvas.application.CanvasService;
 import dev.agenvas.event.application.ProjectEventService;
 import dev.agenvas.project.application.ProjectService;
@@ -14,9 +15,11 @@ import dev.agenvas.shared.crypto.Sha256;
 import dev.agenvas.shared.error.ApiProblemException;
 import dev.agenvas.shared.i18n.ApiMessage;
 import dev.agenvas.task.domain.Task;
+import dev.agenvas.task.domain.MediaExecutionSurface;
 import dev.agenvas.usage.application.UsageService;
 import java.time.Clock;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -66,27 +69,51 @@ public class VideoCompositionService {
     }
 
     public Task run(UUID owner, UUID project, JsonNode request, String commandKey) {
-        return accept(owner, project, request, commandKey, null, null, null);
+        return accept(owner, project, request, commandKey, null, null, null, null);
+    }
+
+    public record DialogueCaption(int shotIndex, int lineIndex, String text) {
+    }
+
+    public record DialogueCaptions(boolean burn, List<DialogueCaption> cues, boolean smartMix) {
+        public DialogueCaptions {
+            cues = List.copyOf(cues);
+        }
+    }
+
+    /** The caller supplies caption text from a confirmed edit. Rendering computes the cue times. */
+    public Task runWithDialogueCaptions(UUID owner, UUID project, JsonNode request, String commandKey,
+            DialogueCaptions captions) {
+        return accept(owner, project, request, commandKey, null, null, null, captions);
     }
 
     /** Called only after the built-in tool has checked the Run's current content scope. */
     public Task runFromAgent(UUID owner, UUID project, UUID run, UUID operation, JsonNode request, String commandKey) {
         if (run == null || operation == null)
             throw invalid();
-        return accept(owner, project, request, commandKey, run, null, operation);
+        return accept(owner, project, request, commandKey, run, null, operation, null);
     }
 
     /** External operation/token identities come from the authenticated MCP command ledger. */
     public Task runExternal(UUID owner, UUID project, JsonNode request, UUID token, UUID operation) {
         if (token == null || operation == null)
             throw invalid();
-        return accept(owner, project, request, "mcp:" + operation + ":composition", null, token, operation);
+        return accept(owner, project, request, "mcp:" + operation + ":composition", null, token, operation, null);
     }
 
-    private Task accept(UUID owner, UUID project, JsonNode raw, String key, UUID run, UUID token, UUID operation) {
+    private Task accept(UUID owner, UUID project, JsonNode raw, String key, UUID run, UUID token, UUID operation,
+            DialogueCaptions captions) {
         if (key == null || key.isBlank() || key.length() > 160)
             throw invalid();
         ObjectNode request = normalize(raw);
+        if (captions != null) {
+            bindDialogueCaptions(raw, request, captions.cues());
+            request.put("burnCaptions", captions.burn());
+            request.put("reviewPictures", true);
+            // Only the verified edit may opt into dialogue-aware music. Raw composition inputs remain unchanged.
+            if (captions.smartMix() && request.has("music"))
+                request.withObject("music").put("smartMix", true);
+        }
         ObjectNode origin = mapper.createObjectNode().put("runId", run == null ? null : run.toString())
                 .put("tokenId", token == null ? null : token.toString())
                 .put("operationId", operation == null ? null : operation.toString());
@@ -113,15 +140,22 @@ public class VideoCompositionService {
             frozen.putObject("parameters").set("videoComposition", composition.deepCopy());
             var target = artifacts.createTaskMediaIdentityWithinChange(owner, project, Artifact.Kind.VIDEO,
                     request.path("title").asText());
-            var item = canvas.placeGeneratedArtifactWithinChange(owner, project, target.id(), null);
+            // Only the checked episode exporter supplies dialogue captions, including the empty cue list.
+            boolean drama = captions != null;
+            if (drama)
+                projects.requireComicDramaProject(owner, project);
+            var item = drama ? null : canvas.placeGeneratedArtifactWithinChange(owner, project, target.id(), null);
             ObjectNode input = mapper.createObjectNode().put("schemaVersion", 7)
-                    .put("artifactId", target.id().toString()).put("canvasItemId", item.id().toString())
-                    .put("canvasItemVersion", item.version()).putNull("parentVersionId")
-                    .put("resultSelectionEpoch", canvas.mediaSelectionEpoch(owner, project, item.id()))
-                    .put("resultDraftVersion", drafts.get(owner, project, item.id()).version())
+                    .put("artifactId", target.id().toString()).putNull("parentVersionId")
                     .put("prompt", request.path("rationale").asText()).put("durationSeconds", (duration + 999) / 1000)
                     .put("sourceDurationMs", duration)
                     .put("workflowVersion", binding.adapterId() + ":" + binding.mappingSha256());
+            if (item == null)
+                input.put(MediaExecutionSurface.PROPERTY, MediaExecutionSurface.COMIC_DRAMA.name());
+            else
+                input.put("canvasItemId", item.id().toString()).put("canvasItemVersion", item.version())
+                        .put("resultSelectionEpoch", canvas.mediaSelectionEpoch(owner, project, item.id()))
+                        .put("resultDraftVersion", drafts.get(owner, project, item.id()).version());
             input.set("videoCompositionRequest", request);
             input.set("videoComposition", composition);
             input.set("compositionOrigin", origin);
@@ -141,28 +175,48 @@ public class VideoCompositionService {
             tasks.create(task);
             tasks.bindMediaTask(task.id(), binding);
             tasks.createArtifactTarget(new TaskRepository.ArtifactTarget(task.id(), project, target.id(), null,
-                    target.version(), item.id()));
+                    target.version(), item == null ? null : item.id()));
             usage.reserveMediaTask(owner, task, "LOCAL_NO_COST", binding.connectionVersion());
             var payload = mapper.createObjectNode().put("taskId", task.id().toString())
                     .put("artifactId", target.id().toString())
-                    .put("canvasItemId", item.id().toString()).put("status", task.status().name());
+                    .put("status", task.status().name());
+            if (item != null)
+                payload.put("canvasItemId", item.id().toString());
             events.append(owner, project,
                     new ProjectEventService.EventDraft("task.status.changed", 1, task.id(), task.version(), payload));
             return ProjectEventService.Change.unchanged(task);
         }).value();
     }
 
+    private void bindDialogueCaptions(JsonNode raw, ObjectNode request, List<DialogueCaption> captions) {
+        if (request.path("subtitles").size() + captions.size() > limits.maxSubtitles())
+            throw invalid();
+        // Keep the spelling and spacing of workbench cues from the saved edit after common validation.
+        for (int index = 0; index < request.path("subtitles").size(); index++) {
+            String text = raw.path("subtitles").path(index).path("text").asText();
+            validateSubtitleText(text);
+            ((ObjectNode) request.path("subtitles").path(index)).put("text", text);
+        }
+        for (DialogueCaption caption : captions) {
+            if (!(request.path("shots").path(caption.shotIndex()).path("lines")
+                    .path(caption.lineIndex()) instanceof ObjectNode line) || line.has("captionText"))
+                throw invalid();
+            validateSubtitleText(caption.text());
+            line.put("captionText", caption.text());
+        }
+    }
+
     /** Read-only planning: no task, event, usage reservation or media result is created.
      * FFmpeg analysis happens after authorized metadata reads, outside any change transaction. */
     public JsonNode preview(UUID owner, UUID project, JsonNode raw) {
-        projects.requireActiveProject(owner, project);
+        projects.get(owner, project);
         var prepared = prepare(owner, project, normalize(raw));
         return processor.preview(owner, project, prepared.composition(), prepared.frozen());
     }
 
     /** Only public budget values are returned; local scratch paths never reach the browser. */
     public JsonNode capabilities(UUID owner, UUID project) {
-        projects.requireActiveProject(owner, project);
+        projects.get(owner, project);
         var result = mapper.createObjectNode().put("maxDurationMs", limits.maxDurationMs())
                 .put("maxFrames", limits.maxFrames()).put("maxShots", limits.maxShots())
                 .put("maxLines", limits.maxLines())
@@ -186,19 +240,24 @@ public class VideoCompositionService {
         ObjectNode frozen = mapper.createObjectNode();
         frozen.put("mode", "GENERAL_REFERENCE").put("prompt", request.path("rationale").asText())
                 .put("renderedPrompt", request.path("rationale").asText());
-        frozen.putArray("images");
+        ArrayNode images = frozen.putArray("images");
         frozen.putArray("mentions");
         ArrayNode videos = frozen.putArray("videos"), audios = frozen.putArray("audios");
-        Set<UUID> seenVideos = new HashSet<>(), seenAudios = new HashSet<>(), seenAssets = new HashSet<>();
+        Set<UUID> seenImages = new HashSet<>(), seenVideos = new HashSet<>(), seenAudios = new HashSet<>(),
+                seenAssets = new HashSet<>();
         long[] bytes = {0};
         int duration = 0, totalFrames = 0;
         for (JsonNode value : composition.path("shots")) {
             ObjectNode shot = (ObjectNode) value;
-            var metadata = source(owner, project, uuid(shot, "videoVersionId"), Artifact.Kind.VIDEO,
-                    videos, seenVideos, seenAssets, bytes);
+            boolean still = shot.has("imageVersionId");
+            var metadata = still
+                    ? source(owner, project, uuid(shot, "imageVersionId"), Artifact.Kind.IMAGE, images,
+                            seenImages, seenAssets, bytes)
+                    : source(owner, project, uuid(shot, "videoVersionId"), Artifact.Kind.VIDEO, videos,
+                            seenVideos, seenAssets, bytes);
             int start = shot.path("sourceStartMs").asInt();
             int length = shot.has("durationMs") ? shot.path("durationMs").asInt() : metadata.durationMs() - start;
-            if (length < 100 || start + (long) length > metadata.durationMs())
+            if (length < 100 || !still && start + (long) length > metadata.durationMs())
                 throw invalid();
             shot.put("durationMs", length);
             double speed = shot.path("speed").asDouble(1);
@@ -208,7 +267,7 @@ public class VideoCompositionService {
                 throw invalid();
             totalFrames += outputFrames;
             duration = totalFrames * 1000 / 30;
-            if (duration > limits.maxDurationMs())
+            if (totalFrames > limits.maxFrames())
                 throw invalid();
             for (JsonNode line : shot.path("lines")) {
                 source(owner, project, uuid(line, "audioVersionId"), Artifact.Kind.AUDIO,
@@ -230,13 +289,16 @@ public class VideoCompositionService {
         return new Prepared(composition, frozen, duration);
     }
 
-    private dev.agenvas.asset.domain.Asset source(UUID owner, UUID project, UUID versionId, Artifact.Kind kind,
+    private Asset source(UUID owner, UUID project, UUID versionId, Artifact.Kind kind,
             ArrayNode refs, Set<UUID> seen, Set<UUID> seenAssets, long[] bytes) {
         var version = artifacts.requireMediaVersionForTask(owner, project, versionId, kind);
         if (artifacts.get(owner, project, version.artifactId()).artifact().archivedAt() != null)
             throw invalid();
         var asset = assets.metadata(owner, project, UUID.fromString(version.content().path("assetId").asText()));
-        if (asset.durationMs() == null || asset.durationMs() < 1 || asset.durationMs() > 600_000)
+        if (kind == Artifact.Kind.IMAGE
+                ? !LocalVideoCompositionProcessor.supportsStillImage(asset)
+                : asset.durationMs() == null || asset.durationMs() < 1
+                        || asset.durationMs() > VideoCompositionLimits.SOURCE_DURATION_MS)
             throw invalid();
         if (asset.byteSize() < 1)
             throw invalid();
@@ -246,7 +308,12 @@ public class VideoCompositionService {
             throw invalid();
         if (seen.add(versionId))
             refs.addObject().put("versionId", versionId.toString()).put("artifactId", version.artifactId().toString())
-                    .put("role", kind == Artifact.Kind.VIDEO ? "VIDEO_REFERENCE" : "AUDIO_REFERENCE")
+                    .put("role", switch (kind) {
+                        case IMAGE -> "REFERENCE";
+                        case VIDEO -> "VIDEO_REFERENCE";
+                        case AUDIO -> "AUDIO_REFERENCE";
+                        case TEXT -> throw invalid();
+                    })
                     .put("order", refs.size() - 1);
         return asset;
     }
@@ -266,13 +333,40 @@ public class VideoCompositionService {
         ArrayNode output = request.putArray("shots");
         int lines = 0;
         for (JsonNode shot : shots) {
-            fields(shot, Set.of("videoVersionId", "sourceStartMs", "durationMs", "lines", "speed", "fadeMs"));
-            ObjectNode target = output.addObject().put("videoVersionId", uuid(shot, "videoVersionId").toString())
-                    .put("sourceStartMs", shot.has("sourceStartMs") ? integer(shot, "sourceStartMs", 0, 599_999) : 0);
+            fields(shot, Set.of("videoVersionId", "imageVersionId", "sourceStartMs", "durationMs", "lines", "speed",
+                    "fadeMs", "keepAudio", "allowDialogueCarry", "requireOriginalAudio"));
+            boolean still = shot.has("imageVersionId");
+            if (still == shot.has("videoVersionId"))
+                throw invalid();
+            String sourceField = still ? "imageVersionId" : "videoVersionId";
+            int start = shot.has("sourceStartMs") ? integer(shot, "sourceStartMs", 0, 599_999) : 0;
+            double speed = shot.has("speed") ? number(shot, "speed", 0.5, 2) : 1;
+            if (still && (start != 0 || speed != 1 || !shot.has("durationMs")))
+                throw invalid();
+            ObjectNode target = output.addObject().put(sourceField, uuid(shot, sourceField).toString())
+                    .put("sourceStartMs", start);
             if (shot.has("durationMs"))
                 target.put("durationMs", integer(shot, "durationMs", 100, 600_000));
-            double speed = shot.has("speed") ? number(shot, "speed", 0.5, 2) : 1;
             target.put("speed", speed).put("fadeMs", shot.has("fadeMs") ? integer(shot, "fadeMs", 0, 500) : 0);
+            if (shot.has("keepAudio")) {
+                var keepAudio = shot.path("keepAudio");
+                if (!keepAudio.isBoolean() || still && keepAudio.booleanValue())
+                    throw invalid();
+                // Preserve legacy canonical request hashes when this optional field was omitted.
+                target.put("keepAudio", keepAudio.booleanValue());
+            }
+            if (shot.has("allowDialogueCarry")) {
+                var carry = shot.path("allowDialogueCarry");
+                if (!carry.isBoolean())
+                    throw invalid();
+                target.put("allowDialogueCarry", carry.booleanValue());
+            }
+            if (shot.has("requireOriginalAudio")) {
+                var required = shot.path("requireOriginalAudio");
+                if (!required.isBoolean() || required.booleanValue() && !target.path("keepAudio").asBoolean(false))
+                    throw invalid();
+                target.put("requireOriginalAudio", required.booleanValue());
+            }
             if (!shot.path("lines").isArray()
                     || (lines += shot.path("lines").size()) > VideoCompositionLimits.LINE_CEILING)
                 throw invalid();
@@ -314,12 +408,17 @@ public class VideoCompositionService {
                 if (end <= start)
                     throw invalid();
                 String text = string(subtitle, "text", 500, true);
-                if (text.codePoints().anyMatch(c -> Character.isISOControl(c) && c != '\n'))
-                    throw invalid();
+                validateSubtitleText(text);
                 captions.addObject().put("text", text).put("startMs", start).put("endMs", end);
             }
         }
         return request;
+    }
+
+    private static void validateSubtitleText(String text) {
+        if (text == null || text.length() > 500 || text.isBlank()
+                || text.codePoints().anyMatch(c -> Character.isISOControl(c) && c != '\n'))
+            throw invalid();
     }
 
     private static void fields(JsonNode node, Set<String> allowed) {

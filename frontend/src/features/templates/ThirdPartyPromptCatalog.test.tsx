@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
+import { createQueryClient } from "../../app/queryClient";
 import type { ThirdPartyPromptEntry, ThirdPartyPromptSource } from "../../shared/api/client";
 import { setLocale } from "../../shared/i18n";
 import { server } from "../../test/server";
@@ -69,6 +70,53 @@ function catalogue() {
   );
 }
 describe("third-party prompt catalogue", () => {
+  it("exposes only the active search and restores local filters when returning from third-party templates", async () => {
+    catalogue();
+    mount();
+    const user = userEvent.setup();
+    await user.type(screen.getByRole("searchbox"), "local");
+    await user.click(screen.getByRole("tab", { name: "第三方模板" }));
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+    await screen.findByRole("button", { name: "Cached portrait" });
+    await user.click(screen.getByRole("tab", { name: "全部模板" }));
+    expect(screen.getByRole("searchbox")).toHaveValue("local");
+  });
+
+  it("describes a failed cover and retries its URL once per refresh without replacing the focused card", async () => {
+    catalogue();
+    mount();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("tab", { name: "第三方模板" }));
+    const card = await screen.findByRole("button", { name: "Cached portrait" });
+    card.focus();
+    const cover = card.querySelector("img")!;
+    expect(cover).toHaveAttribute("referrerpolicy", "no-referrer");
+    fireEvent.error(cover);
+    expect(card).toHaveFocus();
+    expect(card).toHaveAccessibleDescription("预览暂不可用");
+    expect(within(card).getByText("预览暂不可用")).toBeVisible();
+    expect(within(card).getByText(entry.image!.prompt)).toBeVisible();
+    await user.keyboard("{Enter}");
+    await screen.findByRole("dialog", { name: "Cached portrait" });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(card).toHaveFocus());
+    expect(card.querySelector("img")).toBeNull();
+
+    // Trigger refresh without moving focus away from the card.
+    const refresh = screen.getByRole("button", { name: "刷新模板" });
+    fireEvent.click(refresh);
+    await waitFor(() => expect(refresh).toBeEnabled());
+    expect(screen.getByRole("button", { name: "Cached portrait" })).toBe(card);
+    expect(card).toHaveFocus();
+    expect(card).not.toHaveAccessibleDescription();
+    const retried = card.querySelector("img")!;
+    expect(retried).not.toBe(cover);
+    expect(retried).toHaveAttribute("src", entry.image!.coverUrl);
+    fireEvent.error(retried);
+    expect(card.querySelector("img")).toBeNull();
+    expect(card).toHaveAccessibleDescription("预览暂不可用");
+  });
+
   it("opens details separately and returns to the same filtered page and scroll position", async () => {
     catalogue();
     const close = vi.fn();
@@ -86,7 +134,7 @@ describe("third-party prompt catalogue", () => {
     await user.click(screen.getByRole("tab", { name: "第三方模板" }));
     await screen.findByRole("button", { name: "Cached portrait" });
     const catalogueDialog = screen.getByRole("dialog", { name: "图片模板" });
-    await user.type(within(catalogueDialog).getAllByRole("searchbox")[1]!, "portrait");
+    await user.type(within(catalogueDialog).getByRole("searchbox"), "portrait");
     await user.click(await screen.findByRole("button", { name: "下一页" }));
     await screen.findByText("第 2 / 3 页");
     const body = catalogueDialog.querySelector(".ui-dialog-body")!;
@@ -103,13 +151,58 @@ describe("third-party prompt catalogue", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Cached portrait" })).not.toBeInTheDocument());
     expect(screen.getByRole("dialog", { name: "图片模板" })).toBe(catalogueDialog);
     expect(screen.getByText("第 2 / 3 页")).toBeInTheDocument();
-    expect(within(catalogueDialog).getAllByRole("searchbox")[1]).toHaveValue("portrait");
+    expect(within(catalogueDialog).getByRole("searchbox")).toHaveValue("portrait");
     expect(body.scrollTop).toBe(417);
     expect(card).toHaveFocus();
     expect(close).not.toHaveBeenCalled();
     expect(offsets.at(-1)).toBe("50");
     expect(screen.queryByRole("button", { name: "使用模板" })).not.toBeInTheDocument();
+
+    const loadedCover = card.querySelector("img");
+    const requests = offsets.length;
+    await user.click(screen.getByRole("button", { name: "刷新模板" }));
+    await waitFor(() => expect(offsets).toHaveLength(requests + 1));
+    expect(offsets.at(-1)).toBe("50");
+    expect(screen.getByText("第 2 / 3 页")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cached portrait" })).toBe(card);
+    expect(card.querySelector("img")).toBe(loadedCover);
+    expect(body.scrollTop).toBe(417);
   });
+
+  it("keeps the search and returns to a valid page if the source shrinks on refresh", async () => {
+    catalogue();
+    let total = 51;
+    const offsets: number[] = [];
+    server.use(
+      http.get("/api/v1/media-templates/third-party", ({ request }) => {
+        const offset = Number(new URL(request.url).searchParams.get("offset"));
+        offsets.push(offset);
+        return HttpResponse.json({ items: offset < total ? [entry] : [], total, offset, limit: 50 });
+      }),
+    );
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <ThirdPartyPromptCatalog kind="IMAGE" context={context} />
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+    await user.type(screen.getByRole("searchbox"), "portrait");
+    await user.click(await screen.findByRole("button", { name: "下一页" }));
+    await screen.findByText("第 2 / 2 页");
+    total = 1;
+    await user.click(screen.getByRole("button", { name: "刷新模板" }));
+    await waitFor(() => expect(offsets.slice(-3)).toEqual([50, 50, 0]));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "下一页" })).not.toBeInTheDocument());
+    expect(screen.getByRole("searchbox")).toHaveValue("portrait");
+    expect(screen.getByRole("button", { name: "Cached portrait" })).toBeVisible();
+
+    total = 51;
+    await user.click(screen.getByRole("button", { name: "刷新模板" }));
+    await user.click(await screen.findByRole("button", { name: "下一页" }));
+    await screen.findByText("第 2 / 2 页");
+    expect(offsets.slice(-2)).toEqual([0, 50]);
+  });
+
   it("shows a generated video with manual playback and blocks importing unpublished references", async () => {
     catalogue();
     const video: ThirdPartyPromptEntry = {

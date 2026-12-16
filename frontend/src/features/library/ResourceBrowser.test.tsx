@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { MemoryRouter } from "react-router";
@@ -76,7 +76,10 @@ it("opens all resources from the asset page without requiring library saves", as
   const user = userEvent.setup();
   expect(reads).toBe(0);
   await user.click(await screen.findByRole("tab", { name: "全部资源" }));
-  await user.click(await screen.findByRole("button", { name: "查看 未收藏图片 · v2" }));
+  const card = await screen.findByRole("button", { name: "查看 未收藏图片 · v2" });
+  fireEvent.error(within(card).getByAltText(""));
+  expect(within(card).getByTitle("预览暂不可用")).toBeInTheDocument();
+  await user.click(card);
   const detail = screen.getByRole("dialog");
   expect(within(detail).getByRole("img", { name: image.title })).toHaveAttribute(
     "src",
@@ -119,6 +122,31 @@ it("loads older exact versions and sends search and type filters to the server",
     ).toBe(true),
   );
   expect(requests.some(url => url.searchParams.get("cursor") === "older")).toBe(true);
+});
+
+it("recovers from an empty resource search with one action and keeps the exact result accessible", async () => {
+  server.use(
+    http.get("/api/v1/resources", ({ request }) => {
+      const filters = new URL(request.url).searchParams;
+      const filtered = Boolean(filters.get("kind") || filters.get("query"));
+      return HttpResponse.json({ items: filtered ? [] : [image], nextCursor: null });
+    }),
+  );
+  renderBrowser();
+  const user = userEvent.setup();
+  const search = screen.getByRole("searchbox", { name: "搜索资源" });
+  await screen.findByRole("button", { name: "查看 未收藏图片 · v2" });
+  await user.type(search, "无");
+  await user.click(screen.getByRole("combobox", { name: "媒体类型" }));
+  await user.click(screen.getByRole("option", { name: "音频" }));
+  await screen.findByText("没有匹配的资源");
+  expect(screen.queryByText("在画布中完成的结果会自动显示在这里。")).not.toBeInTheDocument();
+  await user.click(screen.getByTitle("清除筛选"));
+  expect(search).toHaveFocus();
+  expect(search).toHaveValue("");
+  expect(screen.getByRole("combobox", { name: "媒体类型" })).toHaveTextContent("全部类型");
+  expect(await screen.findByRole("button", { name: "查看 未收藏图片 · v2" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "清除筛选" })).not.toBeInTheDocument();
 });
 
 it("retries a failed next page while preserving already loaded resources", async () => {

@@ -8,7 +8,7 @@
   container: video-result / inline-size;
 }
 
-.video-studio-results[data-has-video="false"] {
+.video-studio-results[data-has-video="false"]:not([data-pending]) {
   gap: var(--ui-space-2);
   padding: var(--ui-space-3) var(--ui-space-4);
   border: 1px solid var(--ui-photo-rule);
@@ -91,39 +91,109 @@
   margin-inline-start: auto;
 }
 
+.video-studio-pending {
+  --ui-activity-size: 80px;
+  --video-wait-height: clamp(204px, 31dvh, 320px);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  justify-items: center;
+  gap: var(--ui-space-2);
+  min-height: var(--video-wait-height);
+  padding-inline: clamp(var(--ui-space-3), 4cqw, var(--ui-space-6));
+  padding-block: var(--ui-space-3) calc(var(--ui-space-3) + var(--video-wait-height) * 0.12);
+  border: 1px solid var(--ui-photo-rule);
+  border-radius: var(--ui-radius-lg);
+  text-align: center;
+}
+.video-studio-pending:not(.is-generating) {
+  background:
+    radial-gradient(ellipse at center, color-mix(in srgb, var(--ui-accent) 6%, transparent), transparent 72%),
+    color-mix(in srgb, var(--ui-photo-composer) 48%, var(--ui-photo-backdrop));
+}
+.video-studio-pending.is-generating {
+  text-shadow: 0 1px 6px color-mix(in srgb, var(--ui-media-scrim) 50%, transparent);
+}
+.video-studio-pending.is-generating > * {
+  z-index: 1;
+}
+.video-studio-pending > .ui-studio-corners {
+  inset: var(--ui-space-2);
+  border-width: 1px;
+  border-color: var(--ui-border-hover);
+  animation: none;
+}
+.video-studio-pending-symbol {
+  --ui-placeholder-size: 32px;
+  display: grid;
+  place-items: center;
+  width: var(--ui-activity-size);
+  height: var(--ui-activity-size);
+  color: var(--ui-media-overlay-foreground);
+}
+.video-studio-pending-symbol > .ui-activity {
+  width: 100%;
+  height: 100%;
+  color: inherit;
+}
+.video-studio-pending .video-studio-result-status {
+  color: var(--ui-text);
+  font-size: clamp(var(--ui-text-md), 5cqw, 18px);
+  font-weight: 600;
+  line-height: 1.4;
+}
 .video-studio-pending-prompt {
   display: -webkit-box;
+  max-width: 32rem;
   margin: 0;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  color: var(--ui-text-secondary);
-  font-size: var(--ui-text-md);
+  color: var(--ui-text-muted);
+  font-size: clamp(var(--ui-text-md), 4cqw, var(--ui-editor-text-size));
   line-height: 1.5;
+}
+.video-studio-pending.is-generating .video-studio-result-status {
+  color: var(--ui-media-overlay-foreground);
+}
+.video-studio-pending.is-generating .video-studio-pending-prompt {
+  color: color-mix(in srgb, var(--ui-media-overlay-foreground) 82%, transparent);
+}
+@container video-result (max-width: 420px) {
+  .video-studio-pending {
+    --ui-activity-size: 56px;
+  }
+}
+@media (max-height: 500px) {
+  .video-studio-pending {
+    --ui-activity-size: 48px;
+    --video-wait-height: 158px;
+    gap: var(--ui-space-1);
+  }
 }
 
 .video-studio-result-empty[data-slot="empty"] {
-  flex-direction: row;
-  justify-content: flex-start;
+  --studio-viewfinder-width: min(72cqw, 32dvh, 20rem);
   gap: var(--ui-space-4);
-  padding: var(--ui-space-4) var(--ui-space-5);
-  border: 1px solid var(--ui-photo-rule);
-  border-radius: var(--ui-radius-lg);
-  background: var(--ui-surface);
-  text-align: start;
+  padding: clamp(20px, 5dvh, 52px) var(--ui-space-4);
 }
 
 .video-studio-result-empty [data-slot="empty-header"] {
-  align-items: flex-start;
-  gap: var(--ui-space-1);
-  max-width: none;
-  text-align: start;
+  gap: var(--ui-space-2);
+}
+
+.video-studio-result-empty h2 {
+  font-size: 18px;
+  font-weight: 500;
 }
 
 .video-studio-result-empty [data-slot="empty-description"] {
   margin: 0;
   color: var(--ui-text-muted);
-  font-size: var(--ui-text-sm);
+  font-size: var(--ui-editor-text-size);
 }
 
 .video-studio-result-empty > [data-slot="empty-icon"] {
@@ -136,6 +206,7 @@
   border: 1px solid var(--ui-photo-rule);
   border-radius: var(--ui-radius-lg);
   background: var(--ui-photo-composer);
+  box-shadow: var(--ui-panel-shadow);
 }
 
 .video-studio-preview {
@@ -219,8 +290,9 @@
 
 @container video-result (max-width: 26rem) {
   .video-studio-result-empty[data-slot="empty"] {
+    --studio-viewfinder-width: min(68cqw, 24dvh);
     gap: var(--ui-space-3);
-    padding: var(--ui-space-3) var(--ui-space-4);
+    padding: var(--ui-space-4);
   }
 
   .video-studio-playback-bar {

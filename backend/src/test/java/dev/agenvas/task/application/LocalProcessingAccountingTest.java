@@ -88,7 +88,7 @@ class LocalProcessingAccountingTest {
         Task lease = task(type, Task.Status.SUBMITTING, null);
         Task failed = task(type, Task.Status.FAILED, code);
         when(repository.findById(id)).thenReturn(Optional.of(failed));
-        when(repository.rejectSubmission(lease, "worker", code, NOW)).thenReturn(true);
+        when(repository.rejectSubmission(lease, "worker", code, NOW, null)).thenReturn(true);
         service.rejectSubmission(lease, "worker", code);
         verify(usage).releaseUnsubmittedMediaTask(owner, failed);
     }
@@ -98,7 +98,7 @@ class LocalProcessingAccountingTest {
         Task lease = task("external", Task.Status.SUBMITTING, null);
         Task failed = task("external", Task.Status.FAILED, "PROVIDER_REJECTED");
         when(repository.findById(id)).thenReturn(Optional.of(failed));
-        when(repository.rejectSubmission(lease, "worker", "PROVIDER_REJECTED", NOW)).thenReturn(true);
+        when(repository.rejectSubmission(lease, "worker", "PROVIDER_REJECTED", NOW, null)).thenReturn(true);
         service.rejectSubmission(lease, "worker", "PROVIDER_REJECTED");
         verifyNoInteractions(usage);
     }

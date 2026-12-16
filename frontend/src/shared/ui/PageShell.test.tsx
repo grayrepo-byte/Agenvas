@@ -59,6 +59,7 @@ function showShell(path = "/projects") {
               </PageShell>
             }
           />
+          <Route path="/drama-studio" element={<PageShell title="AI 短剧工作台">短剧内容</PageShell>} />
           <Route path="/login" element={<h1>登录页</h1>} />
         </Routes>
       </MemoryRouter>
@@ -87,6 +88,25 @@ describe("PageShell", () => {
       "aria-expanded",
       String(!collapsed),
     );
+  });
+
+  it("identifies the independent drama library and labels collapsed links on focus", async () => {
+    useNavigationStore.setState({ collapsed: true });
+    showShell("/drama-studio");
+    const projects = await screen.findByRole("link", { name: "项目" });
+    expect(projects).not.toHaveAttribute("aria-current");
+    expect(screen.getByRole("link", { name: "AI 短剧" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("heading", { name: "AI 短剧工作台" })).toBeVisible();
+    const user = userEvent.setup();
+    await user.tab();
+    await user.tab();
+    await user.tab();
+    await user.tab();
+    expect(projects).toHaveFocus();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("项目");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
+    expect(projects).toHaveFocus();
   });
 
   it("preserves collapsed navigation across pages and identifies the active route", async () => {

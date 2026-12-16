@@ -3,7 +3,7 @@ import { characterLibraryMediaUrl } from "../../shared/api/characterLibrary";
 import { t, useLocale } from "../../shared/i18n";
 import { Badge } from "../../shared/ui/primitives/badge";
 import { FieldDescription, FieldLegend, FieldSet } from "../../shared/ui/primitives/field";
-import { getVoiceDisplayName, VOICES } from "../canvas/voiceCatalog";
+import { getVoiceDisplayName, VOICES } from "@/shared/media/voiceCatalog";
 import { cl } from "./characterLibraryMessages";
 function Views({ views }: { views: LibraryCharacterView[] }) {
   return (
@@ -56,7 +56,7 @@ export function CharacterLibraryProfilePreview({ content }: { content: LibraryCh
         <FieldSet key={look.id}>
           <FieldLegend>{look.name}</FieldLegend>
           <FieldDescription>
-            {[look.clothing, look.expression, look.description].filter(Boolean).join(" · ")}
+            {[look.ageStage, look.clothing, look.expression, look.description].filter(Boolean).join(" · ")}
           </FieldDescription>
           {look.views.length ? <Views views={look.views} /> : <FieldDescription>{cl("noneImages")}</FieldDescription>}
         </FieldSet>

@@ -21,7 +21,7 @@ import {
   UploadSimple,
   VideoCamera,
 } from "@/shared/ui/icons";
-import { TaskStatusIcon } from "@/shared/ui/TaskStatusIcon";
+import { TaskStatusIcon, taskStatusPhase } from "@/shared/ui/TaskStatusIcon";
 import { PlaceholderIcon } from "@/shared/ui/PlaceholderIcon";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -57,12 +57,11 @@ import { Input } from "../../shared/ui/primitives/input";
 import { SaveToLibraryButton } from "../library/SaveToLibraryButton";
 import { SaveCostumeReferenceButton } from "../reference-catalog/SaveCostumeReferenceButton";
 import { ArtifactCardFrame } from "./ArtifactCardFrame";
-import { readContentText } from "./artifactContent";
-import { AudioPlayer } from "./AudioPlayer";
+import { readContentText } from "@/shared/media/artifactContent";
+import { AudioPlayer } from "@/shared/ui/AudioPlayer";
 import { AudioTrimDialog } from "./AudioTrimDialog";
 import { BrushMarkupEditor } from "./BrushMarkupEditor";
 import { DirectorWorkbench } from "./DirectorWorkbench";
-import { EditorFeedbackRow } from "./EditorFeedbackRow";
 import { ImageOperationPanel } from "./ImageOperationPanel";
 import { THREE_VIEW_OPTIONS, type ThreeViewType } from "./imageOperationOptions";
 import { ImageResizePanel } from "./ImageResizePanel";
@@ -314,6 +313,11 @@ export function MediaCanvasCard({
   const isImage = artifact.kind === "IMAGE";
   const isAudio = artifact.kind === "AUDIO";
   const isVideo = artifact.kind === "VIDEO";
+  const downloadLabel = isImage
+    ? t("media.card.downloadImage")
+    : isAudio
+      ? t("media.card.downloadAudio")
+      : t("media.card.downloadVideo");
   const reversePrompt = useImageReversePrompt({
     projectId: artifact.projectId,
     artifactId: artifact.id,
@@ -880,19 +884,16 @@ export function MediaCanvasCard({
             </Button>
           ) : null}
           {assetId ? (
-            <a
-              href={assetContentUrl(artifact.projectId, assetId)}
-              download
-              aria-label={
-                isImage
-                  ? t("media.card.downloadImage")
-                  : isAudio
-                    ? t("media.card.downloadAudio")
-                    : t("media.card.downloadVideo")
-              }
-            >
-              <DownloadSimple size={19} />
-            </a>
+            <Button asChild variant="ghost" size="icon-sm">
+              <a
+                href={assetContentUrl(artifact.projectId, assetId)}
+                download
+                aria-label={downloadLabel}
+                title={downloadLabel}
+              >
+                <DownloadSimple aria-hidden />
+              </a>
+            </Button>
           ) : null}
         </>
       }
@@ -992,32 +993,25 @@ export function MediaCanvasCard({
           ) : null}
         </>
       ) : (
-        <div className="media-card-empty">
-          {busy && !uploadFile && latest.status !== "READY" ? (
-            <EditorFeedbackRow tone="loading" ariaLabel={status}>
-              {status}
-            </EditorFeedbackRow>
-          ) : busy ? (
+        <div
+          className={
+            busy && !uploadFile && taskStatusPhase(latest.status) === "generating"
+              ? "media-card-empty is-generating ui-creation-sky ui-creation-sky--still"
+              : "media-card-empty"
+          }
+        >
+          {busy ? (
             <div className="media-card-state media-card-task-activity" role="status" aria-label={status}>
-              {!uploadFile ? (
-                <span className="media-card-task-mark" aria-hidden="true">
-                  <span className="ui-frame-corners" />
-                  <TaskStatusIcon status={latest.status} />
-                  <span className="media-card-task-dots">
-                    <span />
-                    <span />
-                    <span />
-                  </span>
-                </span>
-              ) : null}
+              {!uploadFile ? <TaskStatusIcon status={latest.status} animated /> : null}
               {status}
             </div>
           ) : (
             <>
               {showDraft && latest && !uploadFile ? <TaskStatusIcon status={latest.status} /> : null}
+              {showIdlePlaceholder && !isAudio ? <span className="ui-frame-corners" aria-hidden="true" /> : null}
               {showIdlePlaceholder ? <PlaceholderIcon kind={isImage ? "image" : isAudio ? "audio" : "video"} /> : null}
               {status ? (
-                <div className="media-card-state" role="status">
+                <div className="media-card-state" role="status" data-task-status={latest?.status}>
                   {status}
                   {latest?.status === "SUCCEEDED" ? <small>{t("media.card.savedResultHint")}</small> : null}
                   {latest?.errorCode || latest?.output?.providerFailure ? (

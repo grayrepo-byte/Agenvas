@@ -7,7 +7,7 @@ import { Dialog } from "../../shared/ui/Dialog";
 import { Textarea } from "../../shared/ui/primitives/textarea";
 import { Select } from "../../shared/ui/Select";
 import { SaveToLibraryButton } from "../library/SaveToLibraryButton";
-import { readContentText } from "./artifactContent";
+import { readContentText } from "@/shared/media/artifactContent";
 import { useArtifactRevision } from "./useArtifactRevision";
 import type { VersionedArtifact } from "./versionedArtifact";
 import { useCanvasEditingGuard } from "./canvasEditingGuards";

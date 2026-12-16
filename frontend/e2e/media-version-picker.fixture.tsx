@@ -2,7 +2,7 @@ import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { createQueryClient } from "../src/app/queryClient";
-import { readContentText } from "../src/features/canvas/artifactContent";
+import { readContentText } from "../src/shared/media/artifactContent";
 import { MediaVersionPicker } from "../src/features/canvas/MediaVersionPicker";
 import { TextVersionPicker } from "../src/features/canvas/TextVersionPicker";
 import { hasCurrentVersion } from "../src/features/canvas/versionedArtifact";

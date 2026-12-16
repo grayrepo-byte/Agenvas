@@ -424,7 +424,8 @@ public class CanvasAgentToolService {
         var looks = result.putArray("looks");
         for (CharacterLook look : character.content().looks()) {
             var entry = looks.addObject().put("lookId", look.id().toString()).put("name", look.name())
-                    .put("clothing", look.clothing()).put("expression", look.expression())
+                    .put("ageStage", look.ageStage()).put("clothing", look.clothing())
+                    .put("expression", look.expression())
                     .put("description", look.description());
             var views = entry.putArray("views");
             look.views().forEach(

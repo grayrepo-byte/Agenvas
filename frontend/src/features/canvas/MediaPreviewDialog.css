@@ -110,9 +110,24 @@
   place-items: end center;
   padding-block-end: var(--ui-space-3);
 }
-.media-preview-loading[data-with-poster] .media-preview-state {
+/* Leave the full screen clear while fetching. Only a real poster needs a contrast surface. */
+.media-preview-state:has(> .canvas-loading-state) {
   width: fit-content;
+  max-width: calc(100vw - 7rem);
   padding: var(--ui-space-2) var(--ui-space-3);
+  background: transparent;
+  border: 0;
+}
+.media-preview-state > .canvas-loading-state {
+  --ui-activity-size: 18px;
+  gap: var(--ui-space-2);
+  font-size: var(--ui-text-md);
+}
+.media-preview-loading[data-with-poster] .media-preview-state {
+  border: 1px solid var(--ui-canvas-glass-border);
+  border-radius: var(--ui-radius-md);
+  background: color-mix(in srgb, var(--ui-canvas-chrome) 94%, transparent);
+  box-shadow: var(--ui-canvas-shadow);
 }
 .media-preview-dialog .yarl__slide_placeholder {
   line-height: normal;

@@ -149,6 +149,7 @@ it("creates a complete profile without converting it into an ordinary asset", as
   fireEvent.change(screen.getByLabelText("外观描述"), { target: { value: "Freckles" } });
   await userEvent.click(screen.getByRole("button", { name: "添加造型" }));
   fireEvent.change(screen.getByLabelText("造型名称"), { target: { value: "Winter" } });
+  fireEvent.change(screen.getByLabelText("年龄阶段"), { target: { value: "青年" } });
   fireEvent.change(screen.getByLabelText("衣着"), { target: { value: "Red scarf" } });
   await userEvent.click(screen.getByRole("button", { name: "保存角色库档案" }));
   await screen.findByText("角色库档案已保存");
@@ -159,7 +160,7 @@ it("creates a complete profile without converting it into an ordinary asset", as
       persona: "Explorer",
       appearance: "Freckles",
       identityViews: [],
-      looks: [{ name: "Winter", clothing: "Red scarf" }],
+      looks: [{ name: "Winter", ageStage: "青年", clothing: "Red scarf" }],
       voice: null,
     },
   });

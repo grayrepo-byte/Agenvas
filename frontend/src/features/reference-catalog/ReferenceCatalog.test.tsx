@@ -154,6 +154,29 @@ it("never hotlinks metadata-only images and explains disabled import", async () 
     ),
   ).toBeInTheDocument();
 });
+it("stops the catalog loading indicator when the source list fails and restores the picker on retry", async () => {
+  setLocale("en");
+  let failed = true;
+  server.use(
+    http.get("/api/v1/auth/me", () => HttpResponse.json({ role: "USER" })),
+    http.get("/api/v1/reference-catalog/sources", () =>
+      failed ? new HttpResponse(null, { status: 503 }) : HttpResponse.json({ items: [] }),
+    ),
+    http.get("/api/v1/reference-catalog", () => HttpResponse.json({ items: [entry], total: 1, offset: 0, limit: 50 })),
+  );
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <ReferenceCatalog />
+    </QueryClientProvider>,
+  );
+  await screen.findByRole("alert");
+  expect(screen.getByRole("textbox", { name: "Source" })).toHaveValue("Failed");
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  failed = false;
+  await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByRole("button", { name: "Preview Walking" })).toBeVisible();
+  expect(screen.getByRole("combobox", { name: "Source" })).toBeEnabled();
+});
 it("retries a catalog read without losing filters", async () => {
   const user = setup();
   let failed = true;

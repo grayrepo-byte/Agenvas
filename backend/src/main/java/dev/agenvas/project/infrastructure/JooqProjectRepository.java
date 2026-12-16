@@ -12,6 +12,8 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.jooq.Record1;
+import org.jooq.Select;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Repository;
 
@@ -29,9 +31,10 @@ public class JooqProjectRepository implements ProjectRepository {
 
     /** 创建项目基础行；项目 ID、事件序号和初始版本由应用服务提供。 */
     @Override
-    public void create(Project project) {
+    public void create(Project project, ProjectPurpose purpose) {
         dsl.insertInto(PROJECT)
                 .set(PROJECT.ID, project.id())
+                .set(PROJECT.PURPOSE, purpose.name())
                 .set(PROJECT.OWNER_ID, project.ownerId())
                 .set(PROJECT.NAME, project.name())
                 .set(PROJECT.ASPECT_RATIO, project.aspectRatio().name())
@@ -47,8 +50,8 @@ public class JooqProjectRepository implements ProjectRepository {
 
     @Override
     public Project ensureStudioScope(Project candidate, ProjectPurpose purpose) {
-        if (purpose == ProjectPurpose.CANVAS)
-            throw new IllegalArgumentException("Canvas projects do not have a unique owner scope");
+        if (purpose != ProjectPurpose.IMAGE_STUDIO && purpose != ProjectPurpose.VIDEO_STUDIO)
+            throw new IllegalArgumentException("Only image and video studios have unique owner scopes");
         String storedPurpose = purpose.name();
         dsl.insertInto(PROJECT)
                 .set(PROJECT.ID, candidate.id())
@@ -143,18 +146,25 @@ public class JooqProjectRepository implements ProjectRepository {
     /** 按创建时间和 ID 稳定倒序游标分页，可按需包含已归档项目。 */
     @Override
     public List<Project> list(
-            UUID ownerId,
+            UUID ownerId, ProjectPurpose purpose,
             boolean includeArchived,
+            String nameContains,
+            Select<Record1<UUID>> candidates,
             Instant beforeCreatedAt,
             UUID beforeId,
             int limit) {
         var query = dsl.selectFrom(PROJECT)
                 .where(PROJECT.OWNER_ID.eq(ownerId))
-                .and(PROJECT.PURPOSE.eq(ProjectPurpose.CANVAS.name()))
+                .and(PROJECT.PURPOSE.eq(purpose.name()))
                 .and(PROJECT.STATUS.ne(Project.Status.DELETED.name()));
         if (!includeArchived) {
             query = query.and(PROJECT.STATUS.eq(Project.Status.ACTIVE.name()));
         }
+        // Apply literal substring matching before the cursor and limit, including on later pages.
+        if (nameContains != null)
+            query = query.and(PROJECT.NAME.containsIgnoreCase(nameContains));
+        if (candidates != null)
+            query = query.and(PROJECT.ID.in(candidates));
         if (beforeCreatedAt != null) {
             // 键集游标 (created_at, id) < (beforeCreatedAt, beforeId) 的展开式；
             // 两列均为 NOT NULL，与 PostgreSQL 行值比较完全等价。

@@ -1,3 +1,4 @@
+import { LoadingState } from "@/shared/ui/LoadingState";
 import { Field, FieldGroup, FieldLabel, FieldSet, FieldLegend } from "../../shared/ui/primitives/field";
 import { useId, useState } from "react";
 import type { CreatorInputDefinition, CreatorInputField } from "../../shared/creatorInputs";
@@ -68,7 +69,7 @@ function UploadSlot({
           if (selected) void upload(selected);
         }}
       />
-      {busy ? <p role="status">{t("media.runningHub.uploading")}</p> : null}
+      {busy ? <LoadingState compact label={t("media.runningHub.uploading")} /> : null}
       {error ? (
         <p role="alert">
           {error}

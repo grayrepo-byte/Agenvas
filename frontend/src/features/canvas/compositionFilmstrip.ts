@@ -1,4 +1,4 @@
-import { COMPOSITION_FPS, frameTimeMs, type CompositionTimelineClip } from "./compositionTimeline";
+import { COMPOSITION_FPS, frameTimeMs, type CompositionTimelineClip } from "@/shared/media/compositionTimeline";
 
 export const FILMSTRIP_TILE_WIDTH = 96;
 export const FILMSTRIP_FRAME_SCALE = FILMSTRIP_TILE_WIDTH * COMPOSITION_FPS;

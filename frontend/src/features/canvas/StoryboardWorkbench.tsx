@@ -1,6 +1,6 @@
 import { createClientId } from "../../shared/lib/clientId";
 import { hasCanvasArtifact, type ArtifactCanvasItem } from "./versionedArtifact";
-import { AudioPlayer } from "./AudioPlayer";
+import { AudioPlayer } from "@/shared/ui/AudioPlayer";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
@@ -51,7 +51,7 @@ import { Select } from "../../shared/ui/Select";
 import { LoadingState } from "../../shared/ui/LoadingState";
 import { AgentMediaApprovalCard } from "./AgentMediaApprovalCard";
 import { MediaPreviewDialog } from "./MediaPreviewDialog";
-import { readContentText } from "./artifactContent";
+import { readContentText } from "@/shared/media/artifactContent";
 import { composePromptInputs, projectPromptInputs } from "./canvasPromptInputs";
 import { MEDIA_TASK_REFRESH_INTERVAL_MS, occupiesMediaCard } from "./mediaTaskState";
 import {

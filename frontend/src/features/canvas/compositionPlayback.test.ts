@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CompositionPlayback, type CompositionPlaybackModel } from "./compositionPlayback";
-import { createCompositionTimeline, frameTimeMs } from "./compositionTimeline";
+import { createCompositionTimeline, frameTimeMs } from "@/shared/media/compositionTimeline";
 function media<T extends HTMLMediaElement>(element: T) {
   let paused = true,
     seeking = false,

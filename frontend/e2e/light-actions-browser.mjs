@@ -101,8 +101,10 @@ async function navigate(route, width, height, touch = false) {
 try {
   server = await createServer({
     root,
+    // Each fixture suite has its own Vite plugins and dependency graph.
+    cacheDir: join(profile, "vite-cache"),
     configFile: join(root, "vite.config.ts"),
-    server: { host: "127.0.0.1", port: 0, open: false },
+    server: { host: "127.0.0.1", port: 0, open: false, hmr: false },
   });
   await server.listen();
   chrome = spawn(
@@ -218,6 +220,18 @@ try {
       return { width: button.offsetWidth, height: button.offsetHeight, border: style.borderStyle };
     });
     assert.deepEqual(add, { width: 46, height: 46, border: "dashed" });
+    // Selecting the video pans the viewport. Sample the chip after the pan
+    // settles so the real pointer stays over it while its action appears.
+    await waitFor(async () => {
+      const chip = document.querySelector(".media-draft-reference-chip");
+      const start = chip.getBoundingClientRect();
+      for (let frame = 0; frame < 3; frame++) {
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        const current = chip.getBoundingClientRect();
+        if (current.x !== start.x || current.y !== start.y) return false;
+      }
+      return chip.isConnected;
+    });
     await move(".media-draft-reference-chip");
     await waitFor(() => getComputedStyle(document.querySelector(".media-draft-reference-remove")).opacity === "1");
     assert.equal(await page(() => document.querySelector(".media-draft-reference-remove").offsetWidth), 32);
@@ -238,13 +252,111 @@ try {
   assert.equal(await page(() => matchMedia("(pointer: coarse)").matches), true);
   assert.equal(await page(() => getComputedStyle(document.querySelector(".character-node-edge-actions")).opacity), "1");
   await capture("workspace-touch-390");
-  await navigate("/e2e/system-design.html?route=/projects", 1440, 900);
+  await navigate("/e2e/system-design.html?route=/projects&slow", 1440, 900);
+  await waitFor(() => {
+    const loader = document.querySelector(".ui-page-loader");
+    return loader && getComputedStyle(loader).opacity === "1";
+  });
+  const activityMotion = () =>
+    [...document.querySelectorAll(".ui-activity")].map(
+      mark => getComputedStyle(mark.querySelector(".ui-flight-plane, .ui-page-folds path")).animationName,
+    );
+  assert.deepEqual(await page(activityMotion), ["ui-flight-glide"]);
+  await capture("session-loading-1440");
+  await waitFor(() => {
+    const placeholder = document.querySelector(".project-placeholder");
+    return placeholder && getComputedStyle(placeholder).opacity === "1";
+  });
+  assert.equal(await page(() => document.querySelectorAll('.project-card, [role="progressbar"]').length), 0);
+  assert.deepEqual(await page(activityMotion), ["ui-page-fold"]);
+  assert.equal(
+    await page(
+      () =>
+        new Set(
+          [...document.querySelectorAll(".ui-page-folds path")].map(path => getComputedStyle(path).animationDelay),
+        ).size,
+    ),
+    3,
+    "The three folds light up in sequence",
+  );
+  await capture("projects-loading-1440");
+  await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  assert.deepEqual(await page(activityMotion), ["none"]);
+  await cdp("Emulation.setEmulatedMedia", { features: [] });
   await waitFor(() => document.querySelectorAll(".project-card").length > 0);
   await capture("project-cards-1440");
   assert.equal(
     await page(() => getComputedStyle(document.querySelector(".projects-filter-actions [aria-label]")).backgroundColor),
     "rgba(0, 0, 0, 0)",
   );
+  const projectLayout = await page(() => {
+    const nav = document.querySelector(".app-sidebar nav");
+    const frames = [...document.querySelectorAll(".project-card .project-frame-outline")];
+    const longTitle = document.querySelector(".project-card-heading h3");
+    return {
+      navFits: nav.scrollHeight <= nav.clientHeight + 1,
+      titleClipped: longTitle.scrollWidth > longTitle.clientWidth,
+      fullNameOnHover: longTitle.querySelector("a").title.includes(longTitle.textContent),
+      heights: [...document.querySelectorAll(".project-card")].map(card => card.getBoundingClientRect().height),
+      aspects: frames.map(frame => {
+        const { width, height } = frame.getBoundingClientRect();
+        return [frame.dataset.aspect, width / height];
+      }),
+    };
+  });
+  assert.ok(projectLayout.navFits, "All navigation groups fit at desktop height");
+  assert.ok(Math.max(...projectLayout.heights) - Math.min(...projectLayout.heights) < 1, "Project rows align");
+  assert.ok(projectLayout.titleClipped && projectLayout.fullNameOnHover, "Truncated project names remain available");
+  await move(".projects-filter-actions button[title]", true);
+  await waitFor(() => !!document.querySelector('.projects-filter-actions button[aria-busy="true"]:disabled'));
+  assert.equal(await page(() => document.querySelectorAll(".project-card").length), projectLayout.heights.length);
+  assert.equal(await page(() => document.querySelectorAll(".project-placeholder").length), 0);
+  assert.deepEqual(await page(activityMotion), ["ui-page-fold"]);
+  await waitFor(() => !document.querySelector('.projects-filter-actions button[aria-busy="true"]'));
+  for (const [aspect, ratio] of Object.entries({ LANDSCAPE_16_9: 16 / 9, PORTRAIT_9_16: 9 / 16, SQUARE_1_1: 1 })) {
+    assert.ok(
+      projectLayout.aspects.some(([key, value]) => key === aspect && Math.abs(value - ratio) < 0.01),
+      aspect,
+    );
+  }
+  for (const width of [1024, 390]) {
+    await navigate("/e2e/system-design.html?route=/projects", width, 844, width === 390);
+    await waitFor(() => !!document.querySelector(".project-card"));
+    const layout = await page(() => {
+      const actions = [...document.querySelectorAll(".projects-create-actions button")];
+      return {
+        fits: document.documentElement.scrollWidth <= innerWidth,
+        actionRows: actions.map(button => button.getBoundingClientRect().top),
+        searchWidth: document.querySelector(".projects-search").clientWidth,
+      };
+    });
+    assert.ok(layout.fits && layout.searchWidth >= 200, JSON.stringify(layout));
+    assert.equal(layout.actionRows.length, 2);
+    assert.equal(layout.actionRows[0], layout.actionRows[1], "Both creation actions share a row when labels fit");
+    const hitTargets = await page(() => {
+      const link = document.querySelector(".project-open");
+      const card = link.closest(".project-card");
+      const hit = element => {
+        const rect = element.getBoundingClientRect();
+        return document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+      };
+      return {
+        cover: link.contains(hit(card.querySelector(".project-card-cover"))),
+        actions: [...card.querySelectorAll(".project-card-actions button")].map(button => button.contains(hit(button))),
+      };
+    });
+    assert.deepEqual(hitTargets, { cover: true, actions: [true, true] });
+    await move('.projects-filter-actions [role="radio"]:last-child', true);
+    await waitFor(() => !!document.querySelector('.projects-grid[data-view="LIST"]'));
+    assert.ok(await page(() => document.documentElement.scrollWidth <= innerWidth));
+    await capture(`project-list-${width}`);
+    await move('.projects-create-actions [data-variant="default"]', true);
+    await waitFor(() => document.activeElement?.matches(".projects-create input"));
+    assert.equal(await page(() => document.querySelectorAll(".projects-aspects [role=radio]").length), 3);
+    await capture(`project-create-${width}`);
+    await key("Escape", "Escape", 27);
+    await waitFor(() => document.activeElement?.matches('.projects-create-actions [data-variant="default"]'));
+  }
   for (const width of [1440, 390]) {
     await navigate("/e2e/settings-design.html?route=/library", width, width === 390 ? 844 : 900, width === 390);
     await waitFor(() => !!document.querySelector(".library-favorite"));

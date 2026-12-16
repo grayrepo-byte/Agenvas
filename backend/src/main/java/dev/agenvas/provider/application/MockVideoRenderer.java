@@ -13,6 +13,7 @@ import dev.agenvas.provider.domain.Submission;
 import dev.agenvas.project.application.ProjectService;
 import dev.agenvas.project.domain.Project;
 import dev.agenvas.task.application.TaskService;
+import dev.agenvas.task.domain.MediaExecutionSurface;
 import dev.agenvas.task.domain.Task;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -24,7 +25,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-/** 从任务固定的归档输入图片生成明确标为演示素材的 MP4，不调用真实视频模型。 */
+/** 离线演示始终标注来源。短剧使用随应用分发的三维动画镜头。 */
 @Component
 public class MockVideoRenderer {
 
@@ -105,24 +106,40 @@ public class MockVideoRenderer {
         } catch (IOException exception) {
             throw new IllegalStateException("Cannot create demo video output", exception);
         }
+        Path footage = null;
         try {
             String seconds = Long.toString(duration.toSeconds());
             String size = dimensions[0] + "x" + dimensions[1];
-            List<String> command = input == null
-                    ? List.of("-hide_banner", "-loglevel", "error", "-nostdin",
-                            "-f", "lavfi", "-i", "color=c=#24233d:s=" + size + ":r=24",
-                            "-t", seconds, "-vf", "format=yuv420p", "-an", "-c:v", "libx264",
-                            "-preset", "veryfast", "-crf", "25", "-movflags", "+faststart",
-                            "-y", rendered.toString())
-                    : List.of("-hide_banner", "-loglevel", "error", "-nostdin",
-                            "-loop", "1", "-framerate", "24", "-i", input.path().toString(),
-                            "-t", seconds, "-vf", "scale=" + dimensions[0] + ":"
-                                    + dimensions[1] + ":force_original_aspect_ratio=decrease,"
-                                    + "pad=" + dimensions[0] + ":" + dimensions[1]
-                                    + ":(ow-iw)/2:(oh-ih)/2,format=yuv420p",
-                            "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "25",
-                            "-movflags", "+faststart", "-y", rendered.toString());
             var audioInputs = FrozenMediaInputs.audios(task);
+            List<String> command;
+            if (MediaExecutionSurface.isComicDrama(task)) {
+                // Exercise video decoding, retiming, audio and real motion even in offline mode.
+                // Reference validation above still runs; no image becomes a substitute take.
+                footage = sampleTake(task);
+                command = new java.util.ArrayList<>(List.of("-hide_banner", "-loglevel", "error", "-nostdin",
+                        "-stream_loop", "-1", "-i", footage.toString(), "-t", seconds, "-vf",
+                        "scale=" + dimensions[0] + ":" + dimensions[1] + ":force_original_aspect_ratio=increase,"
+                                + "crop=" + dimensions[0] + ":" + dimensions[1] + ",setsar=1,format=yuv420p"));
+                command.addAll(audioInputs.isEmpty() ? List.of("-c:a", "aac") : List.of("-an"));
+                command.addAll(
+                        List.of("-c:v", "libx264", "-preset", "veryfast", "-crf", "25", "-movflags", "+faststart",
+                                "-y", rendered.toString()));
+            } else {
+                command = input == null
+                        ? List.of("-hide_banner", "-loglevel", "error", "-nostdin",
+                                "-f", "lavfi", "-i", "color=c=#24233d:s=" + size + ":r=24",
+                                "-t", seconds, "-vf", "format=yuv420p", "-an", "-c:v", "libx264",
+                                "-preset", "veryfast", "-crf", "25", "-movflags", "+faststart",
+                                "-y", rendered.toString())
+                        : List.of("-hide_banner", "-loglevel", "error", "-nostdin",
+                                "-loop", "1", "-framerate", "24", "-i", input.path().toString(),
+                                "-t", seconds, "-vf", "scale=" + dimensions[0] + ":"
+                                        + dimensions[1] + ":force_original_aspect_ratio=decrease,"
+                                        + "pad=" + dimensions[0] + ":" + dimensions[1]
+                                        + ":(ow-iw)/2:(oh-ih)/2,format=yuv420p",
+                                "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "25",
+                                "-movflags", "+faststart", "-y", rendered.toString());
+            }
             if (!audioInputs.isEmpty()) {
                 List<String> withAudio = new java.util.ArrayList<>(command);
                 int inputEnd = withAudio.indexOf("-t");
@@ -159,11 +176,34 @@ public class MockVideoRenderer {
             return new Submission.CompletedArtifact(
                     resultContent(mapper, task, archived.id(), result.providerRequestId()));
         } finally {
-            try {
-                Files.deleteIfExists(rendered);
-            } catch (IOException ignored) {
-                // Temporary output is never the durable archived Asset.
-            }
+            discard(rendered);
+            discard(footage);
+        }
+    }
+
+    private static Path sampleTake(Task task) {
+        int take = Math.floorMod(task.input().path("prompt").asText(task.id().toString()).hashCode(), 12) + 1;
+        String name = String.format(java.util.Locale.ROOT, "/comic-drama/%02d.mp4", take);
+        Path file = null;
+        try (var source = MockVideoRenderer.class.getResourceAsStream(name)) {
+            if (source == null)
+                throw new IllegalStateException("Missing studio demo video");
+            file = Files.createTempFile("agenvas-demo-input-", ".mp4");
+            Files.copy(source, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            return file;
+        } catch (IOException failure) {
+            discard(file);
+            throw new IllegalStateException("Cannot open demo video", failure);
+        }
+    }
+
+    private static void discard(Path path) {
+        if (path == null)
+            return;
+        try {
+            Files.deleteIfExists(path);
+        } catch (IOException ignored) {
+            // Temporary output is never the durable archived Asset.
         }
     }
 

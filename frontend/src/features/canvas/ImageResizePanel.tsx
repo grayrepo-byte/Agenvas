@@ -1,3 +1,4 @@
+import { LoadingState } from "@/shared/ui/LoadingState";
 import { ArrowRight, ArrowsOutSimple } from "@/shared/ui/icons";
 import { useId, useState, type ReactNode } from "react";
 import type { RunImageOperationRequest } from "../../shared/api/client";
@@ -97,7 +98,7 @@ export function ImageResizePanel({
       }
     >
       {loading ? (
-        <p role="status">{t("app.pageLoading")}</p>
+        <LoadingState compact label={t("app.pageLoading")} />
       ) : metadataError || !ready ? (
         <p role="alert">
           {t("image.resize.metadataFailed")}

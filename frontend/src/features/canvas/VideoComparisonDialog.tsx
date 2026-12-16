@@ -6,7 +6,7 @@ import { Select } from "../../shared/ui/Select";
 import { Alert, AlertDescription } from "../../shared/ui/primitives/alert";
 import { Button } from "../../shared/ui/primitives/button";
 import { Field, FieldLabel } from "../../shared/ui/primitives/field";
-import { readContentText } from "./artifactContent";
+import { readContentText } from "@/shared/media/artifactContent";
 import { VideoReviewControls } from "./VideoReviewControls";
 
 export type VideoReviewVersion = { version: ArtifactVersionList["items"][number]; nodeVersionNo: number };

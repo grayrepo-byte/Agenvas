@@ -11,6 +11,7 @@ import {
 } from "../../shared/api/referenceCatalog";
 import { formatNumber, t, useLocale, type MessageKey } from "../../shared/i18n";
 import { createCommandKey } from "../../shared/lib/clientId";
+import { LoadingState } from "../../shared/ui/LoadingState";
 import { Notice } from "../../shared/ui/PagePrimitives";
 import { Button } from "../../shared/ui/primitives/button";
 import { referenceFailureMessage } from "./referenceFailure";
@@ -186,7 +187,7 @@ export function PrivateReferenceCacheControls({
     <section className="reference-private-cache">
       <h3>{t("reference.private.title")}</h3>
       <p className="reference-hint">{t("reference.private.scopeHint")}</p>
-      {cache.index.isPending && !cache.ownerError ? <p role="status">{t("common.loading")}</p> : null}
+      {cache.index.isPending && !cache.ownerError ? <LoadingState compact label={t("common.loading")} /> : null}
       {cache.index.data ? (
         <p>{t("reference.private.usage", { "0": formatNumber(cache.count), "1": formatNumber(cache.bytes) })}</p>
       ) : null}

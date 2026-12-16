@@ -19,7 +19,7 @@
 .reference-toolbar-actions {
   justify-content: flex-end;
 }
-.reference-filters {
+.reference-catalog .reference-filters {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
   align-items: end;
@@ -31,7 +31,10 @@
 }
 .reference-filters > [data-slot="field"] {
   min-width: 0;
-  gap: var(--ui-space-2);
+  gap: var(--ui-space-1);
+}
+.reference-filters [data-filtered="true"] > [data-slot="field-label"] {
+  color: var(--ui-accent-text);
 }
 .reference-filters > .reference-search-field,
 .reference-filters > .reference-source-field {
@@ -50,7 +53,7 @@
   flex: none;
 }
 @container reference-catalog (max-width: 1500px) {
-  .reference-filters > [data-slot="field"] {
+  .reference-filters > :where([data-slot="field"]) {
     grid-column: span 2;
   }
   .reference-filters > .reference-search-field,
@@ -59,30 +62,29 @@
   }
 }
 @container reference-catalog (max-width: 900px) {
-  .reference-filters > [data-slot="field"] {
+  .reference-filters > :where([data-slot="field"]) {
     grid-column: span 4;
   }
+}
+@container reference-catalog (max-width: 700px) {
   .reference-filters > .reference-search-field,
   .reference-filters > .reference-source-field {
     grid-column: span 12;
   }
 }
 @container reference-catalog (max-width: 560px) {
-  .reference-filters {
+  .reference-catalog .reference-filters {
     padding: var(--ui-space-3);
+    gap: var(--ui-space-2);
   }
-  .reference-filters > [data-slot="field"] {
+  .reference-filters > :where([data-slot="field"]) {
     grid-column: span 6;
-  }
-  .reference-filters > .reference-search-field,
-  .reference-filters > .reference-source-field {
-    grid-column: span 12;
   }
 }
 .reference-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-  gap: var(--ui-space-3);
+  grid-template-columns: repeat(auto-fill, minmax(184px, 1fr));
+  gap: var(--ui-space-4);
 }
 .reference-grid .reference-card[data-ui-button] {
   display: flex;
@@ -96,8 +98,11 @@
   background: var(--ui-surface);
   white-space: normal;
   text-align: start;
-  gap: var(--ui-space-2);
+  gap: var(--ui-space-1);
   min-width: 0;
+}
+.reference-grid .reference-card[data-ui-button]:focus-visible {
+  border-color: var(--ui-focus-border);
 }
 .reference-card-image {
   flex: none;
@@ -106,8 +111,9 @@
   justify-content: center;
   aspect-ratio: 1;
   padding: var(--ui-space-2);
+  margin-bottom: var(--ui-space-2);
   border-bottom: 1px solid var(--ui-border);
-  background: var(--ui-field);
+  background: var(--ui-photo-backdrop);
   overflow: hidden;
   color: var(--ui-text-muted);
   text-align: center;
@@ -118,6 +124,18 @@
   height: 100%;
   object-fit: contain;
 }
+.reference-card-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding-inline: var(--ui-space-2);
+  font-size: var(--ui-text-sm);
+  font-weight: 400;
+}
+.reference-card-placeholder > svg:not(.ui-placeholder-icon) {
+  color: var(--ui-warning);
+}
 .reference-card strong,
 .reference-card > span:not(.reference-card-image) {
   margin-inline: var(--ui-space-3);
@@ -126,24 +144,22 @@
 .reference-card > .reference-tags:empty {
   display: none;
 }
+.reference-card strong {
+  color: var(--ui-text);
+  font-weight: 550;
+}
 .reference-hint,
 .reference-facet,
-.reference-empty,
 .reference-card > span:not(.reference-card-image) {
   font-size: var(--ui-text-sm);
   font-weight: 400;
   color: var(--ui-text-muted);
 }
-.reference-empty {
-  display: grid;
-  place-items: center;
-  min-height: 180px;
-  margin: 0;
-  padding: var(--ui-space-4);
-  border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius-lg);
-  background: var(--ui-surface);
-  text-align: center;
+.reference-grid .reference-card:is(:hover, :focus-visible) .reference-card-image {
+  border-color: var(--ui-border-hover);
+}
+.reference-grid .reference-card:is(:hover, :focus-visible) .reference-card-placeholder {
+  color: var(--ui-text);
 }
 .reference-grid:empty {
   display: none;
@@ -166,7 +182,9 @@
   align-items: center;
   justify-content: center;
   min-height: 180px;
-  background: var(--ui-surface-raised);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-photo-backdrop);
   padding: var(--ui-space-3);
 }
 .reference-preview-image img {
@@ -174,9 +192,28 @@
   max-width: 100%;
   object-fit: contain;
 }
-@media (max-width: 560px) {
+@media (prefers-reduced-motion: no-preference) {
+  .reference-filters [data-slot="field-label"],
+  .reference-card-placeholder {
+    transition: color var(--ui-duration) var(--ui-ease-standard);
+  }
+  .reference-card-image {
+    transition: border-color var(--ui-duration) var(--ui-ease-standard);
+  }
+  .reference-preview-image img {
+    animation: show-reference-preview var(--ui-motion-enter) var(--ui-ease-out);
+  }
+}
+@keyframes show-reference-preview {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+@container reference-catalog (max-width: 560px) {
   .reference-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--ui-space-3);
   }
   .reference-toolbar-actions {
     justify-content: flex-start;
@@ -187,6 +224,14 @@
 }
 .reference-target {
   max-width: 360px;
+}
+@container reference-catalog (min-width: 560px) {
+  .reference-catalog .reference-target {
+    display: grid;
+    align-items: center;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--ui-space-3);
+  }
 }
 .reference-preview-dialog .reference-views {
   width: auto;

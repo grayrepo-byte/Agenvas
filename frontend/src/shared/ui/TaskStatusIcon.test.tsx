@@ -3,6 +3,18 @@ import { describe, expect, it } from "vitest";
 import { TaskStatusIcon } from "./TaskStatusIcon";
 
 describe("TaskStatusIcon", () => {
+  it("animates only a confirmed generation when requested, never a queued or uncertain task", () => {
+    const { container, rerender } = render(<TaskStatusIcon status="RUNNING" />);
+    expect(container.querySelector(".ui-activity--generation")).toHaveAttribute("data-animated", "false");
+    rerender(<TaskStatusIcon animated status="WAITING_PROVIDER" />);
+    expect(container.querySelector(".ui-activity--generation")).toHaveAttribute("data-animated", "true");
+    rerender(<TaskStatusIcon animated status="READY" />);
+    expect(container.querySelector("[data-task-phase=queued]")).toBeInTheDocument();
+    expect(container.querySelector(".ui-activity")).toBeNull();
+    rerender(<TaskStatusIcon animated status="UNKNOWN" />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it.each([
     ["READY", "queued"],
     ["SUBMITTING", "generating"],

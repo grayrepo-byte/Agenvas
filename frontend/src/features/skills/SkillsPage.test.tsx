@@ -319,6 +319,8 @@ describe("Skill editing and publishing", () => {
     const body = await openEditor();
     await selectValue(screen.getByRole("combobox", { name: "发布版本" }), VERSION_ID);
     await userEvent.click(await screen.findByRole("button", { name: t("skills.copy") }));
+    expect(screen.getByRole("button", { name: t("skills.copy"), busy: true })).toBeDisabled();
+    expect(screen.getByRole("button", { name: t("skills.copySkill") })).not.toHaveAttribute("aria-busy");
     expect(body).toBeDisabled();
     expect(document.getElementById(`skill-title-${SKILL_ID}`)).toHaveAttribute("readonly");
     await userEvent.type(body, "This input must wait");
@@ -686,6 +688,45 @@ describe("Skill editing and publishing", () => {
     await waitFor(() => expect(body).toHaveAttribute("readonly"));
     expect(changes).toEqual([2]);
   });
+  it("shows one pending action while publication saves edits and then archives the version", async () => {
+    let finishSave!: () => void;
+    const saving = new Promise<void>(resolve => {
+      finishSave = resolve;
+    });
+    const archiving = {
+      id: "archiving-edits",
+      skillId: SKILL_ID,
+      status: "ARCHIVING",
+      resultVersionId: null,
+      errorCode: null,
+      errorDetail: null,
+    };
+    const saveDraft = vi.fn();
+    server.use(
+      http.put(`/api/v1/skills/${SKILL_ID}/draft`, async ({ request }) => {
+        const draft = (await request.json()) as SaveSkillDraftRequest;
+        saveDraft(draft);
+        await saving;
+        return HttpResponse.json({ ...INITIAL, ...draft, version: 2 });
+      }),
+      http.post(`/api/v1/skills/${SKILL_ID}/versions`, () => HttpResponse.json(archiving)),
+      http.get("/api/v1/skills/operations/archiving-edits", () => HttpResponse.json(archiving)),
+    );
+    const body = await openEditor();
+    fireEvent.change(body, { target: { value: "# Ready to publish" } });
+    const publish = screen.getByRole("button", { name: "发布版本" });
+    await userEvent.click(publish);
+    await waitFor(() => expect(saveDraft).toHaveBeenCalledOnce());
+    expect(screen.getAllByRole("button", { busy: true })).toEqual([publish]);
+    expect(screen.queryByText("正在归档并发布…")).not.toBeInTheDocument();
+    finishSave();
+    expect(await screen.findByRole("status", { name: "正在归档并发布…" })).toBeVisible();
+    expect(screen.queryByRole("button", { busy: true })).not.toBeInTheDocument();
+    expect(publish).toBeDisabled();
+    expect(body).toBeEnabled();
+    expect(body).not.toHaveAttribute("readonly");
+  });
+
   it("preserves title and document edits made during publication and requires saving them before trashing", async () => {
     let finishPublication: () => void = () => {},
       finishSave: () => void = () => {};
@@ -734,7 +775,9 @@ describe("Skill editing and publishing", () => {
     );
     const body = await openEditor();
     await userEvent.click(screen.getByRole("button", { name: "发布版本" }));
-    await screen.findByText("正在归档并发布…");
+    const publishing = await screen.findByRole("status", { name: "正在归档并发布…" });
+    expect(publishing).toBeVisible();
+    expect(screen.queryByRole("button", { busy: true })).not.toBeInTheDocument();
     const title = document.getElementById(`skill-title-${SKILL_ID}`)!;
     fireEvent.change(title, { target: { value: "A newer display name" } });
     fireEvent.change(body, { target: { value: "# Later document edit" } });
@@ -743,6 +786,8 @@ describe("Skill editing and publishing", () => {
     await waitFor(() => expect(drafts).toHaveLength(1), { timeout: 4000 });
     expect(titles).toEqual([expect.objectContaining({ expectedVersion: 2, title: "A newer display name" })]);
     expect(drafts[0]?.skillMd).toBe("# Later document edit");
+    expect(publishing).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "保存草稿", busy: true })).toBeDisabled();
     expect(screen.getByRole("button", { name: "移入回收站" })).toBeDisabled();
     finishSave();
     await waitFor(() => expect(screen.getByRole("button", { name: "移入回收站" })).toBeEnabled());

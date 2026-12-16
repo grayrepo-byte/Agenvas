@@ -54,7 +54,8 @@ export function LlmConnectionEditor({ id, connection, onClose, onSaved, onCatalo
   const [validationAttempt, setValidationAttempt] = useState(0);
   const [advanced, setAdvanced] = useState(false);
   const [connectionHelp, setConnectionHelp] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<"save" | "refresh" | null>(null);
+  const busy = pending !== null;
   const [conflict, setConflict] = useState(false);
   const [discard, setDiscard] = useState(false);
   const [error, setError] = useState("");
@@ -108,7 +109,7 @@ export function LlmConnectionEditor({ id, connection, onClose, onSaved, onCatalo
       setError(t("modelConnection.capacityInvalid"));
       return;
     }
-    setBusy(true);
+    setPending("save");
     setError("");
     setKeyInvalid(false);
     setSubmittedKeyCleared(false);
@@ -128,12 +129,12 @@ export function LlmConnectionEditor({ id, connection, onClose, onSaved, onCatalo
     } finally {
       setApiKey("");
       setSubmittedKeyCleared(suppliedKey);
-      setBusy(false);
+      setPending(null);
     }
   }
   async function refresh() {
     if (busy) return;
-    setBusy(true);
+    setPending("refresh");
     try {
       const catalog = await listLlmConnections();
       const latest = catalog.items.find(item => item.id === id);
@@ -155,7 +156,7 @@ export function LlmConnectionEditor({ id, connection, onClose, onSaved, onCatalo
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("settings.llm.loadFailed"));
     } finally {
-      setBusy(false);
+      setPending(null);
     }
   }
 
@@ -172,8 +173,8 @@ export function LlmConnectionEditor({ id, connection, onClose, onSaved, onCatalo
             <Button variant="outline" type="button" disabled={busy} onClick={close}>
               {t("common.cancel")}
             </Button>
-            <Button type="submit" disabled={busy || !changed}>
-              {busy ? t("common.savingProgress") : t("common.saveConfig")}
+            <Button type="submit" loading={pending === "save"} disabled={busy || !changed}>
+              {pending === "save" ? t("common.savingProgress") : t("common.saveConfig")}
             </Button>
           </>
         }
@@ -342,6 +343,7 @@ export function LlmConnectionEditor({ id, connection, onClose, onSaved, onCatalo
               <Button
                 variant="outline"
                 type="button"
+                loading={pending === "refresh"}
                 disabled={busy}
                 onClick={() => {
                   void refresh();

@@ -1,0 +1,535 @@
+.comic-drama-page {
+  width: 100%;
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.comic-drama-actions,
+.comic-drama-row-heading,
+.comic-drama-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+
+.comic-drama-task-status {
+  --ui-placeholder-size: 16px;
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+.comic-drama-task-status [data-task-phase="generating"] {
+  color: var(--ui-accent-text);
+}
+.comic-drama-save-state {
+  --ui-activity-size: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+  margin-inline-end: var(--ui-space-1);
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-sm);
+}
+
+.comic-drama-content,
+.comic-drama-stack {
+  display: grid;
+  align-content: start;
+  gap: var(--ui-space-3);
+  min-width: 0;
+}
+
+.comic-drama-columns {
+  display: grid;
+  grid-template-columns: minmax(16rem, 0.31fr) minmax(0, 1fr);
+  gap: var(--ui-space-3);
+  align-items: start;
+}
+
+.comic-drama-field-row {
+  display: flex;
+  align-items: start;
+  gap: var(--ui-space-3);
+}
+
+.comic-drama-field-row > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.comic-drama-page ol,
+.comic-drama-page ul,
+.comic-drama-resources {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.comic-drama-page .ui-panel > :not(.ui-panel-header) + * {
+  margin-block-start: var(--ui-space-3);
+}
+
+.comic-drama-index li,
+.comic-drama-episode-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+}
+
+.comic-drama-index li > button,
+.comic-drama-episode-list li > button {
+  justify-content: start;
+  flex: 1;
+  min-width: 0;
+}
+
+.comic-drama-index li .comic-drama-actions,
+.comic-drama-episode-list li .comic-drama-actions {
+  flex-wrap: nowrap;
+  gap: 0;
+}
+
+.comic-drama-edit-list > li + li {
+  border-block-start: 1px solid var(--ui-border);
+  margin-block-start: var(--ui-space-3);
+  padding-block-start: var(--ui-space-3);
+}
+
+.comic-drama-page .comic-drama-checkbox > label {
+  width: auto;
+  flex: 0 1 auto;
+}
+
+.comic-drama-source-editor {
+  min-height: 10rem;
+  max-height: 55vh;
+  resize: vertical;
+}
+
+.comic-drama-source {
+  align-items: start;
+}
+
+.comic-drama-source-range {
+  min-width: 0;
+  flex: 1 1 12rem;
+  font-size: var(--ui-text-sm);
+}
+
+.comic-drama-source-range blockquote {
+  margin: var(--ui-space-1) 0 0;
+  padding-inline-start: var(--ui-space-2);
+  border-inline-start: 2px solid var(--ui-border-strong);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 12rem;
+  overflow: auto;
+}
+
+.comic-drama-row-heading > :first-child {
+  margin-inline-end: auto;
+}
+
+.comic-drama-reference-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+}
+
+.comic-drama-reference-tags li {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  align-items: center;
+  gap: var(--ui-space-1);
+  background: var(--ui-field);
+  border-radius: var(--ui-radius-md);
+  padding-inline-start: var(--ui-space-2);
+}
+
+.comic-drama-dialog.app-page {
+  min-height: 0;
+  overflow-wrap: anywhere;
+  max-height: min(90vh, 740px);
+  overflow: auto;
+}
+
+.comic-drama-dialog:has(.comic-drama-diff) {
+  width: min(92vw, 900px);
+  max-width: min(92vw, 900px);
+}
+
+.comic-drama-diff pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 45vh;
+  overflow: auto;
+  font-size: var(--ui-text-sm);
+  background: var(--ui-field);
+  padding: var(--ui-space-2);
+  border-radius: var(--ui-radius-md);
+}
+
+.comic-drama-resources {
+  display: grid;
+  gap: var(--ui-space-1);
+  max-height: 38vh;
+  overflow: auto;
+}
+
+.comic-drama-resources button {
+  justify-content: space-between;
+  width: 100%;
+}
+
+.comic-drama-resource-preview {
+  display: block;
+  max-width: 100%;
+  max-height: 16rem;
+  object-fit: contain;
+  border-radius: var(--ui-radius-md);
+}
+
+/* Reserve the image area while the private preview loads, keeping the form controls in place. */
+.comic-drama-dialog img.comic-drama-resource-preview {
+  width: 100%;
+  height: min(22dvh, 14rem);
+  background: var(--ui-field);
+}
+
+.comic-drama-edit {
+  grid-template-columns: minmax(15rem, 0.55fr) minmax(0, 1fr);
+}
+
+.comic-drama-export {
+  grid-column: 1 / -1;
+}
+
+.comic-drama-monitor {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: min(55vh, 29rem);
+  aspect-ratio: 9 / 16;
+  max-width: 100%;
+  margin-inline: auto;
+  overflow: hidden;
+  background: var(--ui-video-output-background);
+  border-radius: var(--ui-radius-md);
+}
+
+.comic-drama-monitor img,
+.comic-drama-monitor video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.comic-drama-monitor button {
+  max-width: 100%;
+  white-space: normal;
+}
+
+.comic-drama-preview-captions {
+  position: absolute;
+  inset-inline: var(--ui-space-2);
+  inset-block-end: 8%;
+  display: grid;
+  color: var(--ui-video-subtitle-foreground);
+  text-align: center;
+  text-shadow: 0 1px 3px var(--ui-video-subtitle-outline);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.comic-drama-preview-controls {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+
+@container (max-width: 780px) {
+  .comic-drama-save-state {
+    margin-inline-start: auto;
+  }
+  .comic-drama-columns,
+  .comic-drama-edit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (max-width: 560px) {
+  .comic-drama-field-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* The same fields also appear in portalled dialogs outside the workspace container. */
+@media (max-width: 560px) {
+  .ui-dialog .comic-drama-field-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+.comic-drama-shot-review.app-page {
+  display: flex;
+  flex-direction: column;
+  width: min(94vw, 52rem);
+  max-width: min(94vw, 52rem);
+  min-height: 0;
+  max-height: 90dvh;
+}
+
+.comic-drama-shot-review [data-slot="dialog-header"] {
+  padding-inline-end: var(--ui-space-5);
+  overflow-wrap: anywhere;
+}
+
+.comic-drama-review-body {
+  overflow: auto;
+  min-height: min(8rem, 28vh);
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.comic-drama-review-row {
+  display: grid;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-3);
+  border-block-start: 1px solid var(--ui-border);
+  overflow-wrap: anywhere;
+}
+
+.comic-drama-review-row p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.comic-drama-review-row > :not(.comic-drama-row-heading) {
+  margin-inline-start: var(--ui-space-6);
+}
+
+.comic-drama-review-summary,
+.comic-drama-match,
+.comic-drama-check-label {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  min-width: 0;
+}
+
+.comic-drama-review-summary {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding-inline: var(--ui-space-3);
+  font-size: var(--ui-text-sm);
+}
+
+.comic-drama-check-label,
+.comic-drama-match {
+  cursor: pointer;
+}
+
+.comic-drama-match {
+  padding: var(--ui-space-1) var(--ui-space-2);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  max-width: 100%;
+  line-height: 1.4;
+  font-size: var(--ui-text-sm);
+}
+
+.comic-drama-match:has([aria-checked="true"]) {
+  border-color: var(--ui-border-strong);
+  background: var(--ui-field);
+}
+
+.comic-drama-match small {
+  display: block;
+  font-size: var(--ui-text-xs);
+}
+
+.comic-drama-match-image {
+  display: inline-block;
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  overflow: hidden;
+  border-radius: var(--ui-radius-sm);
+}
+
+@media (max-width: 560px) {
+  .comic-drama-shot-review.app-page {
+    gap: var(--ui-space-3);
+    padding: var(--ui-space-4);
+  }
+
+  .comic-drama-review-row,
+  .comic-drama-review-summary {
+    padding-inline: 0;
+  }
+
+  .comic-drama-review-row > :not(.comic-drama-row-heading) {
+    margin-inline-start: 0;
+  }
+}
+
+.comic-drama-plan-counts {
+  display: grid;
+  gap: var(--ui-space-1);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.comic-drama-shot-timing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2) var(--ui-space-4);
+}
+
+.comic-drama-shot-timing label {
+  display: flex;
+  gap: var(--ui-space-2);
+  align-items: center;
+  min-width: 0;
+  color: var(--ui-text-muted);
+  white-space: nowrap;
+  font-size: var(--ui-text-sm);
+}
+
+.comic-drama-shot-timing label:first-child {
+  flex: 1 1 14rem;
+}
+
+.comic-drama-shot-timing input[type="number"] {
+  width: 6rem;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 560px) {
+  .comic-drama-plan-counts {
+    text-align: start;
+  }
+}
+
+.comic-production.app-page {
+  width: min(94vw, 74rem);
+  max-width: min(94vw, 74rem);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.comic-production-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: var(--ui-space-4);
+  min-height: 0;
+}
+
+.comic-production-layout ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.comic-production-episodes,
+.comic-production-detail {
+  overflow: auto;
+  max-height: min(65dvh, 32rem);
+  overscroll-behavior: contain;
+}
+
+.comic-production-episodes button,
+.comic-production-issues button {
+  display: grid;
+  width: 100%;
+  text-align: start;
+  justify-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ui-space-1);
+}
+
+.comic-production-episodes button {
+  white-space: normal;
+  padding: var(--ui-space-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.comic-production-state,
+.comic-production-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-1) var(--ui-space-3);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.comic-production-row {
+  font-size: var(--ui-text-sm);
+  font-weight: normal;
+}
+
+.comic-production-detail {
+  align-content: start;
+}
+
+.comic-production-layout .truncate {
+  max-width: 100%;
+}
+
+.comic-production-episodes small,
+.comic-production-counts span {
+  font-size: var(--ui-text-sm);
+  color: var(--ui-text-muted);
+}
+
+.comic-production-counts {
+  display: grid;
+  gap: var(--ui-space-3);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.comic-production-counts > div {
+  display: grid;
+  align-content: end;
+  gap: var(--ui-space-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.comic-production-issues button {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--ui-space-2);
+}
+
+.comic-production-issues li + li {
+  border-block-start: 1px solid var(--ui-border);
+}
+
+@media (max-width: 700px) {
+  .comic-production-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .comic-production-episodes {
+    max-height: 18dvh;
+  }
+
+  .comic-production-detail {
+    max-height: 46dvh;
+  }
+
+  .comic-production-issues button {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .comic-production-issues button > span:first-child {
+    grid-column: 1 / -1;
+  }
+}

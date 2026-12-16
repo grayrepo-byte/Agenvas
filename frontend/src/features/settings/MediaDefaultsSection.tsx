@@ -180,7 +180,11 @@ export function MediaDefaultsSection({
                 {t("common.cancel")}
               </Button>
               {choices.length > 0 ? (
-                <Button type="submit" disabled={busy || stale || draft.version === null || !selectedAvailable}>
+                <Button
+                  type="submit"
+                  loading={save.isPending}
+                  disabled={busy || stale || draft.version === null || !selectedAvailable}
+                >
                   {save.isPending ? t("common.savingProgress") : t("settings.mediaWorkspace.saveDefault")}
                 </Button>
               ) : null}
@@ -193,7 +197,13 @@ export function MediaDefaultsSection({
                 <p>
                   {t("settings.mediaSettings.refreshDraftHint", { "0": t("settings.mediaSettings.defaultCapability") })}
                 </p>
-                <Button type="button" variant="outline" disabled={busy} onClick={() => reload.mutate()}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  loading={reload.isPending}
+                  disabled={busy}
+                  onClick={() => reload.mutate()}
+                >
                   {t("common.refreshVersion")}
                 </Button>
               </Notice>

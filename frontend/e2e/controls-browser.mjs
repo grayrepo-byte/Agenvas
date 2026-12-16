@@ -68,6 +68,46 @@ async function focus(id) {
     element.focus();
   }, id);
 }
+
+// Sample the real pseudo-element at fixed animation times, independent of frame rate.
+function samplePress() {
+  const button = document.getElementById("control-button");
+  const before = button.getBoundingClientRect();
+  button.dispatchEvent(
+    new PointerEvent("pointerdown", {
+      bubbles: true,
+      pointerType: "touch",
+      isPrimary: true,
+      button: 0,
+      clientX: before.left + before.width / 4,
+      clientY: before.top + before.height / 2,
+    }),
+  );
+  const wave = button
+    .getAnimations()
+    .find(animation => animation.effect.getKeyframes().some(frame => "--ui-ripple-progress" in frame));
+  if (!wave) return null;
+  wave.pause();
+  wave.currentTime = 60;
+  const surface = getComputedStyle(button, "::before");
+  const initial = {
+    origin: surface.getPropertyValue("--ui-ripple-origin").trim(),
+    pointer: surface.pointerEvents,
+    paint: surface.backgroundImage,
+    opacity: Number(surface.opacity),
+  };
+  wave.currentTime = 240;
+  const later = Number(surface.opacity);
+  const after = button.getBoundingClientRect();
+  wave.finish();
+  return {
+    ...initial,
+    later,
+    finished: surface.content,
+    stable: ["width", "height", "left", "top"].every(key => before[key] === after[key]),
+  };
+}
+
 async function settled() {
   await page(async () => {
     await document.fonts.ready;
@@ -209,6 +249,22 @@ try {
       quietActions.primaryBackground,
       "Primary label retains its distinct foreground",
     );
+    await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+    const wave = await page(samplePress);
+    assert.equal(wave?.origin, "25% 50%");
+    assert.equal(wave.pointer, "none");
+    assert.match(wave.paint, /radial-gradient/);
+    assert.ok(wave.opacity > wave.later && wave.later > 0);
+    assert.equal(wave.finished, "none");
+    assert.ok(wave.stable);
+    for (const feature of [
+      { name: "prefers-reduced-motion", value: "reduce" },
+      { name: "forced-colors", value: "active" },
+    ]) {
+      await cdp("Emulation.setEmulatedMedia", { features: [feature] });
+      assert.equal(await page(samplePress), null, `No ripple for ${feature.name}`);
+    }
+    await cdp("Emulation.setEmulatedMedia", { features: [] });
     const mediaAppearance = () =>
       [...document.querySelectorAll('[data-variant="media-overlay"]')].map(button => {
         const style = getComputedStyle(button),
@@ -346,6 +402,23 @@ try {
       assert.equal(track.translate, "none", `${track.id} does not combine translate with transform`);
       assert.equal(track.inside, true, `${track.id} checked thumb stays within its track`);
     }
+    // Keep the selected color visible after the pointer wave has faded.
+    const choice = await page(() => {
+      const item = document.querySelector('.controls-options [data-state="on"]');
+      item.scrollIntoView({ block: "center" });
+      const bounds = item.getBoundingClientRect();
+      return { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
+    });
+    await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", ...choice });
+    await settled();
+    const selected = await page(() =>
+      [...document.querySelectorAll('.controls-options [data-state="on"]')].map(item => ({
+        hover: item.matches(":hover"),
+        background: getComputedStyle(item).backgroundColor,
+      })),
+    );
+    assert.ok(selected.some(item => item.hover) && selected.some(item => !item.hover));
+    assert.equal(selected[0].background, selected[1].background);
     await focus("control-tab-overview");
     await key("ArrowRight");
     await waitFor(() => document.getElementById("control-tab-assets").getAttribute("data-state") === "active");

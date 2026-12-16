@@ -159,7 +159,7 @@ function UploadControl({
           if (!disabled && !busy) input.current?.click();
         }}
       >
-        <span className="video-input-symbol" aria-hidden={!thumbnail || undefined}>
+        <span className="video-input-symbol" data-kind={kind} aria-hidden={!thumbnail || undefined}>
           {thumbnail ?? <PlaceholderIcon kind={PLACEHOLDER_KINDS[kind]} />}
         </span>
         <span className="video-input-caption">

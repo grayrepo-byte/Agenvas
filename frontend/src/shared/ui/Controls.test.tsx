@@ -1,13 +1,99 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Button } from "./primitives/button";
 import { Checkbox } from "./primitives/checkbox";
 import { Field, FieldLabel } from "./primitives/field";
 import { Input } from "./primitives/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./primitives/tabs";
 
 describe("shared controls", () => {
+  it("keeps a pending button named, blocks repeat clicks and restores the original control", async () => {
+    const click = vi.fn();
+    const { rerender } = render(
+      <Button loading onClick={click}>
+        Saving
+      </Button>,
+    );
+    const user = userEvent.setup();
+    const button = screen.getByRole("button", { name: "Saving" });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("aria-busy", "true");
+    expect(button.querySelector(".ui-activity")).toHaveAttribute("aria-hidden", "true");
+    await user.click(button);
+    expect(click).not.toHaveBeenCalled();
+    rerender(<Button onClick={click}>Save</Button>);
+    expect(button).not.toHaveAttribute("aria-busy");
+    expect(button.querySelector(".ui-activity")).toBeNull();
+    await user.click(button);
+    expect(click).toHaveBeenCalledTimes(1);
+  });
+
+  describe("press feedback", () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    function watchPress(element: HTMLElement) {
+      vi.stubGlobal("CSS", { ...window.CSS, registerProperty: vi.fn() });
+      vi.stubGlobal("matchMedia", () => ({ matches: false }));
+      const cancel = vi.fn();
+      const animate = vi.fn(() => ({ cancel }));
+      element.style.setProperty("--ui-motion-ripple-ms", "460");
+      Object.assign(element, { animate, getBoundingClientRect: () => new DOMRect(10, 20, 200, 40) });
+      return { animate, cancel };
+    }
+
+    it("replaces a pointer wave with centered keyboard feedback without consuming activation", async () => {
+      const clicked = vi.fn();
+      render(<Button onClick={clicked}>Save</Button>);
+      const button = screen.getByRole("button");
+      const { animate, cancel } = watchPress(button);
+      fireEvent.pointerDown(button, { button: 0, clientX: 60, clientY: 50, pointerType: "touch", isPrimary: true });
+      expect(animate).toHaveBeenCalledWith(
+        expect.arrayContaining([expect.objectContaining({ "--ui-ripple-origin": "25% 75%" })]),
+        expect.anything(),
+      );
+      button.focus();
+      await userEvent.setup().keyboard(" ");
+      expect(cancel).toHaveBeenCalledTimes(1);
+      expect(animate).toHaveBeenLastCalledWith(
+        expect.arrayContaining([expect.objectContaining({ "--ui-ripple-origin": "50% 50%" })]),
+        expect.anything(),
+      );
+      expect(clicked).toHaveBeenCalledTimes(1);
+      expect(button).toHaveFocus();
+    });
+
+    it("leaves modified clicks, native link scrolling, disabled controls and rich content alone", () => {
+      render(
+        <>
+          <Button asChild>
+            <a href="#target">Link</a>
+          </Button>
+          <Button disabled>Disabled</Button>
+          <Button size="content">Rich</Button>
+          <Button variant="media-overlay">Preview</Button>
+        </>,
+      );
+      const link = screen.getByRole("link");
+      const { animate } = watchPress(link);
+      fireEvent.keyDown(link, { key: " " });
+      fireEvent.pointerDown(link, { button: 2, clientX: 35, clientY: 30 });
+      fireEvent.pointerDown(link, { button: 0, isPrimary: true, metaKey: true, clientX: 35, clientY: 30 });
+      fireEvent.keyDown(link, { key: "Enter", repeat: true });
+      expect(animate).not.toHaveBeenCalled();
+      fireEvent.keyDown(link, { key: "Enter" });
+      expect(animate).toHaveBeenCalledTimes(1);
+      for (const button of screen.getAllByRole("button")) {
+        const watch = watchPress(button);
+        fireEvent.keyDown(button, { key: "Enter" });
+        expect(watch.animate).not.toHaveBeenCalled();
+      }
+    });
+  });
+
   it("preserves native field validation and form values with compact fields", async () => {
     const user = userEvent.setup();
     const { container } = render(

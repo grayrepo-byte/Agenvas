@@ -58,12 +58,12 @@
   inset: auto 0 0;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 34px 14px 12px;
+  gap: var(--ui-space-1);
+  padding: 36px var(--ui-space-4) var(--ui-space-3);
   color: var(--ui-media-overlay-foreground);
   background: linear-gradient(
     transparent,
-    color-mix(in srgb, var(--ui-media-scrim) 68%, transparent) 42%,
+    color-mix(in srgb, var(--ui-media-scrim) 76%, transparent) 36%,
     color-mix(in srgb, var(--ui-media-scrim) 90%, transparent)
   );
 }
@@ -84,6 +84,11 @@
 .character-node-caption-heading > span {
   flex: none;
   font-size: var(--ui-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.character-node-caption-heading > span,
+.character-node-caption-counts {
+  color: color-mix(in srgb, var(--ui-media-overlay-foreground) 80%, transparent);
 }
 .character-node-caption-meta {
   display: flex;

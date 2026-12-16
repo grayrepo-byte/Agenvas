@@ -10,7 +10,7 @@ import {
 } from "../../shared/api/client";
 export const AUDIO_CARD_WIDTH = 560;
 export const AUDIO_CARD_HEIGHT = 300;
-/** Blank visual media share a landscape frame; actual pixels or an explicit image draft ratio take over later. */
+/** Fallback frame when a new image or video has no concrete generation ratio. */
 export const VISUAL_MEDIA_CARD_WIDTH = 640;
 export const VISUAL_MEDIA_CARD_HEIGHT = 360;
 const NODE_GAP = 64;

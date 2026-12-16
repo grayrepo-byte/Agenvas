@@ -577,7 +577,7 @@ export function StorageSettingsPage() {
               <Button variant="outline" type="button" disabled={busy} onClick={() => closeConnection()}>
                 {t("common.close")}
               </Button>
-              <Button type="submit" disabled={busy || remoteUpdate || locationDraftConflict}>
+              <Button type="submit" loading={busy} disabled={busy || remoteUpdate || locationDraftConflict}>
                 {busy
                   ? t("common.savingProgress")
                   : t(editing ? "settings.storage.saveChanges" : "settings.shared.saveConnection")}
@@ -803,7 +803,7 @@ export function StorageSettingsPage() {
               >
                 {t("settings.storage.cancelUpdate")}
               </Button>
-              <Button type="submit" disabled={busy || rotationStale}>
+              <Button type="submit" loading={busy} disabled={busy || rotationStale}>
                 {busy ? t("common.savingProgress") : t("settings.storage.saveCredentials")}
               </Button>
             </>
@@ -908,7 +908,7 @@ export function StorageSettingsPage() {
               >
                 {t("common.cancel")}
               </Button>
-              <Button variant="destructive" type="submit" disabled={busy || deleteStale || deleteInUse}>
+              <Button variant="destructive" type="submit" loading={busy} disabled={busy || deleteStale || deleteInUse}>
                 {t(busy ? "settings.storage.deleting" : "settings.storage.confirmDelete")}
               </Button>
             </>

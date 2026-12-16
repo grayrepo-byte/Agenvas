@@ -238,6 +238,27 @@ try {
       const capture = await cdp("Page.captureScreenshot", { format: "png" });
       await writeFile(process.env.AGENVAS_AGENT_CHAT_SCREENSHOT, Buffer.from(capture.data, "base64"), { mode: 0o600 });
     }
+    await waitFor(() => !!document.querySelector(".agent-chat-suggestions button"));
+    await page(() =>
+      [...document.querySelectorAll(".agent-chat-suggestions button")]
+        .find(button => button.textContent.includes("剧本拆解与分镜"))
+        .click(),
+    );
+    const suggestion = await page(() => {
+      const input = document.querySelector(".agent-chat-composer textarea");
+      const panel = document.querySelector(".agent-chat-dock-panel");
+      const send = document.querySelector(".agent-chat-send");
+      return {
+        preserved: input.value.startsWith("还没有发送的创作想法\n") && input.value.includes("分镜制作台"),
+        focused: document.activeElement === input,
+        room: panel.querySelector('[data-slot="message-scroller-viewport"]').clientHeight,
+        fits: send.getBoundingClientRect().bottom <= panel.getBoundingClientRect().bottom,
+      };
+    });
+    assert.ok(
+      suggestion.preserved && suggestion.focused && suggestion.room > 0 && suggestion.fits,
+      `A long shortcut preserves the draft, editor focus and send action: ${JSON.stringify({ viewport, suggestion })}`,
+    );
   }
   await cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await cdp("Page.navigate", { url: new URL(route + "?history=1", baseUrl).href });

@@ -1,3 +1,5 @@
+import { ActivityIndicator } from "@/shared/ui/ActivityIndicator";
+import { LoadingState } from "@/shared/ui/LoadingState";
 import { createClientId } from "../../shared/lib/clientId";
 import {
   CharacterCanvasCard,
@@ -20,19 +22,20 @@ import {
   ArrowCounterClockwise,
   ArrowLeft,
   BoundingBox,
+  CaretDown,
   CopySimple,
   CheckCircle,
-  CircleNotch,
   Cube,
   DownloadSimple,
   FolderSimple,
   ImageSquare,
   Info,
   MusicNotes,
-  Plus,
   SelectionAll,
   Sparkle,
   TextT,
+  UserPlus,
+  Users,
   VideoCamera,
   WarningCircle,
   X,
@@ -68,7 +71,6 @@ import {
   disconnectCanvasConnection,
   getCurrentUser,
   getMediaDraft,
-  getMediaSettings,
   getProject,
   getProjectSnapshot,
   listCanvasConnections,
@@ -89,7 +91,7 @@ import {
 import { isAudioFile, isVideoFile, MEDIA_FILE_ACCEPT } from "../../shared/mediaFiles";
 import { t, useLocale } from "../../shared/i18n";
 import { Button } from "../../shared/ui/primitives/button";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../../shared/ui/primitives/tooltip";
+import { TooltipProvider } from "../../shared/ui/primitives/tooltip";
 import { Command, CommandGroup, CommandItem, CommandList } from "../../shared/ui/primitives/command";
 import { Separator } from "../../shared/ui/primitives/separator";
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "../../shared/ui/primitives/empty";
@@ -101,13 +103,13 @@ import type { AgentChatRunRequest } from "./AgentChatPanel";
 import { CanvasErrorNotice } from "./CanvasErrorNotice";
 import { CanvasDotBackground } from "./CanvasDotBackground";
 import { CanvasEditorOverlay } from "./CanvasEditorOverlay";
-import { calculateCanvasEditorViewport } from "./canvasEditorViewport";
+import { calculateCanvasEditorViewport, canvasFocusArea, centeredToolbarInset } from "./canvasEditorViewport";
 import { CanvasHandle } from "./CanvasHandle";
 import { CanvasPaneMenu } from "./CanvasPaneMenu";
 import { CanvasRelationEdge } from "./CanvasRelationEdge";
 import { CanvasSettingsMenu } from "./CanvasSettingsMenu";
 import { CanvasSelectionCheckbox } from "./CanvasSelectionCheckbox";
-import { CanvasToolMenu } from "./CanvasToolMenu";
+import { CanvasToolMenu, ToolHint } from "./CanvasToolMenu";
 import { CanvasViewportControls } from "./CanvasViewportControls";
 import { CanvasNodeSearch } from "./CanvasNodeSearch";
 import { useCanvasViewportMotion } from "./useCanvasViewportMotion";
@@ -129,7 +131,7 @@ import {
   projectCanvasRelations,
 } from "./canvasRelations";
 import { CANVAS_SELECTION_MODE, useCanvasStore } from "./canvasStore";
-import { CANVAS_MAX_SIZE, imageNodeResizeBounds, projectImageNodeSize } from "./imageNodeLayout";
+import { CANVAS_MAX_SIZE, imageDraftAspectRatio, imageNodeResizeBounds, projectImageNodeSize } from "./imageNodeLayout";
 import {
   AUDIO_CARD_HEIGHT,
   AUDIO_CARD_WIDTH,
@@ -169,6 +171,8 @@ import { hasOpenCanvasEditingOverlay, resolveCanvasEditingShortcut } from "./can
 import { CanvasEditingContext, canvasItemPresentation } from "./useCanvasEditing";
 import { CANVAS_EDIT_ITEM_LIMIT, useCanvasOrganization } from "./useCanvasOrganization";
 import { connectedMediaModel, type ConnectedMediaModel } from "./connectedMediaModel";
+import { initialMediaAspectRatio, mediaDraftCapabilities } from "./mediaDraftCapability";
+import { mediaSettingsQueryOptions } from "./mediaDisplay";
 import { fieldsFromMediaDraft } from "./useMediaDraftSession";
 
 type LayoutPatch = Pick<ResizeParams, "x" | "y" | "width" | "height"> & { groupId?: string | null };
@@ -190,6 +194,7 @@ type CreationMenu = {
   y: number;
   point: CreationPoint;
   centerAtPoint: boolean;
+  fromRail: boolean;
   /** undefined is ordinary creation; null is a gesture without a usable media result. */
   connectionSource?: ConnectionSource | null;
 };
@@ -232,6 +237,11 @@ const ARTIFACT_LABELS: Record<Artifact["kind"], string> = {
     return t("common.audio");
   },
 };
+
+// Toolbar and empty-canvas actions center the final frame. Pointer and group actions anchor its top left.
+function creationOrigin(point: CreationPoint, size: { width: number; height: number }, centerAtPoint: boolean) {
+  return centerAtPoint ? { ...point, x: point.x - size.width / 2, y: point.y - size.height / 2 } : point;
+}
 
 function focusArtifactEditor() {
   document
@@ -400,6 +410,30 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
           viewportMotion.center(centerX, centerY, currentZoom);
           return;
         }
+        const toolbar = actions?.getBoundingClientRect();
+        const director = canvasElement.current?.querySelector(".agent-chat-dock-panel:not([hidden])");
+        const area = director
+          ? canvasFocusArea(
+              bounds,
+              canvasElement.current?.querySelector(".workspace-tool-rail")?.getBoundingClientRect().right ??
+                bounds.left,
+              director.getBoundingClientRect().left,
+              Math.max(
+                width * currentZoom,
+                toolbar?.width ?? 0,
+                canvas?.querySelector(".workspace-media-editor")?.getBoundingClientRect().width ?? 0,
+              ),
+              EDITOR_VIEWPORT_MARGIN,
+            )
+          : bounds;
+        const panels = canvasElement.current
+          ?.closest(".workspace-shell")
+          ?.querySelectorAll(".workspace-header-identity, .workspace-header-actions, .workspace-header-notices");
+        const headerInset = centeredToolbarInset(
+          area,
+          toolbar?.width ?? 0,
+          Array.from(panels ?? [], panel => panel.getBoundingClientRect()),
+        );
         const target = calculateCanvasEditorViewport({
           canvas: bounds,
           nodeSize: { width, height },
@@ -409,12 +443,11 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
           minZoom: editor?.scrollHeight ? CANVAS_MIN_ZOOM : currentZoom,
           editorHeight: editor?.scrollHeight ? editor.scrollHeight + editor.offsetHeight - editor.clientHeight : 0,
           editorGap: editor ? TEXT_EDITOR_NODE_GAP : EDITOR_NODE_GAP,
-          topToolbarSpace: actions
-            ? Math.max(0, anchor.getBoundingClientRect().top - actions.getBoundingClientRect().top)
-            : 0,
+          topToolbarSpace: toolbar ? headerInset + Math.max(0, anchor.getBoundingClientRect().top - toolbar.top) : 0,
           margin: EDITOR_VIEWPORT_MARGIN,
         });
-        viewportMotion.center(centerX, centerY + target.centerOffsetY, target.zoom);
+        const offsetX = (bounds.left + bounds.width / 2 - (area.left + area.width / 2)) / target.zoom;
+        viewportMotion.center(centerX + offsetX, centerY + target.centerOffsetY, target.zoom);
       });
     },
     [viewportMotion],
@@ -423,7 +456,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
   const creationMenuElement = useRef<HTMLDivElement>(null);
   const creationMenuReturnFocus = useRef<HTMLElement | null>(null);
   const [creationMenu, setCreationMenu] = useState<CreationMenu | null>(null);
-  const [paneMenu, setPaneMenu] = useState<Omit<CreationMenu, "centerAtPoint"> | null>(null);
+  const [paneMenu, setPaneMenu] = useState<Pick<CreationMenu, "x" | "y" | "point"> | null>(null);
   const [directorItem, setDirectorItem] = useState<CanvasItem | null>(null);
   const [storyboardOpen, setStoryboardOpen] = useState(false);
   const [resourcesOpen, setResourcesOpen] = useState(false);
@@ -457,6 +490,8 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
     itemId: string;
     title: string;
     artifactId?: string;
+    placement?: CreationPoint & { width: number; height: number; zIndex: number };
+    initialModel?: ConnectedMediaModel;
   } | null>(null);
   const drafts = useCanvasStore(state => state.drafts);
   const [draggingIds, setDraggingIds] = useState<string[]>([]);
@@ -680,15 +715,17 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
     mutationFn: async ({
       kind,
       point,
+      centerAtPoint = false,
       director = false,
       connectionSource,
     }: {
       kind: "IMAGE" | "VIDEO" | "AUDIO";
       point: CreationPoint;
+      centerAtPoint?: boolean;
       director?: boolean;
       connectionSource?: ConnectionSource;
     }) => {
-      const fingerprint = JSON.stringify({ projectId, kind, point, director, connectionSource });
+      const fingerprint = JSON.stringify({ projectId, kind, point, centerAtPoint, director, connectionSource });
       if (mediaProgress.current?.fingerprint !== fingerprint) {
         mediaProgress.current = {
           fingerprint,
@@ -698,15 +735,33 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
         };
       }
       const pending = mediaProgress.current;
-      let initialModel: ConnectedMediaModel | undefined;
-      if (connectionSource) {
-        const source = queryClient
-          .getQueryData<Canvas>(["canvas", projectId])
-          ?.items.find(item => item.id === connectionSource.sourceCanvasItemId);
-        const settings = await queryClient.fetchQuery({ queryKey: ["media-settings"], queryFn: getMediaSettings });
-        const model = source?.artifact && connectedMediaModel(settings, kind, source.artifact.kind);
-        if (!model) throw new CanvasConnectionError(t("canvas.workspace.noCompatibleModel"));
-        initialModel = model;
+      if (!pending.placement) {
+        let size = DEFAULT_ARTIFACT_CARD_SIZES[kind];
+        if (connectionSource || (!director && kind !== "AUDIO")) {
+          const settingsQuery = mediaSettingsQueryOptions();
+          // Only a connected creation requires a verified compatible model.
+          const settings = connectionSource
+            ? await queryClient.fetchQuery(settingsQuery)
+            : await queryClient
+                .fetchQuery({ ...settingsQuery, retry: false })
+                .catch(() => queryClient.getQueryData(settingsQuery.queryKey));
+          if (connectionSource) {
+            const source = queryClient
+              .getQueryData<Canvas>(["canvas", projectId])
+              ?.items.find(item => item.id === connectionSource.sourceCanvasItemId);
+            const model = settings && source?.artifact && connectedMediaModel(settings, kind, source.artifact.kind);
+            if (!model) throw new CanvasConnectionError(t("canvas.workspace.noCompatibleModel"));
+            pending.initialModel = model;
+          }
+          const { chosenCapability } = mediaDraftCapabilities(settings, kind, pending.initialModel?.capabilityId);
+          size = projectImageNodeSize(size, imageDraftAspectRatio(initialMediaAspectRatio(chosenCapability)));
+        }
+        // A lost placement acknowledgement must replay identical geometry even if model defaults change.
+        pending.placement = {
+          ...creationOrigin(point, size, centerAtPoint),
+          ...size,
+          zIndex: canvas.data?.items.length ?? 0,
+        };
       }
       if (!pending.artifactId) {
         const artifact = await createArtifact(
@@ -716,21 +771,16 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
         );
         pending.artifactId = artifact.id;
       }
-      const index = canvas.data?.items.length ?? 0;
       const saved = await saveCanvasCommands(queryClient, projectId, [
         {
           type: "PLACE_ARTIFACT",
           itemId: pending.itemId,
           artifactId: pending.artifactId,
-          x: point.x,
-          y: point.y,
-          groupId: point.groupId,
-          ...DEFAULT_ARTIFACT_CARD_SIZES[kind],
-          zIndex: index,
+          ...pending.placement,
           locked: false,
         },
       ]);
-      return { saved, itemId: pending.itemId, director, initialModel };
+      return { saved, itemId: pending.itemId, director, initialModel: pending.initialModel };
     },
     ...canvasMutationFeedback,
     onSuccess: ({ saved, itemId, director, initialModel }, { connectionSource }) => {
@@ -1135,9 +1185,16 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
     [canvas.data?.items],
   );
   const openCreationMenu = useCallback(
-    (clientX: number, clientY: number, placement?: CreationPoint, connectionSource?: ConnectionSource | null) => {
-      const rect = canvasElement.current?.getBoundingClientRect();
-      if (!rect) return;
+    (
+      clientX: number,
+      clientY: number,
+      placement?: CreationPoint,
+      connectionSource?: ConnectionSource | null,
+      fromRail = false,
+    ) => {
+      const canvas = canvasElement.current;
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
       const point = placement ??
         flow.current?.screenToFlowPosition({ x: clientX, y: clientY }) ?? {
           x: clientX - rect.left,
@@ -1151,13 +1208,20 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
         CREATION_MENU_MARGIN,
         Math.min(clientY - rect.top, rect.height - CREATION_MENU_HEIGHT - CREATION_MENU_MARGIN),
       );
-      creationMenuReturnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const centerAtPoint = placement !== undefined && placement.groupId === undefined;
+      // Some browsers activate a button without focusing it. Remember the actual
+      // creation trigger so Escape never returns to an unrelated control.
+      const trigger = centerAtPoint
+        ? canvas.querySelector(fromRail ? ".workspace-add-button" : ".canvas-empty-create")
+        : document.activeElement;
+      creationMenuReturnFocus.current = trigger instanceof HTMLElement ? trigger : null;
       setPaneMenu(null);
       setCreationMenu({
         x,
         y,
         point,
-        centerAtPoint: placement !== undefined && placement.groupId === undefined,
+        centerAtPoint,
+        fromRail,
         connectionSource,
       });
     },
@@ -1268,6 +1332,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
         return {
           id: item.id,
           type: "canvasCard",
+          className: item.artifact ? `canvas-kind-${item.artifact.kind}` : undefined,
           position: { x: draft?.x ?? item.x, y: draft?.y ?? item.y },
           // React Flow needs node dimensions, not only CSS sizes, before it will show a card.
           initialWidth: width,
@@ -1610,6 +1675,8 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
       const target = event.target;
       // 非 Node 目标（例如 Window）不可能落在菜单内，按外部点击处理。
       if (target instanceof Node && creationMenuElement.current?.contains(target)) return;
+      // Let the trigger's click close its own menu instead of closing and immediately reopening it.
+      if (creationMenu?.fromRail && target instanceof Element && target.closest(".workspace-add-button")) return;
       setCreationMenu(null);
     }
     document.addEventListener("pointerdown", closeOnOutsidePointer, true);
@@ -1647,7 +1714,16 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
         return;
       if (creationMenu) {
         setCreationMenu(null);
-        creationMenuReturnFocus.current?.focus();
+        const trigger = creationMenuReturnFocus.current;
+        // The centered trigger remounts with the empty state after the menu closes.
+        if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+        else if (trigger?.matches(".canvas-empty-create")) {
+          requestAnimationFrame(() =>
+            canvasElement.current
+              ?.querySelector<HTMLButtonElement>(".canvas-empty-create")
+              ?.focus({ preventScroll: true }),
+          );
+        }
         return;
       }
       if (document.querySelector('[role="listbox"], [role="menu"]')) return;
@@ -1665,17 +1741,15 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
     if (!point) return;
     const source = creationMenu?.connectionSource;
     if (source === null || (source && kind === "TEXT")) return;
-    // Center toolbar/empty-state creations without moving the viewport. Pointer placements
-    // retain their original top-left anchor so double-clicking remains spatially predictable.
-    const size = DEFAULT_ARTIFACT_CARD_SIZES[kind];
-    const origin = centerAtPoint ? { x: point.x - size.width / 2, y: point.y - size.height / 2 } : point;
     setCreationMenu(null);
     setPaneMenu(null);
     setResourcesOpen(false);
     const create = () => {
       if (kind === "TEXT") {
-        if (!addTextCard.isPending) addTextCard.mutate({ point: origin });
-      } else if (!addBlankMedia.isPending) addBlankMedia.mutate({ kind, point: origin, connectionSource: source });
+        if (!addTextCard.isPending)
+          addTextCard.mutate({ point: creationOrigin(point, DEFAULT_ARTIFACT_CARD_SIZES.TEXT, centerAtPoint) });
+      } else if (!addBlankMedia.isPending)
+        addBlankMedia.mutate({ kind, point, centerAtPoint, connectionSource: source });
     };
     // Creating inside a folded group first expands it through the ordinary edit command.
     // Failure stops creation; retries of placement keep the original group and coordinates.
@@ -1738,14 +1812,23 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
   const connectionErrorIds = [connectInput.variables?.source, connectInput.variables?.target].filter(
     (id): id is string => Boolean(id),
   );
+  const editorOpen =
+    !multiSelecting && draggingIds.length === 0 && selectedItems.length === 1 && Boolean(selectedItems[0]?.artifact);
+  // Only the empty-state chooser replaces the central controls. The rail and
+  // pointer menus stay anchored independently of where their nodes will land.
+  const centeredChooser = creationMenu?.centerAtPoint && !creationMenu.fromRail;
   const openCenteredCreationMenu = () => {
     const rect = canvasElement.current?.getBoundingClientRect();
     if (rect) openCreationMenu(rect.left + rect.width / 2, rect.top + rect.height / 2, canvasCenter());
   };
   const openDockCreationMenu = () => {
+    if (creationMenu?.fromRail) {
+      setCreationMenu(null);
+      return;
+    }
     const trigger = canvasElement.current?.querySelector(".workspace-add-button")?.getBoundingClientRect();
     // The menu follows its trigger; the new node still lands in the visible canvas center.
-    if (trigger) openCreationMenu(trigger.right + 12, trigger.top, canvasCenter());
+    if (trigger) openCreationMenu(trigger.right + 12, trigger.top, canvasCenter(), undefined, true);
     else openCenteredCreationMenu();
   };
 
@@ -1788,109 +1871,131 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
             <h1 className="workspace-project-name" title={project.data?.name}>
               {project.data?.name ?? t("common.projectLoading")}
             </h1>
-            <SaveBadge state={saveState} />
+            <SaveBadge
+              state={saveState}
+              animated={!organization.showPendingNotice && !uploadMedia.isPending && !addTextCard.isPending}
+            />
           </div>
           <div className="workspace-header-actions">
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={project.data?.status !== "ACTIVE" && !pendingCharacterPlacement}
-              onClick={() => setCharacterPlacement({ point: canvasCenter() })}
-              type="button"
-            >
-              {t("characterNode.place")}
-            </Button>
-            {projectCharacterRecoveries.map(([key, recovery]) => {
-              const targetId = key.slice(projectId.length + 1);
-              const target = canvas.data?.items.find(item => item.id === targetId);
-              return (
-                <span key={key} className="flex items-center gap-1">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    type="button"
-                    disabled={!target}
-                    title={target?.title ?? t("storyboard.missingNode")}
-                    onClick={() =>
-                      setCharacterConnection({
-                        targetId,
-                        sourceId: recovery.kind === "connection" ? recovery.request.sourceCanvasItemId : undefined,
-                        key: createClientId(),
-                      })
-                    }
+            <TooltipProvider delayDuration={350}>
+              <ToolHint side="bottom" label={t("characterNode.place")}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  type="button"
+                  aria-label={t("characterNode.place")}
+                  disabled={project.data?.status !== "ACTIVE" && !pendingCharacterPlacement}
+                  onClick={() => setCharacterPlacement({ point: canvasCenter() })}
+                >
+                  <UserPlus data-icon="inline-start" aria-hidden />
+                  <span>{t("characterNode.place")}</span>
+                </Button>
+              </ToolHint>
+              <ToolHint side="bottom" label={t("character.title")}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label={t("character.title")}
+                  onClick={() => setCharactersOpen(true)}
+                  type="button"
+                >
+                  <Users data-icon="inline-start" aria-hidden />
+                  <span>{t("character.title")}</span>
+                </Button>
+              </ToolHint>
+              <CanvasNodeSearch
+                disabled={!canvas.isSuccess || !flowReady}
+                items={canvas.data?.items ?? []}
+                groups={organization.groups}
+                groupIdForItem={item => {
+                  const draftGroupId = drafts[item.id]?.groupId;
+                  return draftGroupId === undefined ? item.groupId : draftGroupId;
+                }}
+                groupsLoading={organization.editor.isFetching}
+                onRetryGroups={retryCanvasGroups}
+                onLocate={locateSearchTarget}
+              />
+              <ToolHint side="bottom" label={t("canvas.workspace.resources")}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label={t("canvas.workspace.resources")}
+                  onClick={() => setResourcesOpen(true)}
+                  type="button"
+                >
+                  <FolderSimple data-icon="inline-start" aria-hidden />
+                  <span>{t("canvas.workspace.resources")}</span>
+                </Button>
+              </ToolHint>
+              <Separator orientation="vertical" />
+              <ToolHint side="bottom" label={t("storyboard.title")}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label={t("storyboard.title")}
+                  disabled={!canvas.isSuccess}
+                  onClick={() => setStoryboardOpen(true)}
+                  type="button"
+                >
+                  <VideoCamera data-icon="inline-start" aria-hidden />
+                  <span>{t("storyboard.title")}</span>
+                </Button>
+              </ToolHint>
+              {/* The export only includes non-secret configuration, history and media metadata. */}
+              <Separator orientation="vertical" />
+              <ToolHint side="bottom" label={t("canvas.workspace.exportManifest")}>
+                <Button asChild variant="ghost" size="icon-sm">
+                  <a
+                    aria-label={t("canvas.workspace.exportManifest")}
+                    download={`agenvas-project-${projectId}.json`}
+                    href={projectExportManifestUrl(projectId)}
                   >
-                    {t("characterNode.reconcileAction")}
-                  </Button>
-                  {!target ? (
-                    <span className="text-xs text-muted-foreground">
-                      {t("storyboard.missingNode")} <code>{targetId}</code>
-                    </span>
-                  ) : null}
-                </span>
-              );
-            })}
-            <Button variant="ghost" size="sm" onClick={() => setCharactersOpen(true)} type="button">
-              {t("character.title")}
-            </Button>
-            <CanvasNodeSearch
-              disabled={!canvas.isSuccess || !flowReady}
-              items={canvas.data?.items ?? []}
-              groups={organization.groups}
-              groupIdForItem={item => {
-                const draftGroupId = drafts[item.id]?.groupId;
-                return draftGroupId === undefined ? item.groupId : draftGroupId;
-              }}
-              groupsLoading={organization.editor.isFetching}
-              onRetryGroups={retryCanvasGroups}
-              onLocate={locateSearchTarget}
-            />
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setResourcesOpen(true);
-              }}
-              type="button"
-            >
-              <FolderSimple data-icon="inline-start" />
-              {t("canvas.workspace.resources")}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={!canvas.isSuccess}
-              onClick={() => setStoryboardOpen(true)}
-              type="button"
-            >
-              <VideoCamera data-icon="inline-start" />
-              {t("storyboard.title")}
-            </Button>
-            {/* 导出清单只含项目的非密钥配置、产物历史与媒体元数据，用于备份与迁移。 */}
-            <Separator orientation="vertical" className="data-[orientation=vertical]:h-4" />
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button asChild variant="ghost" size="icon-sm">
-                    <a
-                      aria-label={t("canvas.workspace.exportManifest")}
-                      download={`agenvas-project-${projectId}.json`}
-                      href={projectExportManifestUrl(projectId)}
-                    >
-                      <DownloadSimple aria-hidden="true" />
-                    </a>
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>{t("canvas.workspace.exportManifest")}</TooltipContent>
-              </Tooltip>
+                    <DownloadSimple aria-hidden />
+                  </a>
+                </Button>
+              </ToolHint>
             </TooltipProvider>
-            {eventStatus !== "live" ? (
-              <span className="workspace-sync-status" role="status">
-                {eventStatus === "failed"
-                  ? t("canvas.workspace.syncRetrying")
-                  : eventStatus === "recovering"
-                    ? t("canvas.workspace.snapshotRestoring")
-                    : t("canvas.workspace.streamConnecting")}
-              </span>
+            {projectCharacterRecoveries.length || eventStatus !== "live" ? (
+              <div className="workspace-header-notices">
+                {projectCharacterRecoveries.map(([key, recovery]) => {
+                  const targetId = key.slice(projectId.length + 1);
+                  const target = canvas.data?.items.find(item => item.id === targetId);
+                  return (
+                    <span key={key} className="flex items-center gap-1">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        type="button"
+                        disabled={!target}
+                        title={target?.title ?? t("storyboard.missingNode")}
+                        onClick={() =>
+                          setCharacterConnection({
+                            targetId,
+                            sourceId: recovery.kind === "connection" ? recovery.request.sourceCanvasItemId : undefined,
+                            key: createClientId(),
+                          })
+                        }
+                      >
+                        {t("characterNode.reconcileAction")}
+                      </Button>
+                      {!target ? (
+                        <span className="text-xs text-muted-foreground">
+                          {t("storyboard.missingNode")} <code>{targetId}</code>
+                        </span>
+                      ) : null}
+                    </span>
+                  );
+                })}
+                {eventStatus !== "live" ? (
+                  <span className="workspace-sync-status" role="status">
+                    {eventStatus === "failed"
+                      ? t("canvas.workspace.syncRetrying")
+                      : eventStatus === "recovering"
+                        ? t("canvas.workspace.snapshotRestoring")
+                        : t("canvas.workspace.streamConnecting")}
+                  </span>
+                ) : null}
+              </div>
             ) : null}
           </div>
         </header>
@@ -1963,7 +2068,9 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
         >
           <div className="canvas-feedback">
             {snapshot.isPending || canvas.isPending ? (
-              <div className="canvas-message">{t("canvas.workspace.canvasRestoring")}</div>
+              <div className="canvas-message">
+                <LoadingState compact label={t("canvas.workspace.canvasRestoring")} />
+              </div>
             ) : null}
             {snapshot.error ? (
               <CanvasErrorNotice
@@ -2032,8 +2139,8 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
               </CanvasErrorNotice>
             ) : null}
             {organization.showPendingNotice ? (
-              <div className="canvas-message" role="status">
-                {t("canvas.edit.pending")}
+              <div className="canvas-message">
+                <LoadingState compact label={t("canvas.edit.pending")} />
               </div>
             ) : null}
             {canvas.error ? (
@@ -2059,8 +2166,8 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
               </CanvasErrorNotice>
             ) : null}
             {uploadMedia.isPending ? (
-              <div className="canvas-message" role="status">
-                {t("media.upload.uploading")}
+              <div className="canvas-message">
+                <LoadingState compact label={t("media.upload.uploading")} />
               </div>
             ) : null}
             {uploadMedia.error ? (
@@ -2083,8 +2190,8 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
               </CanvasErrorNotice>
             ) : null}
             {addTextCard.isPending ? (
-              <div className="canvas-message" role="status">
-                {t("canvas.workspace.creatingText")}
+              <div className="canvas-message">
+                <LoadingState compact label={t("canvas.workspace.creatingText")} />
               </div>
             ) : null}
             {addTextCard.error ? (
@@ -2403,7 +2510,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
             }}
             zoomOnDoubleClick={false}
           >
-            {!multiSelecting && draggingIds.length === 0 && selectedItems.length === 1 && selectedItems[0]?.artifact ? (
+            {editorOpen && selectedItems[0]?.artifact ? (
               // NodeToolbar keeps the editor in screen pixels below the focused node.
               <NodeToolbar
                 nodeId={selectedItems[0].id}
@@ -2456,7 +2563,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
               </NodeToolbar>
             ) : null}
             <CanvasDotBackground />
-            <CanvasViewportControls hasNodes={nodes.length > 0} navigation={viewportMotion} />
+            <CanvasViewportControls hasNodes={nodes.length > 0} editorOpen={editorOpen} navigation={viewportMotion} />
           </ReactFlow>
           {canvas.isSuccess && nodes.length === 0 && !snapshot.isPending && !creationMenu && !paneMenu ? (
             <Empty className="canvas-empty-state">
@@ -2467,20 +2574,30 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                 <EmptyTitle>{t("canvas.empty.title")}</EmptyTitle>
               </EmptyHeader>
               <EmptyContent>
-                <Button onClick={openCenteredCreationMenu}>
-                  <Plus data-icon="inline-start" />
+                <Button
+                  className="canvas-empty-create"
+                  variant="ghost"
+                  size="content"
+                  ripple
+                  aria-haspopup="listbox"
+                  onClick={openCenteredCreationMenu}
+                >
                   {t("canvas.empty.addFirst")}
+                  <CaretDown data-icon="inline-end" aria-hidden />
                 </Button>
                 <div className="canvas-empty-types" role="group" aria-label={t("canvas.tools.addCard")}>
                   {CREATION_KINDS.map(({ kind, label, icon: CreationIcon }) => (
                     <Button
                       key={kind}
-                      variant="outline"
+                      className={`canvas-kind-${kind}`}
+                      variant="ghost"
                       size="content"
+                      ripple
                       disabled={kind === "TEXT" ? addTextCard.isPending : addBlankMedia.isPending}
                       onClick={() => chooseCreationKind(kind, canvasCenter(), true)}
                     >
-                      <CreationIcon data-icon="inline-start" aria-hidden="true" />
+                      <span className="ui-frame-corners" aria-hidden="true" />
+                      <CreationIcon data-icon="inline-start" weight="duotone" aria-hidden="true" />
                       {label}
                     </Button>
                   ))}
@@ -2516,63 +2633,70 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
               void organization.pasteItems(point).catch(() => undefined);
             }}
           />
-          <CanvasToolMenu tool={tool} spaceHeld={spaceHeld} onToolChange={setTool} onAdd={openDockCreationMenu}>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t("canvas.edit.undo")}
-              aria-keyshortcuts="Control+Z Meta+Z"
-              title={t("canvas.edit.undo") + " · Ctrl/⌘ Z · " + t("canvas.edit.historyHint")}
-              disabled={!editing.canUndo || saveLayout.isPending || organization.busy}
-              onClick={() => void editing.replay("UNDO").catch(() => undefined)}
-            >
-              <ArrowCounterClockwise />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t("canvas.edit.redo")}
-              aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y"
-              title={t("canvas.edit.redo") + " · Ctrl/⌘ Shift Z"}
-              disabled={!editing.canRedo || saveLayout.isPending || organization.busy}
-              onClick={() => void editing.replay("REDO").catch(() => undefined)}
-            >
-              <ArrowClockwise />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t("canvas.group.create")}
-              title={t("canvas.group.create") + " · Ctrl/⌘ G"}
-              disabled={
-                !selectedItems.length ||
-                selectedItems.length > CANVAS_EDIT_ITEM_LIMIT ||
-                organization.busy ||
-                saveLayout.isPending ||
-                !organization.editor.isSuccess
-              }
-              onClick={organization.requestGroup}
-            >
-              <FolderSimple />
-            </Button>
+          <CanvasToolMenu
+            tool={tool}
+            spaceHeld={spaceHeld}
+            addOpen={creationMenu?.fromRail}
+            onToolChange={setTool}
+            onAdd={openDockCreationMenu}
+          >
+            <ToolHint label={t("canvas.edit.undo")} shortcut="Ctrl/⌘ Z">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t("canvas.edit.undo")}
+                aria-description={t("canvas.edit.historyHint")}
+                aria-keyshortcuts="Control+Z Meta+Z"
+                disabled={!editing.canUndo || saveLayout.isPending || organization.busy}
+                onClick={() => void editing.replay("UNDO").catch(() => undefined)}
+              >
+                <ArrowCounterClockwise />
+              </Button>
+            </ToolHint>
+            <ToolHint label={t("canvas.edit.redo")} shortcut="Ctrl/⌘ Shift Z">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t("canvas.edit.redo")}
+                aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y"
+                disabled={!editing.canRedo || saveLayout.isPending || organization.busy}
+                onClick={() => void editing.replay("REDO").catch(() => undefined)}
+              >
+                <ArrowClockwise />
+              </Button>
+            </ToolHint>
+            <Separator />
+            <ToolHint label={t("canvas.group.create")} shortcut="Ctrl/⌘ G">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t("canvas.group.create")}
+                disabled={
+                  !selectedItems.length ||
+                  selectedItems.length > CANVAS_EDIT_ITEM_LIMIT ||
+                  organization.busy ||
+                  saveLayout.isPending ||
+                  !organization.editor.isSuccess
+                }
+                onClick={organization.requestGroup}
+              >
+                <FolderSimple />
+              </Button>
+            </ToolHint>
 
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t("director.title")}
-              title={t("director.title")}
-              disabled={addBlankMedia.isPending || !canvas.isSuccess}
-              onClick={() => {
-                const center = canvasCenter();
-                addBlankMedia.mutate({
-                  kind: "IMAGE",
-                  point: { x: center.x - VISUAL_MEDIA_CARD_WIDTH / 2, y: center.y - VISUAL_MEDIA_CARD_HEIGHT / 2 },
-                  director: true,
-                });
-              }}
-            >
-              <Cube />
-            </Button>
+            <ToolHint label={t("director.title")}>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t("director.title")}
+                disabled={addBlankMedia.isPending || !canvas.isSuccess}
+                onClick={() =>
+                  addBlankMedia.mutate({ kind: "IMAGE", point: canvasCenter(), centerAtPoint: true, director: true })
+                }
+              >
+                <Cube />
+              </Button>
+            </ToolHint>
             <CanvasSettingsMenu
               preferences={displaySettings.preferences}
               onPreferenceChange={displaySettings.setPreference}
@@ -2609,28 +2733,18 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
               onClose={() => setDirectorItem(null)}
             />
           ) : null}
-          <div className="canvas-gesture-hints" aria-hidden="true">
-            <span>
-              <kbd>V</kbd>
-              {t("canvas.tools.selectionTool")}
-            </span>
-            <span>
-              <kbd>Space</kbd>
-              {t("canvas.tools.handTool")}
-            </span>
-            <span>
-              <kbd>Shift</kbd>
-              {t("canvas.viewport.boxSelect")}
-            </span>
-          </div>
           {creationMenu ? (
             <Command
               loop
               shouldFilter={false}
               tabIndex={-1}
               className="workspace-create-menu h-auto"
+              data-centered={centeredChooser}
               ref={creationMenuElement}
-              style={{ left: creationMenu.x, top: creationMenu.y, width: CREATION_MENU_WIDTH }}
+              style={{
+                width: CREATION_MENU_WIDTH,
+                ...(centeredChooser ? {} : { left: creationMenu.x, top: creationMenu.y }),
+              }}
             >
               <CommandList label={t("canvas.tools.addCard")}>
                 <CommandGroup
@@ -2645,6 +2759,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                   {CREATION_KINDS.map(({ kind, label, icon: CreationIcon }) => (
                     <CommandItem
                       key={kind}
+                      className={`canvas-kind-${kind}`}
                       value={kind}
                       disabled={
                         creationMenu.connectionSource === null ||
@@ -2653,7 +2768,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                       }
                       onSelect={() => chooseCreationKind(kind, creationMenu?.point)}
                     >
-                      <CreationIcon size={20} aria-hidden="true" />
+                      <CreationIcon weight="duotone" aria-hidden="true" />
                       <span>{label}</span>
                     </CommandItem>
                   ))}
@@ -2982,7 +3097,7 @@ function isWorkspaceConnectionValid(items: CanvasItem[], connection: Connection 
 
 const nodeTypes = { canvasCard: CanvasCardNode, canvasGroup: CanvasGroupNode };
 
-function SaveBadge({ state }: { state: "saved" | "saving" | "failed" | "conflict" }) {
+function SaveBadge({ state, animated }: { state: "saved" | "saving" | "failed" | "conflict"; animated: boolean }) {
   useLocale();
   const labels = {
     saved: t("common.saved"),
@@ -2990,10 +3105,10 @@ function SaveBadge({ state }: { state: "saved" | "saving" | "failed" | "conflict
     failed: t("canvas.workspace.saveFailed"),
     conflict: t("canvas.workspace.contentConflict"),
   };
-  const StatusIcon = state === "saved" ? CheckCircle : state === "saving" ? CircleNotch : WarningCircle;
+  const StatusIcon = state === "saved" ? CheckCircle : WarningCircle;
   return (
     <span className={`save-badge save-badge-${state}`} aria-live="polite">
-      <StatusIcon aria-hidden />
+      {state === "saving" ? <ActivityIndicator animated={animated} /> : <StatusIcon aria-hidden />}
       {labels[state]}
     </span>
   );

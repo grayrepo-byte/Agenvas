@@ -29,7 +29,7 @@
   opacity: 0.55;
   cursor: default;
 }
-.video-input-upload .video-input-tile:focus-visible {
+.video-input-upload .video-input-tile[aria-disabled="false"]:is(:hover, :focus-visible) {
   border-style: solid;
   border-color: var(--ui-focus-border);
 }
@@ -44,6 +44,18 @@
   border-radius: var(--ui-radius-sm);
   color: var(--ui-text-secondary);
   background: var(--ui-photo-backdrop);
+}
+.video-input-symbol[data-kind="IMAGE"] {
+  --slot-ink: var(--ui-kind-image);
+}
+.video-input-symbol[data-kind="VIDEO"] {
+  --slot-ink: var(--ui-kind-video);
+}
+.video-input-symbol[data-kind="AUDIO"] {
+  --slot-ink: var(--ui-kind-audio);
+}
+.video-input-symbol .ui-placeholder-icon {
+  color: var(--slot-ink);
 }
 .video-input-symbol img {
   width: 100%;
