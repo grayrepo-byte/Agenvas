@@ -515,7 +515,7 @@ public class CanvasCharacterNodeService {
                     look.clothing(),
                     look.expression(),
                     look.description(),
-                    List.copyOf(selected));
+                    List.copyOf(selected), look.ageStage());
         }
         if (editable && selection.useAppearance() && look != null)
             for (CharacterView view : look.views())

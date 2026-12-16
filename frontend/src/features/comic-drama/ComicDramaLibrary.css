@@ -1,0 +1,158 @@
+.comic-library-toolbar,
+.comic-library-title,
+.comic-library-footer {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  min-width: 0;
+}
+
+.comic-library-toolbar,
+.comic-library-footer,
+.comic-library-toolbar [data-slot="toggle-group"] {
+  flex-wrap: wrap;
+}
+
+.comic-library-toolbar {
+  gap: var(--ui-space-3);
+}
+
+.comic-library-toolbar [data-slot="toggle-group"] {
+  max-width: 100%;
+  margin-inline-end: auto;
+}
+
+.comic-library-toolbar .ui-search-field {
+  flex: 1 1 13rem;
+  max-width: 20rem;
+}
+
+.comic-library-grid {
+  display: grid;
+  gap: var(--ui-space-3);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13.75rem), 1fr));
+}
+
+.comic-library-item {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+}
+
+.comic-library-image {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  background: var(--ui-field);
+  overflow: hidden;
+}
+
+.comic-library-image .media-thumbnail-image {
+  object-fit: contain;
+}
+
+.comic-library-image .ui-placeholder-icon {
+  --ui-placeholder-size: 2rem;
+}
+
+.comic-library-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-3);
+  min-width: 0;
+}
+
+.comic-library-title strong {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.comic-library-description {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.comic-library-footer {
+  justify-content: space-between;
+  margin-block-start: auto;
+}
+
+.comic-drama-resources[data-kind="IMAGE"] {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+  gap: var(--ui-space-2);
+  max-height: 52vh;
+}
+
+.comic-drama-resources[data-kind="IMAGE"] button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  justify-items: start;
+  height: auto;
+  padding: var(--ui-space-2);
+}
+
+.comic-drama-resources[data-kind="IMAGE"] .media-thumbnail {
+  grid-column: 1 / -1;
+  aspect-ratio: 4 / 3;
+  height: auto;
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-field);
+}
+
+.comic-drama-resources[data-kind="IMAGE"] .media-thumbnail-image {
+  object-fit: contain;
+}
+
+.comic-drama-resources[data-kind="IMAGE"] .truncate {
+  max-width: 100%;
+}
+
+@media (min-width: 561px) {
+  .comic-library-field-row {
+    flex-direction: row;
+  }
+}
+
+@media (max-width: 560px) {
+  .comic-library-toolbar .ui-search-field {
+    max-width: none;
+  }
+
+  .comic-drama-resources[data-kind="IMAGE"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .comic-library-toolbar .comic-drama-actions [data-icon] {
+    display: none;
+  }
+}
+
+.comic-library-suggestions summary {
+  cursor: pointer;
+  font-size: var(--ui-text-sm);
+}
+
+.comic-library-suggestions .comic-drama-actions {
+  padding-block-start: var(--ui-space-2);
+  max-height: 12rem;
+  overflow: auto;
+}
+
+.comic-library-suggestions button {
+  max-width: 100%;
+}
+
+.comic-library-footer {
+  flex-wrap: wrap;
+}

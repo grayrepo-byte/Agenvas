@@ -171,7 +171,8 @@ describe("SystemLogsPage", () => {
       }),
     );
     showPage();
-    await screen.findByLabelText("正在读取系统日志…");
+    await screen.findByRole("status", { name: "正在读取系统日志…" });
+    expect(screen.getAllByText("正在读取系统日志…")).toHaveLength(1);
     finish?.();
     expect(await screen.findByText("暂无控制台输出")).toBeInTheDocument();
     await changeControl(screen.getByLabelText("关键词"), { target: { value: "missing" } });

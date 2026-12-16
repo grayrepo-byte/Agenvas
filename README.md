@@ -33,6 +33,7 @@
 | Feature | Description |
 | --- | --- |
 | Creative canvas | Drag, box-select, connect, auto-arrange, name/collapse groups, duplicate nodes or groups, undo/redo presentation edits within the current session, and upload local media |
+| [AI Drama](docs/comic-drama-workbench-design.md) | Start with an idea or a screenplay. Choose a video model and let the studio plan episodes, write shots, prepare voices, edit and export. Review media costs together, pause to change any stage, and download individual episodes or a chaptered MP4 with subtitles. |
 | Multimodal generation | Run text, image, video, and audio cards with queues, cancellation, regeneration, and version history |
 | Agent collaboration | Use director chat in the bottom-right corner to read and work with the current canvas, with persistent conversations and Skills; media proposals require user approval |
 | MCP access | Keep the built-in director and expose 14 creative tools (including local media upload and intelligent voiceover synthesis) to external clients through user tokens; authorized media calls accept tasks without per-call paid approval |

@@ -22,6 +22,8 @@ import dev.agenvas.db.tables.CanvasItemMediaInput;
 import dev.agenvas.db.tables.CanvasItemMediaInputSource;
 import dev.agenvas.db.tables.CharacterLibraryCleanup;
 import dev.agenvas.db.tables.CharacterLibraryCommand;
+import dev.agenvas.db.tables.ComicDramaOperation;
+import dev.agenvas.db.tables.ComicDramaProduction;
 import dev.agenvas.db.tables.CreativeSkill;
 import dev.agenvas.db.tables.CustomCostumeReference;
 import dev.agenvas.db.tables.IdempotencyRecord;
@@ -69,6 +71,8 @@ public class Indexes {
     // -------------------------------------------------------------------------
 
     public static final Index CANVAS_EDIT_RECEIPT_RETENTION_IDX = Internal.createIndex(DSL.name("canvas_edit_receipt_retention_idx"), CanvasEditReceipt.CANVAS_EDIT_RECEIPT, new OrderField[] { CanvasEditReceipt.CANVAS_EDIT_RECEIPT.PROJECT_ID, CanvasEditReceipt.CANVAS_EDIT_RECEIPT.CREATED_AT.desc(), CanvasEditReceipt.CANVAS_EDIT_RECEIPT.ID }, false);
+    public static final Index IDX_COMIC_DRAMA_OPERATION_RECENT = Internal.createIndex(DSL.name("idx_comic_drama_operation_recent"), ComicDramaOperation.COMIC_DRAMA_OPERATION, new OrderField[] { ComicDramaOperation.COMIC_DRAMA_OPERATION.PROJECT_ID, ComicDramaOperation.COMIC_DRAMA_OPERATION.CREATED_AT.desc(), ComicDramaOperation.COMIC_DRAMA_OPERATION.ID.desc() }, false);
+    public static final Index IDX_COMIC_DRAMA_PRODUCTION_DUE = Internal.createIndex(DSL.name("idx_comic_drama_production_due"), ComicDramaProduction.COMIC_DRAMA_PRODUCTION, new OrderField[] { ComicDramaProduction.COMIC_DRAMA_PRODUCTION.NEXT_ACTION_AT, ComicDramaProduction.COMIC_DRAMA_PRODUCTION.PROJECT_ID }, false);
     public static final Index IDX_CUSTOM_COSTUME_REFERENCE_VISIBLE = Internal.createIndex(DSL.name("idx_custom_costume_reference_visible"), CustomCostumeReference.CUSTOM_COSTUME_REFERENCE, new OrderField[] { CustomCostumeReference.CUSTOM_COSTUME_REFERENCE.CREATED_AT, CustomCostumeReference.CUSTOM_COSTUME_REFERENCE.ID }, false);
     public static final Index IX_AGENT_INSTANCE_PROJECT = Internal.createIndex(DSL.name("ix_agent_instance_project"), AgentInstance.AGENT_INSTANCE, new OrderField[] { AgentInstance.AGENT_INSTANCE.PROJECT_ID, AgentInstance.AGENT_INSTANCE.CREATED_AT, AgentInstance.AGENT_INSTANCE.ID }, false);
     public static final Index IX_AGENT_MEDIA_APPROVAL_OUTSTANDING = Internal.createIndex(DSL.name("ix_agent_media_approval_outstanding"), AgentMediaApproval.AGENT_MEDIA_APPROVAL, new OrderField[] { AgentMediaApproval.AGENT_MEDIA_APPROVAL.ID }, false);

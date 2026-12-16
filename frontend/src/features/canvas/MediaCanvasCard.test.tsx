@@ -205,6 +205,11 @@ describe("MediaCanvasCard", () => {
   ] as const)(
     "reads %s history on toolbar demand while displaying %s and refreshes after invalidation",
     async (kind, displayMode) => {
+      if (kind === "AUDIO") {
+        vi.spyOn(HTMLAudioElement.prototype, "pause").mockImplementation(() => {});
+        // Keep version navigation available even when the selected audio's waveform cannot be fetched.
+        server.use(http.get("/api/v1/projects/project-1/assets/saved-asset/content", () => HttpResponse.error()));
+      }
       const result: NonNullable<Artifact["resourceDefaultVersion"]> = {
         id: "saved-version",
         versionNo: 8,
@@ -251,6 +256,17 @@ describe("MediaCanvasCard", () => {
       view.rerender(card(true));
       expect(await screen.findByRole("button", { name: "版本 v1" })).toBeVisible();
       expect(readHistory).toHaveBeenCalledTimes(1);
+      if (displayMode === "RESULT") {
+        if (kind === "AUDIO") expect(await screen.findByRole("button", { name: "重试波形" })).toBeVisible();
+        const label = { IMAGE: "下载图片", VIDEO: "下载视频", AUDIO: "下载音频" }[kind];
+        const download = screen.getByRole("link", { name: label });
+        expect(download).toHaveAttribute("title", label);
+        expect(download).toHaveAttribute("download");
+        expect(download).toHaveAttribute("href", "/api/v1/projects/project-1/assets/saved-asset/content");
+        download.focus();
+        await userEvent.keyboard("{ArrowRight}");
+        expect(screen.getByRole("button", { name: "版本 v1" })).toHaveFocus();
+      }
       view.rerender(card(false));
       versions = [...versions, { ...result, id: "later-version", versionNo: 12 }];
       await act(async () => {
@@ -616,6 +632,7 @@ describe("MediaCanvasCard", () => {
       "/api/v1/projects/project-1/assets/completed-asset/thumbnail",
     );
     expect(container.querySelector(".media-card-empty > svg.ui-placeholder-icon")).not.toBeInTheDocument();
+    expect(container.querySelector(".ui-frame-corners")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "播放视频" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("湖边 的视频")).not.toBeInTheDocument();
     expect(generate).not.toHaveBeenCalled();
@@ -935,6 +952,7 @@ describe("MediaCanvasCard", () => {
       ),
     );
     expect(container.querySelector(".media-card-empty img")).not.toBeInTheDocument();
+    expect(container.querySelector(".media-card-empty > .ui-frame-corners")).toHaveAttribute("aria-hidden", "true");
     const pickerClick = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => undefined);
     await clickControl(await screen.findByRole("button", { name: "上传图片" }));
     expect(pickerClick).toHaveBeenCalledOnce();
@@ -2279,17 +2297,15 @@ describe("MediaCanvasCard", () => {
         const label = queued ? "排队中" : "正在生成";
         const feedback = await screen.findByRole("status", { name: label });
         expect(feedback).toHaveTextContent(label);
-        if (queued) {
-          const mark = feedback.querySelector(".media-card-task-mark");
-          expect(mark).toHaveAttribute("aria-hidden", "true");
-          expect(mark?.querySelector('[data-task-phase="queued"]')).toBeInTheDocument();
-          expect(mark?.querySelectorAll(".media-card-task-dots > span")).toHaveLength(3);
-        } else {
-          expect(feedback).toHaveClass("editor-feedback-row");
-          expect(feedback).toHaveAttribute("data-tone", "loading");
-          expect(feedback.querySelector("svg.editor-feedback-icon")).toHaveAttribute("aria-hidden", "true");
-        }
-        expect(container.querySelector(".media-card-empty :is(.canvas-loading-state, img)")).not.toBeInTheDocument();
+        expect(feedback.children).toHaveLength(1);
+        const icon = feedback.querySelector(".task-status-icon");
+        expect(icon).toHaveAttribute("aria-hidden", "true");
+        expect(icon).toHaveAttribute("data-task-phase", queued ? "queued" : "generating");
+        expect(feedback.querySelectorAll('[data-animated="true"]')).toHaveLength(queued ? 0 : 1);
+        expect(feedback.querySelector(".ui-activity--loading")).not.toBeInTheDocument();
+        expect(
+          container.querySelector(".media-card-empty :is(.canvas-loading-state, .ui-frame-corners, img)"),
+        ).not.toBeInTheDocument();
         expect(screen.queryByRole("button", { name: /上传图片|上传音频|上传视频|生成视频/ })).not.toBeInTheDocument();
       },
     );
@@ -2310,7 +2326,7 @@ describe("MediaCanvasCard", () => {
       http.get("/api/v1/settings/media-functions", () => HttpResponse.json([])),
     );
     const { client, setItem } = showCard();
-    expect(await screen.findByRole("status", { name: "正在生成" })).toHaveAttribute("data-tone", "loading");
+    expect(await screen.findByRole("status", { name: "正在生成" })).toHaveClass("media-card-task-activity");
 
     const version: NonNullable<CanvasItem["selectedVersion"]> = {
       id: "generated-version",
@@ -2366,7 +2382,7 @@ describe("MediaCanvasCard", () => {
     expect(screen.getByRole("button", { name: "上传视频" })).toBeInTheDocument();
     status = "WAITING_PROVIDER";
     await client.invalidateQueries({ queryKey: ["direct-media-tasks", "project-1"] });
-    expect(await screen.findByRole("status", { name: "正在生成" })).toHaveAttribute("data-tone", "loading");
+    expect(await screen.findByRole("status", { name: "正在生成" })).toHaveClass("media-card-task-activity");
     expect(screen.queryByRole("button", { name: "上传视频" })).not.toBeInTheDocument();
     status = "FAILED";
     await client.invalidateQueries({ queryKey: ["direct-media-tasks", "project-1"] });
@@ -2659,7 +2675,8 @@ describe("MediaCanvasCard", () => {
     const video = await screen.findByLabelText("湖边 的视频", {}, { timeout: 2000 });
     expect(video).not.toHaveAttribute("controls");
     expect(video).toHaveProperty("muted", true);
-    expect(play).toHaveBeenCalledOnce();
+    // React can commit the video element before the playback effect runs.
+    await waitFor(() => expect(play).toHaveBeenCalledOnce());
     expect(video.getAttribute("src")).toContain("/content");
     expect(screen.getByRole("status", { name: "正在加载视频" })).toBeInTheDocument();
     fireEvent.canPlay(video);

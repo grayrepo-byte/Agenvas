@@ -961,7 +961,7 @@ function CapabilityRow({
         : VideoCamera;
   return (
     <>
-      <TableRow hidden={hidden} data-disabled={!connectionEnabled || !capability.enabled}>
+      <TableRow hidden={hidden} data-kind={capability.kind} data-disabled={!connectionEnabled || !capability.enabled}>
         <TableCell>
           <div className="media-table-name">
             <CapabilityIcon size={19} aria-hidden />
@@ -1098,7 +1098,7 @@ function CapabilityRow({
               <Button variant="outline" type="button" disabled={rowBusy} onClick={() => setDeleting(null)}>
                 {t("common.cancel")}
               </Button>
-              <Button variant="destructive" type="submit" disabled={rowBusy || deleteStale}>
+              <Button variant="destructive" type="submit" loading={remove.isPending} disabled={rowBusy || deleteStale}>
                 {remove.isPending
                   ? t("settings.mediaSettings.deletingCapability")
                   : t("settings.mediaSettings.confirmDeleteCapability")}
@@ -1152,6 +1152,7 @@ function CapabilityRow({
               <Button
                 variant="default"
                 type="submit"
+                loading={save.isPending}
                 disabled={
                   rowBusy ||
                   isStale ||
@@ -1557,7 +1558,7 @@ function ConnectionRow({
               <Button variant="outline" type="button" disabled={busy} onClick={() => setDialog(null)}>
                 {t("common.cancel")}
               </Button>
-              <Button variant="default" type="submit" disabled={busy || isStale}>
+              <Button variant="default" type="submit" loading={save.isPending} disabled={busy || isStale}>
                 {save.isPending ? t("common.savingProgress") : t("settings.shared.saveConnection")}
               </Button>
             </>
@@ -1630,6 +1631,7 @@ function ConnectionRow({
               <Button
                 variant="default"
                 type="submit"
+                loading={addCapability.isPending}
                 disabled={
                   busy ||
                   !connection.enabled ||
@@ -2144,7 +2146,7 @@ export function MediaSettingsPage() {
                     >
                       {t("common.cancel")}
                     </Button>
-                    <Button variant="default" type="submit" disabled={create.isPending}>
+                    <Button variant="default" type="submit" loading={create.isPending} disabled={create.isPending}>
                       {create.isPending ? t("common.savingProgress") : t("settings.mediaSettings.addConnection")}
                     </Button>
                   </>

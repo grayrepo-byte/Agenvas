@@ -1,6 +1,7 @@
-import { ArrowClockwise, ArrowRight, ClockCounterClockwise, Cube, X } from "@/shared/ui/icons";
+import { ArrowClockwise, ArrowRight, ClockCounterClockwise, Cube, FilmStrip, X } from "@/shared/ui/icons";
 import { TaskStatusIcon, taskStatusPhase } from "@/shared/ui/TaskStatusIcon";
 import { PlaceholderIcon } from "@/shared/ui/PlaceholderIcon";
+import { studioFrameRatio } from "@/shared/ui/StudioViewfinder";
 import {
   queryOptions,
   useInfiniteQuery,
@@ -27,6 +28,7 @@ import {
 } from "../../shared/api/videoStudio";
 import { formatDate, t, useLocale, type MessageKey } from "../../shared/i18n";
 import { createCommandKey } from "../../shared/lib/clientId";
+import { ActivityIndicator } from "../../shared/ui/ActivityIndicator";
 import { BrandLogo } from "../../shared/ui/BrandLogo";
 import { LoadingState } from "../../shared/ui/LoadingState";
 import { Notice } from "../../shared/ui/PagePrimitives";
@@ -751,7 +753,7 @@ function VideoStudioWorkspace({ ownerId }: { ownerId: string }) {
       title={refreshLabel}
       onClick={() => void refresh()}
     >
-      <ArrowClockwise aria-hidden />
+      {refreshing ? <ActivityIndicator /> : <ArrowClockwise aria-hidden />}
     </Button>
   );
   const historyButton = (
@@ -760,7 +762,7 @@ function VideoStudioWorkspace({ ownerId }: { ownerId: string }) {
       variant="ghost"
       size="sm"
       ref={historyTrigger}
-      className="video-studio-history-toggle"
+      className="video-studio-history-toggle ui-studio-history-toggle"
       aria-label={t(narrow || !railOpen ? "imageStudio.expandHistory" : "imageStudio.collapseHistory")}
       aria-expanded={narrow ? undefined : railOpen}
       aria-controls={narrow ? undefined : historyId}
@@ -802,6 +804,7 @@ function VideoStudioWorkspace({ ownerId }: { ownerId: string }) {
           size="sm"
           variant="outline"
           disabled={history.isFetching}
+          loading={history.isFetchingNextPage}
           onClick={() => void history.fetchNextPage()}
         >
           {t("videoStudio.moreHistory")}
@@ -834,8 +837,7 @@ function VideoStudioWorkspace({ ownerId }: { ownerId: string }) {
     model?.aspectRatios.length && settings?.aspectRatio
       ? settings.aspectRatio
       : workflow?.activeFields.map(field => workflowRatio(field, workflow.effectiveValues[field.key])).find(Boolean);
-  const ratioParts = outputRatio?.match(/^([1-9]\d*):([1-9]\d*)$/);
-  const frameShape = ratioParts ? Number(ratioParts[1]) / Number(ratioParts[2]) : null;
+  const frameShape = studioFrameRatio(outputRatio);
   const referenceCount = settings
     ? settings.references.length + Number(!!settings.startFrame) + Number(!!settings.endFrame)
     : 0;
@@ -860,12 +862,15 @@ function VideoStudioWorkspace({ ownerId }: { ownerId: string }) {
 
   return (
     <div className="video-studio">
-      <header className="video-studio-header">
-        <div className="video-studio-brand">
-          <Link to="/projects" aria-label={t("ui.pageShell.homeLabel")}>
+      <header className="video-studio-header ui-studio-header">
+        <div className="video-studio-brand ui-studio-brand">
+          <Link to="/projects" aria-label={t("ui.pageShell.homeLabel")} title={t("ui.pageShell.homeLabel")}>
             <BrandLogo decorative />
           </Link>
-          <h1>{t("videoStudio.title")}</h1>
+          <h1>
+            <FilmStrip weight="duotone" aria-hidden />
+            {t("videoStudio.title")}
+          </h1>
         </div>
         <div className="video-studio-header-actions">
           {refreshButton}
@@ -873,7 +878,7 @@ function VideoStudioWorkspace({ ownerId }: { ownerId: string }) {
             <Dialog open={drawerOpen} onOpenChange={setDrawerOpen}>
               <DialogTrigger asChild>{historyButton}</DialogTrigger>
               <DialogContent
-                className="video-studio-history-drawer"
+                className="video-studio-history-drawer ui-studio-history-drawer"
                 onCloseAutoFocus={event => {
                   // Restore keyboard focus without moving the scroller back to the header.
                   event.preventDefault();
@@ -907,7 +912,7 @@ function VideoStudioWorkspace({ ownerId }: { ownerId: string }) {
         <div className="video-studio-desk">
           <form
             ref={composer}
-            className="video-studio-composer"
+            className="video-studio-composer ui-studio-composer"
             aria-label={t("videoStudio.composer")}
             onSubmit={submit}
           >
@@ -1164,7 +1169,7 @@ function VideoStudioWorkspace({ ownerId }: { ownerId: string }) {
               <div className="video-studio-submit-context">
                 {busyLabel ? (
                   <div className="video-studio-operation" role="status" aria-label={busyLabel}>
-                    <span className="video-studio-operation-mark" aria-hidden />
+                    <ActivityIndicator />
                     {busyLabel}
                   </div>
                 ) : pendingReceipt ? (
@@ -1176,7 +1181,7 @@ function VideoStudioWorkspace({ ownerId }: { ownerId: string }) {
                   <>
                     {outputSummary ? (
                       <div className="video-studio-output-summary">
-                        {frameShape && Number.isFinite(frameShape) ? (
+                        {frameShape ? (
                           <span
                             aria-hidden
                             className="video-studio-frame-shape"
@@ -1252,6 +1257,7 @@ function VideoStudioWorkspace({ ownerId }: { ownerId: string }) {
               <VideoStudioResults
                 key={selected?.id ?? "none"}
                 generation={selected}
+                draftRatio={frameShape}
                 restoreAction={
                   selected ? (
                     <Button
@@ -1272,7 +1278,7 @@ function VideoStudioWorkspace({ ownerId }: { ownerId: string }) {
         {!narrow ? (
           <aside
             id={historyId}
-            className="video-studio-history"
+            className="video-studio-history ui-studio-history-rail"
             aria-label={t("imageStudio.history")}
             hidden={!railOpen}
           >

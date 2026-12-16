@@ -2,7 +2,6 @@ import {
   Archive,
   ArrowClockwise,
   ArrowRight,
-  CircleNotch,
   ClockCounterClockwise,
   ImageSquare,
   Plus,
@@ -54,11 +53,13 @@ import {
 } from "../../shared/api/imageStudio";
 import { formatDate, t, useLocale, type MessageKey } from "../../shared/i18n";
 import { createCommandKey } from "../../shared/lib/clientId";
+import { ActivityIndicator } from "../../shared/ui/ActivityIndicator";
 import { BrandLogo } from "../../shared/ui/BrandLogo";
 import { LoadingState } from "../../shared/ui/LoadingState";
 import { EmptyState, Notice } from "../../shared/ui/PagePrimitives";
 import { TaskStatusIcon, taskStatusPhase } from "../../shared/ui/TaskStatusIcon";
 import { PlaceholderIcon } from "../../shared/ui/PlaceholderIcon";
+import { StudioViewfinder, studioFrameRatio } from "../../shared/ui/StudioViewfinder";
 import { PageShell } from "../../shared/ui/PageShell";
 import { Select } from "../../shared/ui/Select";
 import { Button } from "../../shared/ui/primitives/button";
@@ -171,6 +172,7 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
   const narrow = useSyncExternalStore(subscribeLayout, compactLayout);
   const maxHeight = useSyncExternalStore(subscribeViewport, visibleHeight);
   const [railOpen, setRailOpen] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const context = useQuery({
     queryKey: ["image-studio", ownerId, "context"],
     queryFn: getImageStudioContext,
@@ -415,7 +417,13 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
     });
   }
   async function refresh() {
-    await Promise.allSettled([context.refetch(), history.refetch(), ...(selectedId ? [selected.refetch()] : [])]);
+    // Background polls should never animate the manual refresh control.
+    setRefreshing(true);
+    try {
+      await Promise.allSettled([context.refetch(), history.refetch(), ...(selectedId ? [selected.refetch()] : [])]);
+    } finally {
+      setRefreshing(false);
+    }
   }
   function updateParameters(patch: Partial<ImageStudioParameters>) {
     update({ parameters: { ...parameters, ...patch } });
@@ -444,7 +452,7 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
   const contextFailure = context.error ? (
     <Notice tone="danger" title={t("imageStudio.loadFailed")}>
       {errorText(context.error) !== t("imageStudio.loadFailed") ? <p>{errorText(context.error)}</p> : null}
-      <Button variant="outline" type="button" disabled={context.isFetching} onClick={() => void context.refetch()}>
+      <Button variant="outline" type="button" loading={context.isFetching} onClick={() => void context.refetch()}>
         {t("imageStudio.retryModels")}
       </Button>
     </Notice>
@@ -453,7 +461,7 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
   const historyFeedback = history.error ? (
     <Notice tone="danger" title={t("imageStudio.historyFailed")}>
       {historyDetail !== t("imageStudio.historyFailed") ? <p>{historyDetail}</p> : null}
-      <Button variant="outline" type="button" disabled={history.isFetching} onClick={() => void history.refetch()}>
+      <Button variant="outline" type="button" loading={history.isFetching} onClick={() => void history.refetch()}>
         {t("common.retryRead")}
       </Button>
     </Notice>
@@ -481,6 +489,7 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
             <Button
               type="button"
               variant="ghost"
+              size="content"
               className="image-studio-history-item"
               data-batch-id={row.id}
               aria-pressed={!viewingSubmission && selectedId === row.id}
@@ -516,9 +525,10 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
             </Button>
             <Button
               type="button"
-              variant="secondary"
-              size="icon-sm"
-              className="image-studio-history-delete absolute end-1 top-1"
+              variant="media-overlay"
+              size="icon"
+              data-tone="danger"
+              className="image-studio-history-delete"
               aria-label={t("imageStudio.deleteBatchLabel", { "0": batchReference(row.id) })}
               aria-haspopup="dialog"
               onClick={event => {
@@ -539,7 +549,7 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
         <Button
           variant="ghost"
           type="button"
-          disabled={history.isFetchingNextPage}
+          loading={history.isFetchingNextPage}
           onClick={() => void history.fetchNextPage()}
         >
           {t("imageStudio.moreHistory")}
@@ -555,6 +565,7 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
       aria-label={t("imageStudio.refresh")}
       title={t("imageStudio.refresh")}
       disabled={context.isFetching || history.isFetching || selected.isFetching}
+      loading={refreshing}
       onClick={() => void refresh()}
     >
       <ArrowClockwise aria-hidden="true" />
@@ -562,12 +573,15 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
   );
   return (
     <div className="image-studio" data-locale={locale} style={{ maxHeight }}>
-      <header className="image-studio-header">
-        <div className="image-studio-brand">
+      <header className="image-studio-header ui-studio-header">
+        <div className="image-studio-brand ui-studio-brand">
           <Link to="/projects" aria-label={t("ui.pageShell.homeLabel")} title={t("ui.pageShell.homeLabel")}>
             <BrandLogo decorative />
           </Link>
-          <h1>{t("imageStudio.title")}</h1>
+          <h1>
+            <ImageSquare weight="duotone" aria-hidden />
+            {t("imageStudio.title")}
+          </h1>
         </div>
         {narrow ? (
           <MobileHistory refresh={reloadButton} toggleRef={historyToggle} closeRef={drawerClose}>
@@ -579,7 +593,7 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
             ref={historyToggle}
             variant="ghost"
             size="sm"
-            className="image-studio-history-toggle"
+            className="image-studio-history-toggle ui-studio-history-toggle"
             aria-controls={historyId}
             aria-expanded={railOpen}
             aria-label={railOpen ? t("imageStudio.collapseHistory") : t("imageStudio.expandHistory")}
@@ -606,14 +620,16 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
           ) : null}
           {!resultsView && !selected.error && !selected.isFetching && history.isSuccess ? (
             <div className="image-studio-empty">
-              <div className="image-studio-empty-frame">
-                <span className="ui-frame-corners" aria-hidden="true" />
-                <EmptyState
-                  placeholder="image"
-                  title={t("imageStudio.emptyTitle")}
-                  description={t("imageStudio.emptyHint")}
-                />
-              </div>
+              <EmptyState
+                icon={
+                  <StudioViewfinder
+                    kind="image"
+                    ratio={studioFrameRatio(parameters.aspectRatio === "AUTO" ? "1:1" : parameters.aspectRatio)}
+                  />
+                }
+                title={t("imageStudio.emptyTitle")}
+                description={t("imageStudio.emptyHint")}
+              />
             </div>
           ) : null}
           {resultsView ? (
@@ -632,7 +648,11 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
           ) : null}
         </section>
         {!narrow && railOpen ? (
-          <aside id={historyId} className="image-studio-history" aria-label={t("imageStudio.history")}>
+          <aside
+            id={historyId}
+            className="image-studio-history ui-studio-history-rail"
+            aria-label={t("imageStudio.history")}
+          >
             <header>
               <h2>{t("imageStudio.historyShort")}</h2>
               {reloadButton}
@@ -642,7 +662,11 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
         ) : null}
       </div>
 
-      <form className="image-studio-controls" onSubmit={submit} aria-label={t("imageStudio.parameters")}>
+      <form
+        className="image-studio-controls ui-studio-composer"
+        onSubmit={submit}
+        aria-label={t("imageStudio.parameters")}
+      >
         {context.isPending ? <LoadingState label={t("imageStudio.loadingModels")} /> : null}
         {contextFailure}
         {context.isSuccess && context.data.capabilities.length === 0 ? (
@@ -722,7 +746,8 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
                   />
 
                   <Button
-                    variant="ghost"
+                    variant="media-overlay"
+                    data-tone="danger"
                     size="icon-sm"
                     type="button"
                     aria-label={t("imageStudio.removeReference", { "0": index + 1 })}
@@ -751,11 +776,7 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
                   disabled={!capability || uploading || draft.references.length >= capability.maxReferenceImages}
                   onClick={() => inputRef.current?.click()}
                 >
-                  {uploading ? (
-                    <CircleNotch className="image-studio-spinner" aria-hidden="true" />
-                  ) : (
-                    <Plus aria-hidden="true" />
-                  )}
+                  {uploading ? <ActivityIndicator /> : <Plus aria-hidden="true" />}
                 </Button>
                 <input
                   ref={inputRef}
@@ -813,7 +834,8 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
                     type="button"
                     size="xs"
                     variant="ghost"
-                    disabled={uploading || verifyHistorySource.isPending}
+                    disabled={uploading}
+                    loading={verifyHistorySource.isPending}
                     onClick={restoreHistoryPromptSettings}
                   >
                     {t("imageStudio.restoreHistoryPromptSettings")}
@@ -1049,8 +1071,7 @@ function ImageStudioWorkspace({ ownerId }: { ownerId: string }) {
             <Button
               type="button"
               variant="destructive"
-              disabled={removeBatch.isPending}
-              aria-busy={removeBatch.isPending}
+              loading={removeBatch.isPending}
               onClick={() => {
                 if (deletion && !removeBatch.isPending) removeBatch.mutate(deletion);
               }}
@@ -1144,14 +1165,19 @@ function MobileHistory({
           ref={toggleRef}
           variant="ghost"
           size="sm"
-          className="image-studio-history-toggle"
+          className="image-studio-history-toggle ui-studio-history-toggle"
           aria-label={t("imageStudio.expandHistory")}
         >
           <ClockCounterClockwise aria-hidden="true" />
           {t("imageStudio.historyShort")}
         </Button>
       </DialogTrigger>
-      <DialogContent className="image-studio-history-drawer" showCloseButton={false} aria-describedby={undefined}>
+      <DialogContent
+        className="image-studio-history-drawer ui-studio-history-drawer"
+        showCloseButton={false}
+        aria-describedby={undefined}
+        fullscreen
+      >
         <header>
           <DialogTitle>{t("imageStudio.history")}</DialogTitle>
           {refresh}

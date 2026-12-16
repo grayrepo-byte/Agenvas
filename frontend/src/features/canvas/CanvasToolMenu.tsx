@@ -1,5 +1,5 @@
 import { Cursor, Hand, Plus } from "@/shared/ui/icons";
-import type { ReactNode } from "react";
+import { useRef, type FocusEvent, type ReactNode } from "react";
 import { t, useLocale } from "../../shared/i18n";
 import { Button } from "../../shared/ui/primitives/button";
 import { ToggleGroup, ToggleGroupItem } from "../../shared/ui/primitives/toggle-group";
@@ -11,12 +11,14 @@ export function CanvasToolMenu({
   spaceHeld,
   onToolChange,
   onAdd,
+  addOpen = false,
   children,
 }: {
   tool: CanvasTool;
   spaceHeld: boolean;
   onToolChange: (tool: CanvasTool) => void;
   onAdd: () => void;
+  addOpen?: boolean;
   children?: ReactNode;
 }) {
   useLocale();
@@ -24,13 +26,18 @@ export function CanvasToolMenu({
   const activeTool = spaceHeld ? "hand" : tool;
   return (
     <TooltipProvider delayDuration={350}>
-      <div className="workspace-tool-rail">
+      <div className="workspace-tool-rail" role="group" aria-label={t("canvas.tools.title")}>
         <ToolHint label={t("canvas.tools.addCard")}>
           <Button
-            variant="ghost"
-            size="icon-sm"
+            variant="default"
+            size="icon"
             aria-label={t("canvas.tools.addCard")}
             className="workspace-add-button"
+            aria-haspopup="listbox"
+            aria-expanded={addOpen}
+            onFocus={event => {
+              if (addOpen) event.preventDefault();
+            }}
             onClick={onAdd}
             type="button"
           >
@@ -75,19 +82,40 @@ export function CanvasToolMenu({
   );
 }
 
-function ToolHint({ label, shortcut, children }: { label: string; shortcut?: string; children: ReactNode }) {
+export function ToolHint({
+  label,
+  shortcut,
+  children,
+  side = "right",
+}: {
+  label: string;
+  shortcut?: string;
+  children: ReactNode;
+  side?: "right" | "bottom" | "top";
+}) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent side="right" sideOffset={12}>
+      <TooltipContent className="canvas-tool-hint" side={side} sideOffset={10}>
         {label}
-        {shortcut ? (
-          <>
-            {" "}
-            <kbd>{shortcut}</kbd>
-          </>
-        ) : null}
+        {shortcut ? <kbd>{shortcut}</kbd> : null}
       </TooltipContent>
     </Tooltip>
   );
+}
+
+// Returning focus on Escape should not open a tooltip that consumes the next Escape.
+export function useCanvasPopupFocus() {
+  const restoring = useRef(false);
+  return {
+    onEscapeKeyDown(event: KeyboardEvent) {
+      restoring.current = true;
+      event.stopPropagation();
+    },
+    onTriggerFocus(event: FocusEvent) {
+      if (!restoring.current) return;
+      restoring.current = false;
+      event.preventDefault();
+    },
+  };
 }

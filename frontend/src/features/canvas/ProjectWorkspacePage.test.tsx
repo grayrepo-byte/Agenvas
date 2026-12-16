@@ -189,10 +189,11 @@ function textCard(): ArtifactCanvasItem {
 function measureCreationCanvas() {
   const canvas = screen.getByLabelText("项目画布");
   const bounds = new DOMRect(100, 60, 1000, 700);
-  vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue(bounds);
+  // Per-element overrides must not change the shared renderer measurement spy.
+  canvas.getBoundingClientRect = () => bounds;
   const flow = canvas.querySelector(".react-flow");
   if (!(flow instanceof HTMLElement)) throw new Error("Missing canvas viewport");
-  vi.spyOn(flow, "getBoundingClientRect").mockReturnValue(bounds);
+  flow.getBoundingClientRect = () => bounds;
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -201,6 +202,13 @@ describe("ProjectWorkspacePage", () => {
   beforeEach(() => {
     // Exercise node creation, layout saves and media commands as served over LAN HTTP.
     vi.stubGlobal("crypto", { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    // AudioPlayer pauses its element on unmount. jsdom has no media playback implementation.
+    vi.spyOn(HTMLAudioElement.prototype, "pause").mockImplementation(() => {});
+    // React Flow caches this extent on mount. A zero-sized jsdom renderer makes d3-zoom divide by zero.
+    const measure = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("react-flow__renderer") ? new DOMRect(0, 0, 500, 500) : measure.call(this);
+    });
     projectName = "Workspace snapshot";
     readCanvasItems = () => [];
     readConnections = () => [];
@@ -245,6 +253,8 @@ describe("ProjectWorkspacePage", () => {
       http.get("/api/v1/projects/:projectId/runs/:runId/tasks", () => HttpResponse.json([])),
       http.get("/api/v1/projects/:projectId/runs/:runId/actions", () => HttpResponse.json([])),
       http.get("/api/v1/projects/:projectId/runs/:runId/plans", () => HttpResponse.json([])),
+      // The mock generation model below has no image post-processing bindings.
+      http.get("/api/v1/settings/media-functions", () => HttpResponse.json([])),
       http.get("/api/v1/settings/media-connections", () =>
         HttpResponse.json({
           connections: [
@@ -352,14 +362,22 @@ describe("ProjectWorkspacePage", () => {
     expect(screen.getByRole("button", { name: "分镜制作台" })).toBeEnabled();
     measureCreationCanvas();
     const add = screen.getByRole("button", { name: "添加卡片" });
-    vi.spyOn(add, "getBoundingClientRect").mockReturnValue(new DOMRect(124, 300, 36, 36));
+    add.getBoundingClientRect = () => new DOMRect(124, 300, 36, 36);
     await waitFor(() => expect(viewportProbe.instance).not.toBeNull());
     await act(async () => {
       await viewportProbe.instance?.setViewport({ x: 40, y: 20, zoom: 2 });
     });
+    fireEvent.click(add);
+    await user.keyboard("{Escape}");
+    expect(add).toHaveFocus();
     await user.click(add);
     const menu = screen.getByRole("listbox", { name: "添加卡片" }).closest(".workspace-create-menu");
     expect(menu).toHaveStyle({ left: "72px", top: "240px" });
+    expect(add).toHaveAttribute("aria-expanded", "true");
+    await user.click(add);
+    expect(add).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("listbox", { name: "添加卡片" })).not.toBeInTheDocument();
+    await user.click(add);
     expect(creates).not.toHaveBeenCalled();
     expect(placements).not.toHaveBeenCalled();
     await user.click(screen.getByRole("option", { name: "文字" }));
@@ -440,11 +458,19 @@ describe("ProjectWorkspacePage", () => {
   });
 
   it.each([
-    { kind: "TEXT", label: "文字", content: { format: "PLAIN_TEXT", text: "" }, x: 290, y: 215 },
-    { kind: "IMAGE", label: "图片", content: null, x: 180, y: 170 },
-    { kind: "VIDEO", label: "视频", content: null, x: 180, y: 170 },
-    { kind: "AUDIO", label: "音频", content: null, x: 220, y: 200 },
-  ])("creates $kind directly from the empty canvas at its center", async ({ kind, label, content, x, y }) => {
+    {
+      kind: "TEXT",
+      label: "文字",
+      content: { format: "PLAIN_TEXT", text: "" },
+      x: 290,
+      y: 215,
+      width: 420,
+      height: 270,
+    },
+    { kind: "IMAGE", label: "图片", content: null, x: 320, y: 30, width: 360, height: 640 },
+    { kind: "VIDEO", label: "视频", content: null, x: 180, y: 30, width: 640, height: 640 },
+    { kind: "AUDIO", label: "音频", content: null, x: 220, y: 200, width: 560, height: 300 },
+  ])("creates $kind directly from the empty canvas at its center", async ({ kind, label, content, ...layout }) => {
     const creates = vi.fn();
     const placements = vi.fn();
     server.use(
@@ -452,6 +478,36 @@ describe("ProjectWorkspacePage", () => {
       http.get("/api/v1/auth/csrf", () => HttpResponse.json({ headerName: "X-XSRF-TOKEN", token: "test-token" })),
       projectProjection("Creation project"),
       canvasProjection(() => []),
+      http.get("/api/v1/settings/media-connections", () =>
+        HttpResponse.json({
+          connections: [
+            {
+              platform: "MOCK",
+              enabled: true,
+              capabilities: [
+                { id: "first", enabled: true, kind: "IMAGE_GENERATION", settings: {} },
+                {
+                  id: "portrait",
+                  enabled: true,
+                  kind: "IMAGE_GENERATION",
+                  supportedImageAspectRatios: ["AUTO", "9:16"],
+                  settings: { defaultParameters: { aspectRatio: "9:16" } },
+                },
+                {
+                  id: "square",
+                  enabled: true,
+                  kind: "VIDEO_GENERATION",
+                  settings: { defaultParameters: { aspectRatio: "1:1" } },
+                },
+              ],
+            },
+          ],
+          defaults: [
+            { kind: "IMAGE_GENERATION", capabilityId: "portrait" },
+            { kind: "VIDEO_GENERATION", capabilityId: "square" },
+          ],
+        }),
+      ),
       http.post("/api/v1/projects/:projectId/artifacts", async ({ request }) => {
         creates(await request.json());
         return HttpResponse.json({ id: "created-artifact" }, { status: 201 });
@@ -484,8 +540,7 @@ describe("ProjectWorkspacePage", () => {
         expect.objectContaining({
           type: "PLACE_ARTIFACT",
           artifactId: "created-artifact",
-          x,
-          y,
+          ...layout,
         }),
       ],
     });
@@ -520,14 +575,15 @@ describe("ProjectWorkspacePage", () => {
     );
     const add = await screen.findByRole("button", { name: "创建第一个节点" });
     measureCreationCanvas();
-    await user.click(add);
+    // Pointer activation need not focus a button first (notably in Safari).
+    fireEvent.click(add);
     const menu = screen.getByRole("listbox", { name: "添加卡片" });
-    expect(menu.closest(".workspace-create-menu")).toHaveStyle({ left: "500px", top: "350px" });
+    expect(menu.closest(".workspace-create-menu")).toHaveAttribute("data-centered", "true");
     expect(within(menu).getAllByRole("option")).toHaveLength(4);
     expect(writes).not.toHaveBeenCalled();
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("listbox", { name: "添加卡片" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "创建第一个节点" })).toBeVisible();
+    await waitFor(() => expect(screen.getByRole("button", { name: "创建第一个节点" })).toHaveFocus());
     expect(writes).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "创建第一个节点" }));
     await user.click(screen.getByRole("option", { name: "音频" }));
@@ -620,6 +676,7 @@ describe("ProjectWorkspacePage", () => {
     fireEvent.click(screen.getByLabelText("项目画布").querySelector(".react-flow__pane")!);
     await user.click(within(notice).getByRole("button", { name: "定位节点" }));
     expect(useCanvasStore.getState().selectedIds).toEqual([audio.id]);
+    expect(viewportProbe.instance?.getZoom()).toBeGreaterThan(0);
     await user.click(within(notice).getByRole("button", { name: "关闭提示" }));
     expect(screen.queryByText("合成对话错误")).not.toBeInTheDocument();
   });
@@ -1686,7 +1743,10 @@ describe("ProjectWorkspacePage", () => {
     fireEvent.doubleClick(await screen.findByRole("article", { name: "Notes · 文字" }));
     expect(await screen.findByLabelText("所选卡片编辑区")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByLabelText("文字生成提示词")).toHaveFocus());
-    screen.getByLabelText("文字生成提示词").blur();
+    await user.click(screen.getByRole("button", { name: "画布快捷键" }));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "画布快捷键" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("所选卡片编辑区")).toBeVisible();
     await user.keyboard("{Escape}");
     expect(screen.queryByLabelText("所选卡片编辑区")).not.toBeInTheDocument();
 

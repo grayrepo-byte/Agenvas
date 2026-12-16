@@ -168,7 +168,7 @@ describe("project event subscription", () => {
     stop();
   });
 
-  it("delivers storyboard revisions once and recovers a missed revision through the project cursor", async () => {
+  it.each(["storyboard.changed"])("delivers %s once and recovers a missed revision", async type => {
     const stream = new FakeStream();
     const changes: ProjectEvent[] = [];
     const recovered: ProjectSnapshot[] = [];
@@ -188,11 +188,11 @@ describe("project event subscription", () => {
         clearSchedule: clearTimeout,
       },
     );
-    const saved = { ...event(1, 1), type: "storyboard.changed" };
+    const saved = { ...event(1, 1), type };
     stream.emit(saved);
     stream.emit(saved);
     expect(changes).toEqual([saved]);
-    stream.emit({ ...event(4, 3), type: "storyboard.changed" });
+    stream.emit({ ...event(4, 3), type });
     await vi.waitFor(() => expect(recovered).toEqual([snapshot(4)]));
     expect(loadSnapshot).toHaveBeenCalledOnce();
     stop();

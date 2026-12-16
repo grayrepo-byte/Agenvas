@@ -8,7 +8,11 @@ import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -36,26 +40,52 @@ public class ResourceCatalogService {
             Integer requestedLimit) {
         if (kind == Artifact.Kind.TEXT)
             throw invalidRequest();
-        return listResults(ownerId, null, kind, query, encodedCursor, requestedLimit);
+        return listResults(ownerId, null, kind, query, encodedCursor, requestedLimit, null);
+    }
+
+    /** Resolve a single page of project covers in one owner-scoped read. A version found in a
+     * different project, even one owned by this user, must not appear on the requested card. */
+    @Transactional(readOnly = true)
+    public Map<UUID, UUID> coverThumbnails(UUID ownerId, Map<UUID, UUID> versionsByProject) {
+        if (versionsByProject.isEmpty())
+            return Map.of();
+        if (versionsByProject.size() > MAX_PAGE_SIZE)
+            throw invalidRequest();
+        var versions = Set.copyOf(versionsByProject.values());
+        var matches = artifacts.listResources(ownerId, null, null, "", null, null,
+                versions.size(), versions);
+        var covers = new HashMap<UUID, UUID>();
+        for (var item : matches) {
+            if ((item.kind() == Artifact.Kind.IMAGE || item.kind() == Artifact.Kind.VIDEO)
+                    && item.versionId().equals(versionsByProject.get(item.projectId()))
+                    && item.content().path("assetId").isTextual())
+                covers.put(item.projectId(), UUID.fromString(item.content().path("assetId").asText()));
+        }
+        return Map.copyOf(covers);
     }
 
     /** Project results include nonblank text revisions; empty node identities never become resources. */
     @Transactional(readOnly = true)
     public ResourcePage listProject(UUID ownerId, UUID projectId, Artifact.Kind kind, String query,
-            String encodedCursor, Integer requestedLimit) {
+            String encodedCursor, Integer requestedLimit, List<UUID> versionIds) {
         projects.get(ownerId, projectId);
-        return listResults(ownerId, projectId, kind, query, encodedCursor, requestedLimit);
+        if (versionIds != null && (versionIds.isEmpty() || versionIds.size() > MAX_PAGE_SIZE ||
+                versionIds.stream().anyMatch(Objects::isNull)
+                || versionIds.stream().distinct().count() != versionIds.size()))
+            throw invalidRequest();
+        return listResults(ownerId, projectId, kind, query, encodedCursor, requestedLimit,
+                versionIds == null ? null : Set.copyOf(versionIds));
     }
 
     private ResourcePage listResults(UUID ownerId, UUID projectId, Artifact.Kind kind, String query,
-            String encodedCursor, Integer requestedLimit) {
+            String encodedCursor, Integer requestedLimit, Set<UUID> versionIds) {
         int limit = requestedLimit == null ? DEFAULT_PAGE_SIZE : requestedLimit;
         if (limit < 1 || limit > MAX_PAGE_SIZE || query.length() > MAX_QUERY_LENGTH)
             throw invalidRequest();
         Cursor cursor = decode(encodedCursor);
         var rows = artifacts.listResources(ownerId, projectId, kind, query.trim(),
                 cursor == null ? null : cursor.createdAt(),
-                cursor == null ? null : cursor.id(), limit + 1);
+                cursor == null ? null : cursor.id(), limit + 1, versionIds);
         boolean hasMore = rows.size() > limit;
         var items = List.copyOf(rows.subList(0, Math.min(limit, rows.size())));
         String next = hasMore ? encode(items.getLast()) : null;

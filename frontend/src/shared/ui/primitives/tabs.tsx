@@ -2,6 +2,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import { Tabs as TabsPrimitive } from "radix-ui";
 import * as React from "react";
+import { pressFeedback } from "../pressFeedback";
 
 function Tabs({ className, orientation = "horizontal", ...props }: React.ComponentProps<typeof TabsPrimitive.Root>) {
   return (
@@ -41,7 +42,14 @@ function TabsList({
 }
 
 function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Trigger>) {
-  return <TabsPrimitive.Trigger data-slot="tabs-trigger" className={cn("ui-focusable", className)} {...props} />;
+  return (
+    <TabsPrimitive.Trigger
+      {...pressFeedback}
+      data-slot="tabs-trigger"
+      className={cn("ui-focusable", className)}
+      {...props}
+    />
+  );
 }
 
 function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Content>) {

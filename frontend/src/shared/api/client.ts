@@ -132,14 +132,16 @@ export function listResources(filters: ResourceFilters): Promise<components["sch
 export function listProjectResources(
   projectId: string,
   filters: NonNullable<paths["/api/v1/projects/{projectId}/resources"]["get"]["parameters"]["query"]>,
+  signal?: AbortSignal,
 ): Promise<components["schemas"]["ResourcePage"]> {
   const query = new URLSearchParams();
   Object.entries(filters).forEach(([key, value]) => {
-    if (value !== undefined) query.set(key, String(value));
+    if (value !== undefined) query.set(key, Array.isArray(value) ? value.join(",") : String(value));
   });
   return readJson(
     `/api/v1/projects/${encodeURIComponent(projectId)}/resources?${query}`,
     t("api.errors.projectResourcesUnavailable"),
+    signal,
   );
 }
 export type Storyboard = components["schemas"]["Storyboard"];
@@ -1153,10 +1155,15 @@ export async function reviseArtifact(
 }
 
 /** Lists immutable revision history newest first. */
-export async function listArtifactVersions(projectId: string, artifactId: string): Promise<ArtifactVersionList> {
+export async function listArtifactVersions(
+  projectId: string,
+  artifactId: string,
+  signal?: AbortSignal,
+): Promise<ArtifactVersionList> {
   return readJson<ArtifactVersionList>(
     `/api/v1/projects/${projectId}/artifacts/${artifactId}/versions`,
     t("api.errors.versionHistoryUnavailable"),
+    signal,
   );
 }
 
@@ -1372,8 +1379,8 @@ export async function cancelRun(projectId: string, runId: string): Promise<Agent
 }
 
 /** Reads durable Task state; lease ownership remains an internal worker concern. */
-export async function getTask(projectId: string, taskId: string): Promise<Task> {
-  return readJson<Task>(`/api/v1/projects/${projectId}/tasks/${taskId}`, t("api.errors.taskStatusUnavailable"));
+export async function getTask(projectId: string, taskId: string, signal?: AbortSignal): Promise<Task> {
+  return readJson<Task>(`/api/v1/projects/${projectId}/tasks/${taskId}`, t("api.errors.taskStatusUnavailable"), signal);
 }
 
 /** Creates a separately reserved generation attempt for an unknown or accepted blocked direct task. */

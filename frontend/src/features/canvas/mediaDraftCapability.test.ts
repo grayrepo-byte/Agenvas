@@ -3,7 +3,12 @@ import type { MediaCapability, RunningHubDefinition } from "../../shared/api/cli
 import { AUTODL_ADAPTER } from "../../shared/autodlWorkflows";
 import { klingField, klingProfiles } from "../../test/klingProfiles";
 import { nativeCapability, nativeProfiles } from "../../test/nativeProfiles";
-import { inputsForVideoMode, planMediaCapabilityChange, type MediaDraftFields } from "./mediaDraftCapability";
+import {
+  initialMediaAspectRatio,
+  inputsForVideoMode,
+  planMediaCapabilityChange,
+  type MediaDraftFields,
+} from "./mediaDraftCapability";
 import { MENTION_MARKER } from "./mediaPrompt";
 
 const image: MediaCapability = {
@@ -103,6 +108,42 @@ const dynamic: MediaCapability = {
   adapterId: "RUNNINGHUB_VIDEO",
   settings: { runningHub: definition },
 };
+
+describe("initial media aspect ratio", () => {
+  it("uses the editor's supported fallback instead of an unsupported image default", () => {
+    const settings = { defaultParameters: { aspectRatio: "9:16" as const } };
+    expect(initialMediaAspectRatio({ ...image, settings })).toBe("AUTO");
+    expect(initialMediaAspectRatio({ ...image, settings, supportedImageAspectRatios: ["4:3"] })).toBe("4:3");
+  });
+
+  it.each(["aspectRatio", "ratio"])("reads a native video model's %s field", key => {
+    const nativeInputs = [klingField(key, "Ratio", "STRING", { defaultValue: "adaptive" })];
+    expect(initialMediaAspectRatio({ ...video, settings: { nativeInputs } })).toBe("AUTO");
+    const settings = { nativeInputs, defaultParameters: { dynamicValues: { [key]: "9:16" } } };
+    expect(initialMediaAspectRatio({ ...video, settings })).toBe("9:16");
+  });
+
+  it("uses an active declared ratio with its configured override or published default", () => {
+    const mode = klingField("mode", "Mode", "STRING", { defaultValue: "manual" });
+    const ratio = klingField("aspect_ratio", "Ratio", "STRING", {
+      defaultValue: "1:1",
+      enabledWhen: { field: "mode", value: "manual" },
+    });
+    const settings = { klingInputs: [mode, ratio] };
+    const model = { ...image, adapterId: "KLING_IMAGE", settings };
+    expect(initialMediaAspectRatio(model)).toBe("1:1");
+    const dynamicValues = { aspect_ratio: "9:16" };
+    expect(initialMediaAspectRatio({ ...model, settings: { ...settings, defaultParameters: { dynamicValues } } })).toBe(
+      "9:16",
+    );
+    expect(
+      initialMediaAspectRatio({
+        ...model,
+        settings: { ...settings, defaultParameters: { dynamicValues: { ...dynamicValues, mode: "auto" } } },
+      }),
+    ).toBeUndefined();
+  });
+});
 
 describe("media capability changes", () => {
   it("switches native providers by typed slots and drops unrelated native scalar values", () => {

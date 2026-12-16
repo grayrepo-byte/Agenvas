@@ -1,5 +1,6 @@
 /* Canvas chrome stays in screen pixels. Card geometry belongs exclusively to React Flow. */
 .workspace-canvas {
+  --overview-bottom: calc(var(--ui-canvas-gutter) + var(--ui-control-height-compact) + var(--ui-space-6));
   isolation: isolate;
 }
 /* Let node toolbars sit above canvas chrome, while the canvas itself stays below page dialogs.
@@ -21,6 +22,84 @@
   position: absolute;
   inset: 0 auto auto 0;
 }
+.workspace-header .workspace-project-name {
+  color: var(--ui-text);
+}
+.workspace-header .workspace-header-identity {
+  gap: var(--ui-space-2);
+}
+.workspace-header .workspace-header-actions {
+  position: relative;
+  gap: var(--ui-space-1);
+}
+.workspace-header :is(.workspace-header-actions, .workspace-header-identity) > [data-slot="separator"] {
+  height: var(--ui-space-4);
+  background-color: var(--ui-canvas-glass-border);
+}
+.workspace-header-actions > [data-slot="separator"] {
+  margin-inline: var(--ui-space-1);
+}
+.workspace-header [data-ui-button] > svg,
+.workspace-tool-rail button > svg,
+.canvas-viewport-dock button > svg {
+  width: 18px;
+  height: 18px;
+}
+.workspace-header [data-ui-button] > svg {
+  color: var(--ui-text-muted);
+}
+.workspace-header [data-ui-button]:is(:hover, :focus-visible) > svg {
+  color: var(--ui-text);
+}
+.workspace-header-notices {
+  position: absolute;
+  top: calc(100% + var(--ui-space-2));
+  inset-inline-end: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-1);
+  width: max-content;
+  max-width: min(26rem, 100vw - 2 * var(--ui-canvas-gutter));
+  max-height: 32vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 6px var(--ui-space-3);
+  border: 1px solid var(--ui-canvas-glass-border);
+  border-radius: var(--ui-canvas-radius);
+  background: var(--ui-canvas-chrome);
+  box-shadow: var(--ui-canvas-shadow);
+}
+.workspace-shell .workspace-tool-rail {
+  gap: var(--ui-space-1);
+  border-color: var(--ui-canvas-glass-border);
+}
+.workspace-tool-rail > [data-slot="separator"] {
+  width: var(--ui-canvas-control-size);
+  background: var(--ui-canvas-glass-border);
+}
+.workspace-tool-rail .workspace-tool-modes {
+  padding-block: var(--ui-space-1);
+  border-block: 1px solid var(--ui-canvas-glass-border);
+  border-radius: 0;
+}
+@media (max-height: 800px) {
+  .workspace-shell .workspace-tool-rail {
+    max-height: calc(100% - 2 * var(--workspace-header-height));
+    overflow-y: auto;
+  }
+  .workspace-tool-rail > * {
+    flex-shrink: 0;
+  }
+  /* Keep settings reachable above React Flow's 150px overview and its border. */
+  .workspace-canvas:has(.canvas-overview):not(:has(.workspace-media-editor)) .workspace-tool-rail {
+    --rail-bottom: calc(var(--overview-bottom) + 152px + var(--ui-space-3));
+    top: auto;
+    bottom: var(--rail-bottom);
+    max-height: calc(100% - var(--workspace-header-height) - var(--rail-bottom));
+    transform: none;
+  }
+}
 .canvas-viewport-dock {
   position: absolute;
   z-index: 10;
@@ -29,8 +108,8 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 4px;
-  border: 1px solid var(--ui-canvas-border);
+  padding: var(--ui-space-1);
+  border: 1px solid var(--ui-canvas-glass-border);
   border-radius: var(--ui-canvas-radius);
   background: var(--ui-canvas-chrome);
   box-shadow: var(--ui-canvas-shadow);
@@ -44,14 +123,15 @@
   font-variant-numeric: tabular-nums;
 }
 .canvas-viewport-dock > [data-slot="separator"] {
-  margin-inline: 4px;
+  margin-inline: var(--ui-space-1);
+  background-color: var(--ui-canvas-glass-border);
 }
 .workspace-shell .react-flow__minimap.canvas-overview {
   inset-inline: var(--ui-canvas-gutter) auto;
-  bottom: calc(var(--ui-canvas-gutter) + var(--ui-control-height-compact) + 24px);
+  bottom: var(--overview-bottom);
   margin: 0;
   overflow: hidden;
-  border: 1px solid var(--ui-canvas-border);
+  border: 1px solid var(--ui-canvas-glass-border);
   border-radius: var(--ui-canvas-radius);
   background: var(--ui-canvas-chrome);
   box-shadow: var(--ui-canvas-shadow);
@@ -80,44 +160,86 @@
 .canvas-node-search [data-slot="command-input-wrapper"]:focus-within {
   border-color: var(--ui-focus-border);
 }
-.canvas-gesture-hints {
-  position: absolute;
-  z-index: 4;
-  left: 50%;
-  bottom: 30px;
-  transform: translateX(-50%);
+.workspace-shell :is(.workspace-tool-rail, .canvas-viewport-dock) {
+  background: var(--ui-canvas-glass);
+  -webkit-backdrop-filter: blur(20px) saturate(130%);
+  backdrop-filter: blur(20px) saturate(130%);
+  box-shadow: var(--ui-canvas-glass-shadow);
+}
+.workspace-tool-rail .workspace-add-button svg {
+  width: 20px;
+  height: 20px;
+}
+.workspace-shell :is(.workspace-tool-rail, .canvas-viewport-dock) button[data-ui-button][aria-expanded="true"],
+.canvas-viewport-dock button[aria-pressed="true"] {
+  background-color: var(--ui-accent-subtle);
+  color: var(--ui-accent-text);
+}
+.workspace-tool-rail .workspace-add-button[aria-expanded="true"] svg {
+  rotate: 45deg;
+}
+.canvas-tool-hint {
   display: flex;
   align-items: center;
-  gap: 16px;
-  color: var(--ui-text-subtle);
-  font-size: var(--ui-text-xs);
-  pointer-events: none;
+  gap: var(--ui-space-2);
 }
-.canvas-gesture-hints > span {
-  display: inline-flex;
-  align-items: center;
+.canvas-shortcuts {
+  width: min(21rem, 100vw - 24px);
+  max-height: var(--radix-popover-content-available-height);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-color: var(--ui-canvas-glass-border);
+  border-radius: var(--ui-canvas-radius);
+}
+.canvas-shortcuts dl {
+  display: grid;
   gap: 6px;
+  margin-block: var(--ui-space-3);
 }
-.canvas-gesture-hints kbd {
+.canvas-shortcuts dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+  font-size: var(--ui-text-sm);
+  color: var(--ui-text-secondary);
+}
+.canvas-shortcuts dd {
+  display: flex;
+  gap: var(--ui-space-1);
+}
+.canvas-shortcuts kbd,
+.canvas-tool-hint kbd {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 20px;
-  height: 20px;
+  min-width: 22px;
+  height: 22px;
   padding-inline: 5px;
-  border: 1px solid var(--ui-canvas-border);
-  border-radius: 5px;
+  border: 1px solid var(--ui-canvas-glass-border);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-canvas-card);
+  color: var(--ui-text-secondary);
   font: inherit;
+  font-size: var(--ui-text-xs);
+  white-space: nowrap;
+}
+.canvas-shortcuts p {
+  padding-top: var(--ui-space-3);
+  border-top: 1px solid var(--ui-canvas-glass-border);
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-xs);
+  line-height: 1.6;
 }
 .canvas-empty-state {
   position: absolute;
   z-index: 4;
-  left: 50%;
-  top: 46%;
-  width: min(544px, calc(100% - 2 * var(--ui-canvas-gutter)));
-  gap: 20px;
-  padding: 24px;
-  transform: translate(-50%, -50%);
+  inset: 0 0 var(--ui-space-8);
+  margin: auto;
+  height: fit-content;
+  width: min(592px, calc(100% - 2 * var(--ui-canvas-gutter)));
+  gap: var(--ui-space-4);
+  padding: var(--ui-space-6);
   /* Keep the canvas available for double-click creation between the controls. */
   pointer-events: none;
 }
@@ -125,41 +247,131 @@
   pointer-events: auto;
 }
 .canvas-empty-hint {
-  color: var(--ui-text-subtle);
-  font-size: var(--ui-text-sm);
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-md);
   line-height: 1.6;
+  text-shadow: 0 1px 3px var(--ui-canvas-bg);
+}
+.canvas-empty-state [data-slot="empty-header"] {
+  flex-direction: row;
+  gap: var(--ui-space-2);
 }
 .canvas-empty-state [data-slot="empty-icon"] {
   margin: 0;
-  color: var(--ui-text-muted);
+  color: var(--ui-text-secondary);
 }
 .canvas-empty-state [data-slot="empty-title"] {
   color: var(--ui-text);
-  font-size: 24px;
-  font-weight: 600;
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: normal;
   line-height: 1.4;
   text-wrap: balance;
 }
+@media (min-width: 1024px) {
+  .canvas-empty-state [data-slot="empty-header"] {
+    display: none;
+  }
+}
 .canvas-empty-state [data-slot="empty-content"] {
   max-width: none;
+  gap: var(--ui-space-5);
+}
+.canvas-empty-state .canvas-empty-create {
+  color: var(--ui-text);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+}
+.canvas-empty-create svg {
+  color: var(--ui-text-muted);
+}
+.canvas-empty-create:is(:hover, :focus-visible) svg {
+  color: var(--ui-text);
+}
+/* The same small mark follows each kind from creation to the node title.
+   Selection, focus and task state stay independent of these category colors. */
+.canvas-kind-TEXT {
+  --kind-ink: var(--ui-kind-text);
+}
+.canvas-kind-IMAGE {
+  --kind-ink: var(--ui-kind-image);
+}
+.canvas-kind-AUDIO {
+  --kind-ink: var(--ui-kind-audio);
+}
+.canvas-kind-VIDEO {
+  --kind-ink: var(--ui-kind-video);
+}
+.workspace-create-menu [data-slot="command-item"] > svg {
+  width: 18px;
+  height: 18px;
+  color: var(--kind-ink);
 }
 .canvas-empty-types {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   width: 100%;
-  gap: 8px;
+  gap: var(--ui-space-3);
 }
-.canvas-empty-types button {
+.canvas-empty-types button[data-size="content"] {
+  position: relative;
+  flex-direction: column;
+  gap: var(--ui-space-3);
   min-width: 0;
-  min-height: 36px;
-  white-space: normal;
+  min-height: 112px;
+  border: 1px solid var(--ui-canvas-glass-border);
+  border-radius: var(--ui-radius-xl);
+  background: var(--ui-canvas-card);
+  box-shadow: var(--ui-canvas-shadow);
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-editor-text-size);
   overflow-wrap: anywhere;
 }
+.canvas-empty-types button:enabled:is(:hover, :focus-visible) {
+  color: var(--ui-text);
+  background: color-mix(in srgb, var(--kind-ink) 8%, var(--ui-canvas-card));
+  border-color: color-mix(in srgb, var(--kind-ink) 35%, var(--ui-canvas-border));
+  box-shadow: var(--ui-canvas-shadow-raised);
+}
+.canvas-empty-types button:enabled:focus-visible {
+  background: var(--ui-focus-surface);
+  border-color: var(--ui-focus-border);
+  box-shadow: inset 0 0 0 1px var(--ui-focus-border);
+}
 .canvas-empty-types svg {
+  width: var(--ui-space-8);
+  height: var(--ui-space-8);
+  color: var(--kind-ink);
+}
+.canvas-empty-types .ui-frame-corners {
+  --ui-frame-corner-inset: 10px;
+  --ui-frame-corner-size: 8px;
+  color: var(--kind-ink);
+  opacity: 0;
+}
+.canvas-empty-types button:enabled:is(:hover, :focus-visible) .ui-frame-corners {
+  opacity: 1;
+}
+.artifact-canvas-card.is-selected .media-card-empty > .ui-frame-corners + .ui-placeholder-icon {
+  color: var(--ui-accent-text);
+}
+
+.media-card-empty > .ui-frame-corners {
+  --ui-frame-corner-inset: var(--ui-space-3);
+  --ui-frame-corner-size: var(--ui-space-3);
+  color: var(--ui-border-hover);
+}
+.artifact-canvas-card:hover .media-card-empty > .ui-frame-corners {
   color: var(--ui-text-muted);
 }
-.workspace-tool-rail .workspace-add-button {
+.artifact-canvas-card.is-selected .media-card-empty > .ui-frame-corners {
   color: var(--ui-accent-text);
+}
+/* The multi-select checkbox occupies the upper left mark's position. */
+.canvas-selection-checkbox ~ .artifact-canvas-card .media-card-empty > .ui-frame-corners {
+  display: none;
 }
 .media-card-empty > .ui-placeholder-icon {
   --ui-placeholder-size: 28px;
@@ -171,36 +383,48 @@
 .media-card-empty > .task-status-icon {
   --ui-placeholder-size: 20px;
 }
-.media-card-task-activity {
-  align-self: stretch;
+.media-card-state.media-card-task-activity {
+  flex-direction: row;
   align-items: center;
   gap: var(--ui-space-2);
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-text-md);
+  font-weight: 500;
+  line-height: 20px;
 }
-.media-card-task-mark {
+.media-card-task-activity > .task-status-icon {
+  --ui-placeholder-size: 20px;
+  color: var(--ui-text-secondary);
+}
+/* A dark wash keeps a board with several concurrent jobs quieter than the
+   single-result studios. No extra moving layers are mounted in React Flow. */
+.media-card-empty.is-generating {
   position: relative;
-  display: flex;
+  container-type: size;
+  border-radius: inherit;
+}
+.media-card-empty.is-generating::before {
+  opacity: 0.68;
+}
+.media-card-empty.is-generating .media-card-task-activity {
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
   gap: var(--ui-space-1);
-  inline-size: min(64px, 100%);
-  block-size: 40px;
-  pointer-events: none;
+  padding-bottom: 6%;
+  color: var(--ui-media-overlay-foreground);
+  text-shadow: 0 1px 3px var(--ui-media-scrim);
 }
-.media-card-task-mark > .ui-frame-corners {
-  color: var(--ui-border-strong);
+.media-card-task-activity > [data-task-phase="generating"] {
+  --ui-placeholder-size: 40px;
+  color: var(--kind-ink, var(--ui-accent-text));
 }
-.media-card-task-dots {
-  display: flex;
-  gap: var(--ui-space-1);
-  color: var(--ui-text-muted);
+.media-card-task-activity .ui-flight-wing {
+  fill: var(--ui-flight-paper);
 }
-.media-card-task-dots > span {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: currentColor;
-  opacity: 0.45;
+.media-card-state:is([data-task-status="UNKNOWN"], [data-task-status="BLOCKED"]) {
+  color: var(--ui-warning);
+}
+.media-card-state[data-task-status="FAILED"] {
+  color: var(--ui-danger);
 }
 .media-card-empty.media-card-preview-unavailable {
   gap: 8px;
@@ -235,13 +459,20 @@
   height: 14px;
   flex: none;
 }
-.workspace-shell .save-badge-saved {
+.workspace-shell .save-badge-saved,
+.workspace-shell .save-badge-saving {
   background: transparent;
   color: var(--ui-text-muted);
 }
+.workspace-shell .save-badge-saving svg {
+  color: var(--ui-accent-text);
+}
+.workspace-shell .save-badge-saved svg {
+  color: var(--ui-success);
+}
 .workspace-header-identity > .save-badge {
   flex-shrink: 0;
-  border-inline-start: 1px solid var(--ui-canvas-border);
+  border-inline-start: 1px solid var(--ui-canvas-glass-border);
   border-radius: 0;
   padding-inline: 12px 8px;
 }
@@ -254,6 +485,9 @@
 .workspace-shell .react-flow__node.dragging .artifact-canvas-card.is-selected {
   box-shadow: var(--ui-canvas-selection-shadow);
 }
+.workspace-shell .artifact-canvas-card.is-selected .artifact-card-caption {
+  color: inherit;
+}
 .workspace-shell .react-flow__attribution {
   background: transparent;
   color: var(--ui-text-subtle);
@@ -261,13 +495,54 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .workspace-add-button svg {
+    transition: rotate var(--ui-duration) var(--ui-ease-out);
+  }
   .workspace-shell .artifact-canvas-card {
     transition:
       box-shadow var(--ui-duration) var(--ui-ease-standard),
       background-color var(--ui-duration) var(--ui-ease-standard);
   }
-  .workspace-shell :is(.artifact-card-title, .artifact-card-title-icon, .canvas-group__name) {
+  .workspace-shell :is(.artifact-card-title, .artifact-card-title-icon, .canvas-group__name),
+  .media-card-empty > :is(.ui-frame-corners, .ui-placeholder-icon) {
     transition: color var(--ui-duration) var(--ui-ease-standard);
+  }
+  .canvas-empty-create svg {
+    transition:
+      color var(--ui-duration) var(--ui-ease-standard),
+      translate var(--ui-motion-enter) var(--ui-ease-out);
+  }
+  .canvas-empty-create:is(:hover, :focus-visible) svg {
+    translate: 0 2px;
+  }
+  .canvas-empty-types svg {
+    transition:
+      scale var(--ui-motion-quick) var(--ui-ease-out),
+      translate var(--ui-motion-enter) var(--ui-ease-out);
+  }
+  .canvas-empty-types button:enabled:is(:hover, :focus-visible) svg {
+    translate: 0 -3px;
+  }
+  .canvas-empty-types button:enabled:active svg {
+    translate: none;
+    scale: 0.94;
+  }
+  .canvas-empty-types .ui-frame-corners {
+    transition: opacity var(--ui-duration) var(--ui-ease-standard);
+  }
+  .canvas-empty-types .ui-frame-corners::before,
+  .canvas-empty-types .ui-frame-corners::after,
+  .media-card-empty > .ui-frame-corners::before,
+  .media-card-empty > .ui-frame-corners::after {
+    transition: translate var(--ui-motion-enter) var(--ui-ease-out);
+  }
+  .canvas-empty-types button:enabled:is(:hover, :focus-visible) .ui-frame-corners::before,
+  .artifact-canvas-card.is-selected .media-card-empty > .ui-frame-corners::before {
+    translate: 2px 2px;
+  }
+  .canvas-empty-types button:enabled:is(:hover, :focus-visible) .ui-frame-corners::after,
+  .artifact-canvas-card.is-selected .media-card-empty > .ui-frame-corners::after {
+    translate: -2px -2px;
   }
   .workspace-shell .canvas-group {
     transition:
@@ -289,18 +564,6 @@
   }
   .workspace-drawer {
     animation: canvas-drawer-enter var(--ui-motion-enter) var(--ui-ease-out);
-  }
-  .save-badge-saving svg {
-    animation: canvas-status-spin 1s linear infinite;
-  }
-  .media-card-task-dots > span {
-    animation: canvas-task-queue-dot 1.8s var(--ui-ease-out) infinite;
-  }
-  .media-card-task-dots > span:nth-child(2) {
-    animation-delay: 160ms;
-  }
-  .media-card-task-dots > span:nth-child(3) {
-    animation-delay: 320ms;
   }
   .workspace-tool-rail button,
   .canvas-viewport-dock button,
@@ -353,22 +616,6 @@
     translate: 0 0;
   }
 }
-@keyframes canvas-status-spin {
-  to {
-    rotate: 360deg;
-  }
-}
-@keyframes canvas-task-queue-dot {
-  0%,
-  45%,
-  100% {
-    opacity: 0.45;
-  }
-  18% {
-    opacity: 1;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .canvas-dot-pointer {
     display: none;
@@ -383,21 +630,47 @@
   }
 }
 
-.workspace-canvas:has(.canvas-overview) .canvas-gesture-hints {
-  display: none;
-}
-.workspace-canvas:has(.workspace-selection-toolbar) .canvas-gesture-hints {
-  display: none;
+/* Keep the project name and save state readable even with long localized action labels. */
+@media (max-width: 1279px) {
+  .workspace-header-actions > [data-ui-button][data-size="sm"] {
+    width: var(--ui-canvas-control-size);
+    padding-inline: 0;
+  }
+  .workspace-header-actions > [data-ui-button] > span {
+    display: none;
+  }
 }
 @media (max-width: 1100px) {
-  .canvas-gesture-hints {
-    display: none;
+  .workspace-header .workspace-header-actions {
+    gap: 0;
+  }
+  .workspace-header .workspace-header-identity {
+    gap: var(--ui-space-1);
+  }
+  .workspace-header .workspace-project-name {
+    padding-right: 0;
   }
 }
 .workspace-narrow-warning {
   display: none;
 }
 @media (max-width: 1023px) {
+  /* Wrap the two panels before long localized actions cover the project controls. */
+  .workspace-shell .workspace-header {
+    flex-wrap: wrap;
+    row-gap: var(--ui-space-1);
+  }
+  .workspace-header .workspace-header-identity {
+    flex: 1 1 288px;
+  }
+  .workspace-header-identity > .save-badge {
+    margin-inline-start: auto;
+  }
+  .workspace-header .workspace-header-actions {
+    flex-wrap: wrap;
+    max-width: 100%;
+    margin-inline-start: auto;
+  }
   /* The narrow canvas is a read-only preview. Hide its unavailable controls. */
   .workspace-canvas {
     pointer-events: none;
@@ -439,16 +712,7 @@
   .workspace-shell {
     --ui-canvas-gutter: 12px;
   }
-  .workspace-header-identity {
-    flex-basis: 100%;
-  }
-  .workspace-header-identity > .save-badge {
-    margin-left: auto;
-  }
-  .workspace-header-actions {
-    margin-left: auto;
-  }
-  .workspace-project-name {
-    padding-right: 0;
+  .workspace-header .workspace-project-name {
+    font-size: var(--ui-text-md);
   }
 }

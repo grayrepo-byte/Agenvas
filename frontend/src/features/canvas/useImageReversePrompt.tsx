@@ -1,3 +1,5 @@
+import { ActivityIndicator } from "@/shared/ui/ActivityIndicator";
+import { TaskStatusIcon } from "@/shared/ui/TaskStatusIcon";
 import { createClientId } from "../../shared/lib/clientId";
 import { MagicWand } from "@/shared/ui/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -103,7 +105,13 @@ export function useImageReversePrompt({
           }
         }}
       >
-        <MagicWand data-icon="inline-start" />
+        {run.isPending ? (
+          <ActivityIndicator />
+        ) : active ? (
+          <TaskStatusIcon status={active.status} animated />
+        ) : (
+          <MagicWand data-icon="inline-start" />
+        )}
         {label}
       </Button>
       {active ? (

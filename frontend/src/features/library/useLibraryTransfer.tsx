@@ -9,6 +9,7 @@ import {
   type LibraryCommand,
 } from "../../shared/api/client";
 import { t, useLocale } from "../../shared/i18n";
+import { LoadingState } from "../../shared/ui/LoadingState";
 import { Button } from "../../shared/ui/primitives/button";
 
 const POLL_INTERVAL_MS = 1000;
@@ -137,5 +138,5 @@ export function TransferState({
       </div>
     );
   if (transfer.data?.status === "SUCCEEDED") return <p role="status">{success ?? t("common.succeeded")}</p>;
-  return transfer.working ? <p role="status">{t("library.transfer.transferring")}</p> : null;
+  return transfer.working ? <LoadingState compact label={t("library.transfer.transferring")} /> : null;
 }

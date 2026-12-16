@@ -10,6 +10,8 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
+import org.jooq.Record1;
+import org.jooq.Select;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,6 +42,23 @@ public class ProjectService {
     /** 创建归属于认证用户的活动项目，并初始化空的 Run 槽位和事件序号。 */
     @Transactional
     public Project create(UUID ownerId, String name, Project.AspectRatio aspectRatio) {
+        return create(ownerId, name, aspectRatio, ProjectPurpose.CANVAS);
+    }
+
+    /** Each series owns a private portrait media scope. No canvas or director is created. */
+    @Transactional
+    public Project createComicDrama(UUID ownerId, String name) {
+        return createComicDrama(ownerId, name, Project.AspectRatio.LANDSCAPE_16_9);
+    }
+
+    @Transactional
+    public Project createComicDrama(UUID ownerId, String name, Project.AspectRatio ratio) {
+        if (ratio != Project.AspectRatio.PORTRAIT_9_16 && ratio != Project.AspectRatio.LANDSCAPE_16_9)
+            throw new IllegalArgumentException("Unsupported series aspect ratio");
+        return create(ownerId, name, ratio, ProjectPurpose.COMIC_DRAMA);
+    }
+
+    private Project create(UUID ownerId, String name, Project.AspectRatio aspectRatio, ProjectPurpose purpose) {
         String normalizedName = validateName(name);
         Instant now = clock.instant();
         Project project = new Project(
@@ -53,7 +72,7 @@ public class ProjectService {
                 now,
                 now,
                 null);
-        projects.create(project);
+        projects.create(project, purpose);
         return project;
     }
 
@@ -84,6 +103,36 @@ public class ProjectService {
         if (!projects.isScope(ownerId, projectId, ProjectPurpose.CANVAS))
             throw notFound();
         return project;
+    }
+
+    @Transactional(readOnly = true)
+    public Project requireComicDramaProject(UUID ownerId, UUID projectId) {
+        requireStudioScope(ownerId, projectId, ProjectPurpose.COMIC_DRAMA);
+        return get(ownerId, projectId);
+    }
+
+    /** Shared files, cast, task reads and playback never grant access to canvas commands. */
+    @Transactional(readOnly = true)
+    public void requireCreativeProject(UUID ownerId, UUID projectId) {
+        if (!projects.isScope(ownerId, projectId, ProjectPurpose.CANVAS)
+                && !projects.isScope(ownerId, projectId, ProjectPurpose.COMIC_DRAMA))
+            throw notFound();
+        get(ownerId, projectId);
+    }
+
+    @Transactional
+    public Project renameComicDrama(UUID ownerId, UUID projectId, long expectedVersion, String name) {
+        var current = requireComicDramaProject(ownerId, projectId);
+        requireActive(current);
+        if (!projects.update(ownerId, projectId, expectedVersion, validateName(name), current.aspectRatio(),
+                clock.instant()))
+            throw versionConflict();
+        return get(ownerId, projectId);
+    }
+
+    @Transactional
+    public Project archiveComicDrama(UUID ownerId, UUID projectId, long expectedVersion) {
+        return archive(requireComicDramaProject(ownerId, projectId), expectedVersion);
     }
 
     /** Permanent Studio file cleanup must never operate on an ordinary canvas scope. */
@@ -205,14 +254,31 @@ public class ProjectService {
     @Transactional(readOnly = true)
     public ProjectPage list(
             UUID ownerId, boolean includeArchived, String encodedCursor, Integer requestedLimit) {
+        return listByPurpose(ownerId, ProjectPurpose.CANVAS, includeArchived, encodedCursor, requestedLimit, null,
+                null);
+    }
+
+    /** Optionally intersect with a production ID projection. Ownership, purpose, archiving and
+     * pagination always remain under the same catalogue rules as an unfiltered search. */
+    @Transactional(readOnly = true)
+    public ProjectPage listComicDrama(UUID ownerId, boolean includeArchived, String cursor, Integer limit,
+            String name, Select<Record1<UUID>> candidates) {
+        return listByPurpose(ownerId, ProjectPurpose.COMIC_DRAMA, includeArchived, cursor, limit,
+                name == null || name.isBlank() ? null : validateName(name), candidates);
+    }
+
+    private ProjectPage listByPurpose(UUID ownerId, ProjectPurpose purpose, boolean includeArchived,
+            String encodedCursor, Integer requestedLimit, String nameContains, Select<Record1<UUID>> candidates) {
         int limit = requestedLimit == null ? DEFAULT_PAGE_SIZE : requestedLimit;
         if (limit < 1 || limit > MAX_PAGE_SIZE) {
             throw validation(ApiMessage.of("api.project-service.limit-must-be-between-1-and-100"));
         }
         ProjectCursor cursor = decodeCursor(encodedCursor);
         List<Project> rows = projects.list(
-                ownerId,
+                ownerId, purpose,
                 includeArchived,
+                nameContains,
+                candidates,
                 cursor == null ? null : cursor.createdAt(),
                 cursor == null ? null : cursor.id(),
                 limit + 1);
@@ -249,7 +315,12 @@ public class ProjectService {
     /** 以预期版本归档项目；同一归档命令重放可返回原状态，其他旧版本冲突。 */
     @Transactional
     public Project archive(UUID ownerId, UUID projectId, long expectedVersion) {
-        Project current = requireCanvasProject(ownerId, projectId);
+        return archive(requireCanvasProject(ownerId, projectId), expectedVersion);
+    }
+
+    private Project archive(Project current, long expectedVersion) {
+        UUID ownerId = current.ownerId();
+        UUID projectId = current.id();
         if (current.status() == Project.Status.ARCHIVED) {
             if (current.version() == expectedVersion + 1) {
                 return current;

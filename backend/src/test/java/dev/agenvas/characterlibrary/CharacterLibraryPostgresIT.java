@@ -10,7 +10,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup;
 
 import dev.agenvas.bootstrap.AgenvasApplication;
+import dev.agenvas.canvas.application.CanvasCharacterNodeModels;
+import dev.agenvas.canvas.application.CanvasCharacterNodeService;
+import dev.agenvas.canvas.application.CanvasService;
+import dev.agenvas.character.application.CharacterModels.CharacterProfile;
+import dev.agenvas.character.application.CharacterModels.ClearMode;
+import dev.agenvas.characterlibrary.application.CharacterLibraryModels.Look;
 import dev.agenvas.identity.application.IdentityService;
+import dev.agenvas.support.CanvasMediaFixture;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -53,6 +61,10 @@ class CharacterLibraryPostgresIT {
     dev.agenvas.characterlibrary.application.CharacterLibraryService service;
     @Autowired
     dev.agenvas.character.application.CharacterService characters;
+    @Autowired
+    CanvasService canvas;
+    @Autowired
+    CanvasCharacterNodeService nodes;
     @Autowired
     dev.agenvas.project.application.ProjectService projects;
     @Autowired
@@ -160,7 +172,8 @@ class CharacterLibraryPostgresIT {
                         new dev.agenvas.character.application.CharacterModels.CharacterLook(look, "Coat", "Red coat",
                                 "Calm", "Travel", List.of(
                                         new dev.agenvas.character.application.CharacterModels.CharacterView(
-                                                version.id(), "Front", "Synthetic face")))),
+                                                version.id(), "Front", "Synthetic face")),
+                                " Young adult ")),
                 new dev.agenvas.character.application.CharacterModels.CharacterVoice(null, "synthetic_voice",
                         "Voice direction"));
         characters.save(owner.userId(), source.id(), character,
@@ -175,6 +188,8 @@ class CharacterLibraryPostgresIT {
         var published = service.command(owner.userId(), command);
         assertThat(published.status().name()).isEqualTo("SUCCEEDED");
         var profile = service.get(owner.userId(), profileId);
+        var publishedLook = profile.content().looks().getFirst();
+        assertThat(publishedLook.ageStage()).isEqualTo("Young adult");
         UUID media = profile.content().identityViews().getFirst().mediaId();
         Files.delete(ROOT.resolve(source.id().toString()).resolve(image + ".png"));
         assertThat(Files.readAllBytes(service.file(owner.userId(), media, false).path())).containsExactly(original);
@@ -184,6 +199,7 @@ class CharacterLibraryPostgresIT {
         var transfer = new dev.agenvas.characterlibrary.application.CharacterLibraryModels.Transfer(profileId, 1,
                 targetCharacter, 0);
         var preview = service.preview(owner.userId(), target.id(), transfer);
+        assertThat(preview.content().looks()).containsExactly(publishedLook);
         var request = new dev.agenvas.characterlibrary.application.CharacterLibraryModels.Import(profileId, 1,
                 targetCharacter, 0, importCommand, preview.previewHash());
         service.importProfile(owner.userId(), target.id(), request);
@@ -191,6 +207,7 @@ class CharacterLibraryPostgresIT {
         assertThat(service.command(owner.userId(), importCommand).status().name()).isEqualTo("SUCCEEDED");
         var imported = characters.list(owner.userId(), target.id()).characters().getFirst();
         assertThat(imported.content().description()).isEqualTo("Explorer");
+        assertThat(imported.content().looks().getFirst().ageStage()).isEqualTo("Young adult");
         assertThat(imported.content().looks().getFirst().views()).singleElement().satisfies(view -> {
             assertThat(view.purpose()).startsWith("Identity baseline:");
             assertThat(view.versionId()).isNotEqualTo(version.id());
@@ -199,6 +216,7 @@ class CharacterLibraryPostgresIT {
         assertThat(assets.listProjectAssets(owner.userId(), target.id())).hasSize(1);
         assertThat(service.importProfile(owner.userId(), target.id(), request).result())
                 .isEqualTo(service.command(owner.userId(), importCommand).result());
+        UUID shot = applyImportedLook(imported);
         var update = service.save(owner.userId(), profileId,
                 new dev.agenvas.characterlibrary.application.CharacterLibraryModels.Save(UUID.randomUUID(), 1,
                         new dev.agenvas.characterlibrary.application.CharacterLibraryModels.Content("Mira new",
@@ -209,10 +227,12 @@ class CharacterLibraryPostgresIT {
         var sync = new dev.agenvas.characterlibrary.application.CharacterLibraryModels.Transfer(profileId,
                 update.version(), targetCharacter, 1);
         var syncPreview = service.preview(owner.userId(), target.id(), sync);
+        var revisedLook = new Look(publishedLook.id(), publishedLook.name(), publishedLook.clothing(),
+                publishedLook.expression(), publishedLook.description(), publishedLook.views(), "Middle age");
         service.save(owner.userId(), profileId,
                 new dev.agenvas.characterlibrary.application.CharacterLibraryModels.Save(UUID.randomUUID(), 2,
                         new dev.agenvas.characterlibrary.application.CharacterLibraryModels.Content("Mira newest",
-                                "Changed again", "", profile.content().identityViews(), profile.content().looks(),
+                                "Changed again", "", profile.content().identityViews(), List.of(revisedLook),
                                 profile.content().voice())));
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.importProfile(owner.userId(), target.id(),
                 new dev.agenvas.characterlibrary.application.CharacterLibraryModels.Import(profileId, 2,
@@ -222,19 +242,46 @@ class CharacterLibraryPostgresIT {
         var fresh = service.preview(owner.userId(), target.id(),
                 new dev.agenvas.characterlibrary.application.CharacterLibraryModels.Transfer(profileId, 3,
                         targetCharacter, 1));
+        assertThat(fresh.currentCharacter().content().looks().getFirst().ageStage()).isEqualTo("Young adult");
+        assertThat(fresh.content().looks().getFirst().ageStage()).isEqualTo("Middle age");
         UUID syncCommand = UUID.randomUUID();
         service.importProfile(owner.userId(), target.id(),
                 new dev.agenvas.characterlibrary.application.CharacterLibraryModels.Import(profileId, 3,
                         targetCharacter, 1, syncCommand, fresh.previewHash()));
         service.processNext();
         assertThat(service.command(owner.userId(), syncCommand).status().name()).isEqualTo("SUCCEEDED");
-        assertThat(characters.list(owner.userId(), target.id()).characters().getFirst().version()).isEqualTo(2);
+        var synced = characters.list(owner.userId(), target.id()).characters().getFirst();
+        assertThat(synced.version()).isEqualTo(2);
+        assertThat(synced.content().looks().getFirst().ageStage()).isEqualTo("Middle age");
+        // Generation must use the explicitly applied revision until the shot is rebound.
+        var frozen = characters.frozenBindings(owner.userId(), target.id(), shot);
+        assertThat(frozen.at("/0/characterVersion").asLong()).isEqualTo(1);
+        assertThat(frozen.at("/0/look/ageStage").asText()).isEqualTo("Young adult");
         assertThat(service.links(owner.userId(), target.id()).items().getFirst().hasUpdate()).isFalse();
         service.archive(owner.userId(), profileId,
                 new dev.agenvas.characterlibrary.application.CharacterLibraryModels.Archive(UUID.randomUUID(), 3));
         assertThat(characters.list(owner.userId(), target.id()).characters().getFirst().content().name())
                 .isEqualTo("Mira newest");
         assertThat(Files.readAllBytes(service.file(owner.userId(), media, false).path())).containsExactly(original);
+    }
+    private UUID applyImportedLook(CharacterProfile imported) {
+        UUID user = owner.userId(), project = imported.projectId(), node = UUID.randomUUID();
+        var look = imported.content().looks().getFirst();
+        var selection = new CanvasCharacterNodeModels.Selection(imported.id(), imported.version(), look.id(),
+                List.of(look.views().getFirst().versionId()), true, false);
+        nodes.create(user, project, node, new CanvasCharacterNodeModels.CreateNode(selection, BigDecimal.ZERO,
+                BigDecimal.ZERO, BigDecimal.valueOf(300), BigDecimal.valueOf(300), 0, null, false));
+        var asset = dev.agenvas.testing.ImageAssetFixture.archive(assets, user, project);
+        var target = artifacts.create(user, project, dev.agenvas.artifact.domain.Artifact.Kind.IMAGE, "Shot",
+                mapper.valueToTree(Map.of("sourceType", "UPLOAD", "assetId", asset)));
+        UUID shot = CanvasMediaFixture.place(canvas, user, project, target.artifact().id());
+        nodes.connect(user, project, new CanvasCharacterNodeModels.Connect(UUID.randomUUID(), node, shot, 0, 0, 0));
+        var preview = nodes.preview(user, project, shot,
+                new CanvasCharacterNodeModels.Preview(0, 0, ClearMode.REMOVE_OWNED));
+        var applied = nodes.apply(user, project, shot, new CanvasCharacterNodeModels.Apply(UUID.randomUUID(), 0, 0,
+                ClearMode.REMOVE_OWNED, preview.previewHash()));
+        assertThat(applied.draft().prompt()).contains("Age stage: Young adult", "Clothing: Red coat");
+        return shot;
     }
     @Test
     void libraryEntryDeletionAndExpiredWorkerLeaseDoNotBreakAcceptedMedia() throws Exception {

@@ -28,6 +28,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Set;
 import java.util.Optional;
 import java.util.UUID;
 import org.jooq.Condition;
@@ -589,6 +590,31 @@ public class JooqTaskRepository
                 .orderBy(TASK.CREATED_AT, TASK.ID)
                 .limit(100)
                 .fetch(row -> mapTask(row.into(TASK)));
+    }
+
+    @Override
+    public Set<UUID> directTaskIdsByStatus(UUID ownerId, UUID projectId, Set<Task.Kind> kinds,
+            Set<Task.Status> statuses) {
+        return dsl.select(TASK.ID).from(TASK)
+                .join(PROJECT).on(PROJECT.ID.eq(TASK.PROJECT_ID))
+                .where(PROJECT.OWNER_ID.eq(ownerId)).and(TASK.PROJECT_ID.eq(projectId)).and(TASK.RUN_ID.isNull())
+                .and(TASK.KIND.in(kinds.stream().map(Task.Kind::name).toList()))
+                .and(TASK.STATUS.in(statuses.stream().map(Task.Status::name).toList()))
+                .fetchSet(TASK.ID);
+    }
+
+    @Override
+    public boolean hasUnresolvedDirectSubmission(UUID ownerId, UUID projectId, Set<UUID> taskIds) {
+        if (taskIds.isEmpty())
+            return false;
+        var canceledWithoutResult = TASK.STATUS.eq(Task.Status.CANCELED.name())
+                .andNotExists(dsl.selectOne().from(TASK_LATE_RESULT).where(TASK_LATE_RESULT.TASK_ID.eq(TASK.ID)));
+        var blockedOrCanceledAfterAcceptance = TASK.PROVIDER_REQUEST_ID.isNotNull()
+                .and(TASK.STATUS.eq(Task.Status.BLOCKED.name()).or(canceledWithoutResult));
+        return dsl.fetchExists(dsl.selectOne().from(TASK).join(PROJECT).on(PROJECT.ID.eq(TASK.PROJECT_ID))
+                .where(PROJECT.OWNER_ID.eq(ownerId)).and(TASK.PROJECT_ID.eq(projectId)).and(TASK.RUN_ID.isNull())
+                .and(TASK.ID.in(taskIds))
+                .and(TASK.STATUS.eq(Task.Status.UNKNOWN.name()).or(blockedOrCanceledAfterAcceptance)));
     }
 
     @Override
@@ -1176,6 +1202,20 @@ public class JooqTaskRepository
                 .execute() == 1;
     }
 
+    @Override
+    public boolean resumeBlockedDirectProviderPoll(Task current, Instant now) {
+        return dsl.update(TASK)
+                .set(TASK.STATUS, Task.Status.WAITING_PROVIDER.name())
+                .setNull(TASK.ERROR_CODE).set(TASK.NEXT_ACTION_AT, utc(now)).set(TASK.UPDATED_AT, utc(now))
+                .set(TASK.VERSION, TASK.VERSION.plus(1))
+                .where(TASK.ID.eq(current.id())).and(TASK.PROJECT_ID.eq(current.projectId()))
+                .and(TASK.VERSION.eq(current.version())).and(TASK.STATUS.eq(Task.Status.BLOCKED.name()))
+                .and(TASK.PROVIDER_REQUEST_ID.eq(current.providerRequestId())).and(TASK.CAPABILITY_ID.isNotNull())
+                .and(TASK.RUN_ID.isNull()).and(TASK.CANCEL_REQUESTED.isFalse())
+                .and(TASK.LEASE_OWNER.isNull()).and(TASK.LEASE_UNTIL.isNull())
+                .execute() == 1;
+    }
+
     /** 无锁、有界发现已过期的提交检查点；实际转换由后续条件更新完成。 */
     @Override
     public List<ExpiredSubmission> findExpiredSubmissions(Instant now, int limit) {
@@ -1432,8 +1472,14 @@ public class JooqTaskRepository
 
     /** Provider 明确拒绝时终结任务并标记尝试 REJECTED；超时不得调用此转换。 */
     @Override
-    public boolean rejectSubmission(Task lease, String workerId, String errorCode, Instant now) {
+    public boolean rejectSubmission(Task lease, String workerId, String errorCode, Instant now,
+            JsonNode compositionDiagnostic) {
+        var output = compositionDiagnostic == null
+                ? TASK.OUTPUT_JSON
+                : DSL.when(TASK.CANCEL_REQUESTED, TASK.OUTPUT_JSON)
+                        .otherwise(JSONB.valueOf(compositionDiagnostic.toString()));
         int changed = dsl.update(TASK)
+                .set(TASK.OUTPUT_JSON, output)
                 .set(TASK.STATUS, DSL.when(TASK.CANCEL_REQUESTED,
                         Task.Status.CANCELED.name())
                         .otherwise(Task.Status.FAILED.name()))

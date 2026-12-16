@@ -11,6 +11,7 @@ import {
   type LibraryTransferRequest,
 } from "../../shared/api/characterLibrary";
 import { t, useLocale } from "../../shared/i18n";
+import { LoadingState } from "../../shared/ui/LoadingState";
 import { Dialog } from "../../shared/ui/Dialog";
 import { Alert, AlertDescription } from "../../shared/ui/primitives/alert";
 import { FieldLegend, FieldSet } from "../../shared/ui/primitives/field";
@@ -168,7 +169,7 @@ export function CharacterLibraryImportDialog({
           ) : null}
         </div>
       ) : null}
-      {loading ? <p role="status">{t("common.loading")}</p> : null}
+      {loading ? <LoadingState compact label={t("common.loading")} /> : null}
       {error ? (
         <Alert variant="destructive">
           <AlertDescription>{error.message}</AlertDescription>

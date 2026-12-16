@@ -1,3 +1,4 @@
+import { LoadingState } from "@/shared/ui/LoadingState";
 import { createClientId } from "../../shared/lib/clientId";
 import {
   CopySimple,
@@ -454,7 +455,9 @@ function CharacterNodeEditorForm({
             </AlertDescription>
           </Alert>
         ) : null}
-        {index.isPending || (needsRevision && revision.isPending) ? <p role="status">{t("common.loading")}</p> : null}
+        {index.isPending || (needsRevision && revision.isPending) ? (
+          <LoadingState compact label={t("common.loading")} />
+        ) : null}
         {error ? (
           <Alert ref={errorAlert} tabIndex={-1} variant="destructive">
             <AlertDescription>
@@ -733,7 +736,7 @@ export function CharacterNodePlacementDialog({
       <Button type="button" variant="outline" disabled={busy || uncertain} onClick={onManage}>
         {t("character.manage")}
       </Button>
-      {index.isPending ? <p role="status">{t("common.loading")}</p> : null}
+      {index.isPending ? <LoadingState compact label={t("common.loading")} /> : null}
       {index.error ? (
         <Alert variant="destructive">
           <AlertDescription>

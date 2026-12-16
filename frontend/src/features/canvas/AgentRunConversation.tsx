@@ -9,6 +9,7 @@ import {
 } from "../../shared/api/client";
 import { getFormatLocale, t, useLocale } from "../../shared/i18n";
 import { LoadingState as CanvasLoadingState } from "../../shared/ui/LoadingState";
+import { Clock } from "../../shared/ui/icons";
 import { Notice } from "../../shared/ui/PagePrimitives";
 import { Button } from "../../shared/ui/primitives/button";
 import { AgentChatMessage, AgentChatTaskRow, AgentExecutionTrace } from "./AgentChatPrimitives";
@@ -231,6 +232,17 @@ export function AgentRunConversation({
   }
   const traceCount = (actions.data?.length ?? 0) + traceTasks.length;
   const waitingApproval = approvals.data?.some(approval => approval.status === "PENDING");
+  const messagesLoading = tasks.isPending || actions.isPending;
+  const loadingFailureReason = tasks.isPending && (run.status === "BLOCKED" || run.status === "FAILED");
+  // The run owns the single moving indicator. Expanded task rows stay readable in parallel runs.
+  const showActivity =
+    active &&
+    !messagesLoading &&
+    (run.status === "RUNNING" ||
+      run.status === "CANCEL_REQUESTED" ||
+      (run.status === "WAITING_TASKS" &&
+        !waitingApproval &&
+        visibleTasks.some(task => TASK_STATUS[task.status] === "running")));
   const traceTitle =
     active && RUNNING_STATUSES.has(run.status)
       ? waitingApproval
@@ -274,7 +286,7 @@ export function AgentRunConversation({
       {turns.some(task => task.output?.contextCompacted === true) ? (
         <Notice tone="info">{t("agent.context.compacted")}</Notice>
       ) : null}
-      {tasks.isPending || actions.isPending ? (
+      {messagesLoading && !loadingFailureReason ? (
         <CanvasLoadingState compact label={t("agent.run.messagesLoading")} />
       ) : null}
       {tasks.error ? (
@@ -363,10 +375,15 @@ export function AgentRunConversation({
           providerFailure={task.output?.providerFailure}
         />
       ))}
-      <div className="agent-chat-run-status" role="status">
+      <div className="agent-chat-run-status" role={showActivity ? undefined : "status"}>
         {active && waitingApproval && run.status === "WAITING_TASKS" ? (
           t("agent.trace.waitingApproval")
-        ) : active && RUNNING_STATUSES.has(run.status) ? (
+        ) : active && run.status === "QUEUED" ? (
+          <span className="agent-chat-run-queued">
+            <Clock size={15} aria-hidden="true" />
+            {RUN_STATUS_LABELS[run.status]}
+          </span>
+        ) : showActivity ? (
           <CanvasLoadingState compact label={RUN_STATUS_LABELS[run.status]} />
         ) : (
           RUN_STATUS_LABELS[run.status]

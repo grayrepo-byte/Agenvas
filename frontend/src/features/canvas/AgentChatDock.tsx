@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { cn } from "cn";
-import { ArrowsInSimple, ArrowsOutSimple, Sparkle, X } from "@/shared/ui/icons";
+import { Aperture, ArrowsInSimple, ArrowsOutSimple, X } from "@/shared/ui/icons";
 import { t, useLocale } from "../../shared/i18n";
 import { LoadingState } from "../../shared/ui/LoadingState";
 import { PlaceholderIcon } from "../../shared/ui/PlaceholderIcon";
@@ -187,7 +187,7 @@ export function AgentChatDock({ data, open, onOpenChange, loading = false, error
         type="button"
       >
         <span className="agent-chat-launcher-icon">
-          <Sparkle weight="fill" aria-hidden="true" />
+          <Aperture size={18} aria-hidden />
         </span>
         <span>{t("agent.chat.directorTitle")}</span>
         {active ? <span className="agent-chat-launcher-status" aria-label={t("tasks.status.running")} /> : null}

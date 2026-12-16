@@ -99,11 +99,13 @@ export async function createBrowserSession({
       for (const item of pending.values()) clearTimeout(item.timer);
       pending.clear();
       socket?.close();
-      if (chrome.exitCode == null) {
+      if (chrome.exitCode == null && chrome.signalCode == null) {
         const exited = new Promise(resolve => chrome.once("exit", resolve));
         chrome.kill();
         await exited;
       }
+      // Chromium helpers can inherit this pipe and outlive the isolated browser process.
+      chrome.stderr.destroy();
       await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
     await cdp("Page.enable");
@@ -111,7 +113,8 @@ export async function createBrowserSession({
     return { cdp, page, waitFor, close, exceptions };
   } catch (error) {
     socket?.close();
-    if (chrome.exitCode == null) chrome.kill();
+    if (chrome.exitCode == null && chrome.signalCode == null) chrome.kill();
+    chrome.stderr.destroy();
     await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     throw error;
   }

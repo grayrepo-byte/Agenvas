@@ -80,6 +80,30 @@ function showCard(value: Artifact, selected = true, locked = false) {
 }
 
 describe("ContentCanvasCard", () => {
+  it("moves focus across the enabled toolbar actions without entering the empty text or opening history", async () => {
+    showCard(artifact("TEXT", { format: "PLAIN_TEXT", text: "" }));
+    const user = userEvent.setup();
+    const toolbar = within(screen.getByRole("toolbar", { name: "文字卡片操作" }));
+    const version = toolbar.getByRole("button", { name: "版本 v2" });
+    const edit = toolbar.getByRole("button", { name: "编辑内容" });
+    expect(toolbar.getByRole("button", { name: "保存为资产" })).toBeDisabled();
+    version.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(edit).toHaveFocus();
+    await user.keyboard("{ArrowRight}");
+    expect(version).toHaveFocus();
+    await user.keyboard("{ArrowLeft}");
+    expect(edit).toHaveFocus();
+    await user.keyboard("{Home}");
+    expect(version).toHaveFocus();
+    await user.keyboard("{End}");
+    expect(edit).toHaveFocus();
+    await user.keyboard("{Shift>}{ArrowLeft}{/Shift}");
+    expect(edit).toHaveFocus();
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "内容" })).not.toBeInTheDocument();
+  });
+
   it("exits clean text editing from the toolbar", async () => {
     showCard(artifact("TEXT", { format: "PLAIN_TEXT", text: "已有正文" }));
     const user = userEvent.setup();
@@ -421,7 +445,11 @@ describe("ContentCanvasCard", () => {
     const menu = await screen.findByRole("menu", { name: "文字版本" });
     await waitFor(() => expect(reads).toBe(1));
     expect(menu.closest(".content-card-sources")).toBeNull(); // Portal avoids clipping by the card.
-    await user.click(within(menu).getByRole("menuitem", { name: /v1/ }));
+    const firstVersion = within(menu).getByRole("menuitem", { name: /v1/ });
+    firstVersion.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(firstVersion).toHaveFocus();
+    await user.click(firstVersion);
     await waitFor(() => expect(selection).toEqual({ versionId: "version-1", expectedVersion: 3 }));
   });
 

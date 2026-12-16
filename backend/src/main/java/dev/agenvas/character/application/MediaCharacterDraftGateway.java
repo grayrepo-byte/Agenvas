@@ -287,6 +287,7 @@ public class MediaCharacterDraftGateway implements CharacterDraftGateway {
             line(text, "Identity", snapshot.description());
             if (snapshot.useAppearance() && snapshot.look() != null) {
                 line(text, "Look", snapshot.look().name());
+                line(text, "Age stage", snapshot.look().ageStage());
                 line(text, "Clothing", snapshot.look().clothing());
                 line(text, "Expression", snapshot.look().expression());
                 line(text, "Appearance", snapshot.look().description());

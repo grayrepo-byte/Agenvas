@@ -2,6 +2,7 @@ import type {
   Artifact,
   ImageGenerationParameters,
   MediaCapability,
+  MediaSettings,
   SaveMediaDraftRequest,
 } from "../../shared/api/client";
 import { MINIMAX_H3_ADAPTER, MINIMAX_H3_RESOLUTIONS, MINIMAX_H3_DEFAULT_RESOLUTION } from "../../shared/minimaxH3";
@@ -10,7 +11,7 @@ import { AUTODL_ADAPTER, publishedAutoDlResolutions, resolveAutoDlWorkflow } fro
 import { creatorInputMapping } from "../../shared/creatorInputs";
 import { t } from "../../shared/i18n";
 import { nativeVersionAssignable } from "../../shared/nativeMedia";
-import { isWorkflowMediaField, type WorkflowValue } from "./workflowFields";
+import { evaluateWorkflowFields, isWorkflowMediaField, type WorkflowValue } from "./workflowFields";
 import { promptForMediaInputs } from "./mediaPrompt";
 import { activeWorkflowMediaFields, workflowDefinition, workflowDraftValues } from "./workflowDraft";
 
@@ -58,6 +59,63 @@ type CapabilityChangeInput = {
 type WorkflowDefinition = NonNullable<ReturnType<typeof workflowDefinition>>;
 const inputMediaType = (input: DraftFields["mediaInputs"][number]) =>
   input.role === "AUDIO_REFERENCE" ? "AUDIO" : input.role === "VIDEO_REFERENCE" ? "VIDEO" : "IMAGE";
+
+/** Placement and the editor must resolve the same enabled model, even when the default isn't first. */
+export function mediaDraftCapabilities(
+  settings: MediaSettings | undefined,
+  kind: Artifact["kind"],
+  capabilityId?: string | null,
+) {
+  const mediaKind = `${kind}_GENERATION`;
+  const availableCapabilities = (settings?.connections ?? [])
+    .filter(connection => connection.enabled && connection.platform !== "LOCAL")
+    .flatMap(connection =>
+      connection.capabilities
+        .filter(capability => capability.enabled && capability.kind === mediaKind)
+        .map(capability => ({
+          ...capability,
+          connectionName: connection.name,
+          mock: connection.platform === "MOCK",
+        })),
+    );
+  const selectedId = capabilityId ?? settings?.defaults.find(item => item.kind === mediaKind)?.capabilityId;
+  return { availableCapabilities, chosenCapability: availableCapabilities.find(item => item.id === selectedId) };
+}
+
+/** Native models publish different keys for the same control. Hidden controls do not size a new node. */
+function declaredAspectRatio(
+  values: Record<string, WorkflowValue | undefined>,
+  activeFields?: WorkflowDefinition["fields"],
+) {
+  const key = ["aspect_ratio", "aspectRatio", "ratio"].find(
+    key => values[key] !== undefined && (!activeFields || activeFields.some(field => field.key === key)),
+  );
+  if (!key) return undefined;
+  const value = values[key];
+  return ASPECT_RATIO_OPTIONS.find(
+    option => option === value || (option === "AUTO" && (value === "auto" || value === "adaptive")),
+  );
+}
+
+/** Read the empty editor's ratio without turning the model default into an explicit draft override. */
+export function initialMediaAspectRatio(capability?: MediaCapability): ImageGenerationParameters["aspectRatio"] {
+  if (!capability || capability.kind === "AUDIO_GENERATION") return undefined;
+  const { settings } = capability;
+  const definition = workflowDefinition(capability);
+  if (definition && !settings.comfyInputs) {
+    const values = settings.defaultParameters?.dynamicValues ?? {};
+    const { activeFields, effectiveValues } = evaluateWorkflowFields(
+      definition,
+      values,
+      "",
+      settings.defaultDurationSeconds,
+    );
+    return declaredAspectRatio(effectiveValues, activeFields);
+  }
+  return capability.kind === "IMAGE_GENERATION"
+    ? normalizedImageParameters(undefined, capability).aspectRatio
+    : normalizedVideoParameters(undefined, capability).aspectRatio;
+}
 
 export function normalizedImageParameters(
   raw: ImageGenerationParameters | undefined,
@@ -210,10 +268,7 @@ function regularParametersFromDeclaredInputs(
   const parameters = { ...fields.parameters };
   if (!capability?.settings.klingInputs && !capability?.settings.nativeInputs) return parameters;
   const values = workflowDraftValues(capability, fields);
-  const ratioValue = values.aspect_ratio ?? values.aspectRatio ?? values.ratio;
-  const ratio = ASPECT_RATIO_OPTIONS.find(
-    option => option === ratioValue || (option === "AUTO" && ["auto", "adaptive"].includes(String(ratioValue))),
-  );
+  const ratio = declaredAspectRatio(values);
   if (ratio) parameters.aspectRatio = ratio;
   if (kind === "IMAGE") {
     const resolution = RESOLUTION_OPTIONS.find(

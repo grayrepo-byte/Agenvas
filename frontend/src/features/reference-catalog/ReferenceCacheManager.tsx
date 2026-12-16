@@ -15,6 +15,7 @@ import {
 } from "../../shared/api/referenceCatalog";
 import { formatDate, formatNumber, t, useLocale, type MessageKey } from "../../shared/i18n";
 import { createCommandKey } from "../../shared/lib/clientId";
+import { LoadingState } from "../../shared/ui/LoadingState";
 import { Notice } from "../../shared/ui/PagePrimitives";
 import { Select } from "../../shared/ui/Select";
 import { Button } from "../../shared/ui/primitives/button";
@@ -124,7 +125,7 @@ export function ReferenceCacheManager({
     <section className="reference-cache-manager" aria-labelledby={`${id}-title`}>
       <h3 id={`${id}-title`}>{t("reference.cache.title")}</h3>
       <p className="reference-hint">{t("reference.cache.privateHint")}</p>
-      {stats.isPending || jobs.isPending ? <p role="status">{t("common.loading")}</p> : null}
+      {stats.isPending || jobs.isPending ? <LoadingState compact label={t("common.loading")} /> : null}
       {stats.data ? (
         <p>
           {t("reference.cache.usage", {

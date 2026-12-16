@@ -1,3 +1,4 @@
+import { LoadingState } from "@/shared/ui/LoadingState";
 import { createClientId } from "../../shared/lib/clientId";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
@@ -288,7 +289,7 @@ export function CharacterConnectionDialog({
       <p>
         {source?.characterNode?.snapshot.name ?? t("character.title")} → {target.title}
       </p>
-      {busy ? <p role="status">{t("common.loading")}</p> : null}
+      {busy ? <LoadingState compact label={t("common.loading")} /> : null}
       <Alert>
         <AlertDescription>{t("characterNode.retained")}</AlertDescription>
       </Alert>

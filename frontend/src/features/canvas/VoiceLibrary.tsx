@@ -1,3 +1,4 @@
+import { LoadingState } from "@/shared/ui/LoadingState";
 import { Check, Play, Star, Stop, X } from "@/shared/ui/icons";
 import { useEffect, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { t, useLocale } from "../../shared/i18n";
@@ -7,7 +8,12 @@ import { Empty, EmptyDescription, EmptyHeader } from "../../shared/ui/primitives
 import { Input } from "../../shared/ui/primitives/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../shared/ui/primitives/tabs";
 import { Select } from "../../shared/ui/Select";
-import { getVoiceDisplayName, VOICES, VOICE_LANGUAGE_LABEL_KEYS, VOICE_SCENE_LABEL_KEYS } from "./voiceCatalog";
+import {
+  getVoiceDisplayName,
+  VOICES,
+  VOICE_LANGUAGE_LABEL_KEYS,
+  VOICE_SCENE_LABEL_KEYS,
+} from "@/shared/media/voiceCatalog";
 import "./VoiceLibrary.css";
 const PREFERENCE_KEY = "agenvas.voice-preferences.v1";
 const RECENT_LIMIT = 8;
@@ -309,11 +315,11 @@ export function VoiceLibrary({
         <Alert variant="destructive" className="shrink-0">
           <AlertDescription>{t("audio.voiceLibrary.previewFailed", { "0": previewName })}</AlertDescription>
         </Alert>
+      ) : preview?.status === "loading" ? (
+        <LoadingState compact label={t("audio.voiceLibrary.previewLoading", { "0": previewName })} />
       ) : preview ? (
         <p className="shrink-0 text-sm text-muted-foreground" role="status">
-          {t(preview.status === "loading" ? "audio.voiceLibrary.previewLoading" : "audio.voiceLibrary.previewPlaying", {
-            "0": previewName,
-          })}
+          {t("audio.voiceLibrary.previewPlaying", { "0": previewName })}
         </p>
       ) : null}
       {VOICES.map(voice =>

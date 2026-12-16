@@ -5,7 +5,7 @@ import {
   compositionRuler,
   FILMSTRIP_FRAME_SCALE,
 } from "./compositionFilmstrip";
-import { createCompositionTimeline } from "./compositionTimeline";
+import { createCompositionTimeline } from "@/shared/media/compositionTimeline";
 
 const clip = createCompositionTimeline([
   {

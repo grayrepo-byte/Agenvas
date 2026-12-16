@@ -92,6 +92,27 @@ function show(path = "/image-studio", client = createQueryClient()) {
   );
 }
 
+it("previews the selected draft format in the empty studio without replacing the editing surface", async () => {
+  const user = userEvent.setup();
+  const { container } = show();
+  await screen.findByText(t("imageStudio.emptyTitle"));
+  const frame = () => container.querySelector<HTMLElement>(".ui-studio-frame");
+  const viewfinder = frame()?.parentElement;
+  expect(viewfinder?.querySelectorAll("svg, img, video")).toHaveLength(1);
+  expect(viewfinder?.querySelector("svg")).toHaveClass("ui-placeholder-icon");
+  expect(frame()?.querySelector(".ui-studio-corners")).toBeInTheDocument();
+  const prompt = screen.getByRole("textbox", { name: t("imageStudio.prompt") });
+  expect(frame()?.style.getPropertyValue("--studio-frame-ratio")).toBe("1");
+  expect(frame()?.parentElement).toHaveAttribute("aria-hidden", "true");
+  await user.type(prompt, "Same draft");
+  await user.click(screen.getByRole("combobox", { name: t("imageStudio.ratio") }));
+  await user.click(screen.getByRole("option", { name: "16:9" }));
+  expect(frame()?.style.getPropertyValue("--studio-frame-ratio")).toBe(String(16 / 9));
+  expect(prompt).toHaveValue("Same draft");
+  expect(prompt).toBeInTheDocument();
+  expect(container.querySelector(".image-studio-image-button")).not.toBeInTheDocument();
+});
+
 it("replaces the previous photo on submit and fills numbered slots as individual results arrive", async () => {
   const task = (id: string, status: string, results: (typeof result)[] = []) => ({
     id,
@@ -130,7 +151,9 @@ it("replaces the previous photo on submit and fills numbered slots as individual
   await user.click(screen.getByRole("option", { name: "2 张" }));
   try {
     await user.click(screen.getByRole("button", { name: "生成图片" }));
-    expect(await stage.findByRole("heading", { name: "正在提交生图请求" })).toBeVisible();
+    const sending = await stage.findByRole("heading", { name: "正在提交生图请求" });
+    expect(sending).toBeVisible();
+    expect(sending.closest(".ui-creation-sky")).toBeNull();
     expect(
       stage
         .getByRole("heading", { name: "正在提交生图请求" })
@@ -146,7 +169,9 @@ it("replaces the previous photo on submit and fills numbered slots as individual
   } finally {
     release();
   }
-  expect(await stage.findByRole("heading", { name: "排队中" })).toBeVisible();
+  const queuedLabel = await stage.findByRole("heading", { name: "排队中" });
+  expect(queuedLabel).toBeVisible();
+  expect(queuedLabel.closest(".ui-creation-sky")).toBeNull();
   expect(stage.getByText("批次 #42AC09DE")).toBeVisible();
   expect(stage.getByRole("status")).toHaveTextContent("已出图 0 / 2");
   const later = { ...result, artifactVersionId: "second-version", assetId: "second-asset" };
@@ -395,6 +420,8 @@ it("keeps a reference upload pending across navigation and discards it after sig
   try {
     expect(await screen.findByRole("button", { name: "生成图片" })).toBeDisabled();
     expect(screen.getByLabelText("上传参考图")).toBeDisabled();
+    const upload = screen.getByRole("button", { name: t("imageStudio.uploading") });
+    expect(upload.querySelector(".ui-activity--loading")).toHaveAttribute("aria-hidden", "true");
     revisit.unmount();
     useImageStudioDraftStore.getState().clear();
     show();
@@ -498,6 +525,8 @@ it("retries uncertain acceptance with its frozen request and idempotency key", a
   await user.click(screen.getByRole("button", { name: "生成图片" }));
   const unconfirmed = await screen.findByRole("heading", { name: "尚未确认受理" });
   expect(unconfirmed.closest(".image-studio-generation-frame")).toHaveAttribute("data-tone", "warning");
+  expect(unconfirmed.closest(".ui-creation-sky")).toBeNull();
+  expect(unconfirmed.querySelector(".ui-activity--generation")).not.toBeInTheDocument();
   await user.click(await screen.findByRole("button", { name: "核对原请求" }));
   await screen.findByRole("link", { name: "下载图片 1" });
   expect(accepted).toHaveLength(2);
@@ -564,6 +593,8 @@ it.each([
   show();
   const frame = (await screen.findByRole("heading", { name: label })).closest(".image-studio-generation-frame");
   expect(frame).toHaveAttribute("data-tone", tone);
+  expect(frame).not.toHaveClass("ui-creation-sky");
+  expect(frame?.querySelector(".ui-activity--generation")).not.toBeInTheDocument();
   expect(screen.getByRole("img", { name: `图片 1 · ${label}` })).toBeVisible();
   expect(screen.queryByRole("button", { name: "放大图片" })).not.toBeInTheDocument();
 });
@@ -591,24 +622,48 @@ it("shows distinct status icons for each persisted task in the same batch", asyn
     expect(icon).toHaveAttribute("data-task-phase", phase);
     expect(icon).toHaveAttribute("aria-hidden", "true");
   }
-  const mark = frame?.querySelector(".image-studio-loading-mark");
+  const mark = frame?.querySelector("svg.ui-activity--generation");
+  expect(frame).toHaveClass("ui-creation-sky", "is-generating");
+  expect(frame?.querySelector(".ui-studio-corners")).not.toBeInTheDocument();
   expect(mark).toHaveAttribute("data-task-phase", "generating");
   expect(mark).toHaveAttribute("aria-hidden", "true");
-  expect(mark?.querySelector("img")).toHaveAttribute("alt", "");
-  expect(frame?.querySelector(".image-studio-exposure")).toHaveAttribute("aria-hidden", "true");
+  expect(mark).toHaveAttribute("data-animated", "true");
+  expect(mark?.querySelector(".ui-flight-plane")).toBeInTheDocument();
+  expect(mark?.querySelector(".ui-flight-stars")).toBeInTheDocument();
+  expect(frame?.querySelector("img, progress, [role=progressbar]")).not.toBeInTheDocument();
+  expect(region.querySelectorAll('.ui-activity[data-animated="true"]')).toHaveLength(1);
   const historyButton = screen.getByRole("button", { name: /清晨的海边小屋/ });
   expect(historyButton.querySelector("svg.task-status-icon")).toHaveAttribute("data-task-phase", "generating");
+  expect(historyButton.querySelector("svg.task-status-icon")).toHaveAttribute("data-animated", "false");
+  expect(historyButton.querySelector(".ui-flight-stars, .ui-creation-sky")).not.toBeInTheDocument();
 });
 
 it("keeps the prompt when capabilities cannot load and offers a read retry", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => {
+    release = resolve;
+  });
   show();
   const prompt = await screen.findByRole("textbox", { name: "提示词" });
   fireEvent.change(prompt, { target: { value: "未保存的草稿" } });
   server.use(
-    http.get("/api/v1/image-studio/context", () => HttpResponse.json({ detail: "合成读取错误" }, { status: 503 })),
+    http.get("/api/v1/image-studio/context", async () => {
+      await gate;
+      return HttpResponse.json({ detail: "合成读取错误" }, { status: 503 });
+    }),
   );
-  await userEvent.setup().click(screen.getByRole("button", { name: "刷新工作台" }));
+  const refresh = screen.getByRole("button", { name: "刷新工作台" });
+  await waitFor(() => expect(refresh).toBeEnabled());
+  await userEvent.setup().click(refresh);
+  try {
+    expect(refresh).toHaveAttribute("aria-busy", "true");
+    expect(refresh).toBeDisabled();
+    expect(refresh.querySelector(".ui-activity--loading")).toHaveAttribute("aria-hidden", "true");
+  } finally {
+    release();
+  }
   expect(await screen.findByRole("button", { name: "重试读取模型" })).toBeInTheDocument();
+  expect(refresh.querySelector(".ui-activity")).not.toBeInTheDocument();
   expect(prompt).toHaveValue("未保存的草稿");
 });
 
@@ -755,6 +810,7 @@ it.each([
   );
   show();
   expect(await screen.findByText(title)).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "生成结果" }).querySelector(".ui-creation-sky")).toBeNull();
   expect(
     screen.getByRole("region", { name: "生成结果" }).querySelector(".image-studio-frame-content .task-status-icon"),
   ).not.toBeInTheDocument();
@@ -901,6 +957,7 @@ it("explains prompt-only loading in narrow history and restores the source after
       ),
       http.get("/api/v1/image-studio/batches", () => HttpResponse.json({ items: [history, other], nextCursor: null })),
       http.get(`/api/v1/image-studio/batches/${history.id}`, () => HttpResponse.json(history)),
+      http.get(`/api/v1/image-studio/batches/${other.id}`, () => HttpResponse.json(other)),
       http.post("/api/v1/image-studio/batches", () => {
         generate();
         return HttpResponse.json(history);
@@ -1094,6 +1151,7 @@ it("keeps a rejected permanent deletion intact and queues cleanup only on explic
     await user.click(option);
     await user.click(confirm);
     await waitFor(() => expect(confirm).toBeDisabled());
+    expect(confirm.querySelector(".ui-activity--loading")).toHaveAttribute("aria-hidden", "true");
     fireEvent.click(confirm);
     await user.keyboard("{Escape}");
     expect(dialog).toBeInTheDocument();

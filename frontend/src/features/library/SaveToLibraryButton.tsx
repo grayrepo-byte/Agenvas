@@ -1,3 +1,4 @@
+import { LoadingState } from "../../shared/ui/LoadingState";
 import { Field, FieldLabel } from "../../shared/ui/primitives/field";
 import { BookmarkSimple } from "@/shared/ui/icons";
 import { useQuery } from "@tanstack/react-query";
@@ -116,7 +117,7 @@ function SaveWindow({ projectId, itemId, onClose }: { projectId: string; itemId:
         </>
       }
     >
-      {source.isPending ? <p>{t("library.save.resultLoading")}</p> : null}
+      {source.isPending ? <LoadingState compact label={t("library.save.resultLoading")} /> : null}
       {source.error ? (
         <p role="alert">
           {source.error.message}

@@ -23,6 +23,7 @@ public class RecoveryModeWriteGuard implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(new WriteGuard())
                 .addPathPatterns("/api/v1/projects", "/api/v1/projects/**",
+                        "/api/v1/drama-studio", "/api/v1/drama-studio/**",
                         "/api/v1/settings", "/api/v1/settings/**",
                         "/api/v1/reference-catalog", "/api/v1/reference-catalog/**",
                         "/api/v1/media-templates", "/api/v1/media-templates/**",

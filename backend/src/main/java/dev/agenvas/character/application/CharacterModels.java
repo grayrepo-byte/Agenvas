@@ -1,5 +1,6 @@
 package dev.agenvas.character.application;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import dev.agenvas.artifact.domain.MediaDraft;
 import java.time.Instant;
 import java.util.List;
@@ -20,7 +21,15 @@ public final class CharacterModels {
     public record CharacterVoice(UUID versionId, String speakerId, String description) {
     }
     public record CharacterLook(UUID id, String name, String clothing, String expression,
-            String description, List<CharacterView> views) {
+            String description, List<CharacterView> views,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) String ageStage) {
+        public CharacterLook {
+            ageStage = ageStage == null ? "" : ageStage;
+        }
+        public CharacterLook(UUID id, String name, String clothing, String expression, String description,
+                List<CharacterView> views) {
+            this(id, name, clothing, expression, description, views, "");
+        }
     }
     public record CharacterContent(String name, String description, List<CharacterLook> looks,
             CharacterVoice voice) {

@@ -1,0 +1,57 @@
+.comic-costs {
+  grid-template-columns: minmax(0, 1fr);
+  font-variant-numeric: tabular-nums;
+}
+
+.comic-costs .ui-summary-strip {
+  margin-bottom: 0;
+}
+
+.comic-costs .ui-summary-strip > div {
+  padding: var(--ui-space-3);
+}
+
+.comic-costs .comic-cost-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.5fr) auto;
+  align-items: end;
+  gap: var(--ui-space-2);
+}
+
+.comic-costs .comic-cost-fields > *,
+.comic-costs .comic-drama-actions > .ui-select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.comic-cost-budgets,
+.comic-costs [data-slot="table-container"] {
+  max-height: 32dvh;
+  overflow: auto;
+}
+
+.comic-costs [data-slot="table-head"] {
+  position: sticky;
+  top: 0;
+  background: var(--ui-surface);
+}
+
+.comic-cost-budgets > div {
+  border-bottom: 1px solid var(--ui-border);
+  padding-block: var(--ui-space-1);
+}
+
+.comic-cost-budgets button {
+  margin-inline-start: auto;
+}
+
+@media (max-width: 700px) {
+  .comic-costs .comic-cost-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .comic-costs .comic-cost-fields > :first-child,
+  .comic-costs .comic-cost-fields > button {
+    grid-column: 1 / -1;
+  }
+}

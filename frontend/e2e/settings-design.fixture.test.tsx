@@ -164,3 +164,15 @@ it("keeps saved settings when discovery or capacity validation fails", async () 
   expect(invalid.status).toBe(400);
   expect(await (await llmRequest()).json()).toEqual(base);
 });
+
+it("shows local speech settings without reaching a backend and only persists explicit changes", async () => {
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("link", { name: "系统设置" }));
+  expect(await screen.findByText("识别已关闭")).toBeInTheDocument();
+  const toggle = screen.getByRole("switch", { name: "启用本地识别" });
+  await user.click(toggle);
+  expect(screen.getByText("识别已关闭")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "保存开关" }));
+  expect(await screen.findByText("可启动本地识别")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /下载模型/ })).not.toBeInTheDocument();
+});

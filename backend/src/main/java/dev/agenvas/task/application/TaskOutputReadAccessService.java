@@ -46,6 +46,12 @@ public class TaskOutputReadAccessService {
                 .orElseGet(List::of);
     }
 
+    /** Uses the owner and project scope to distinguish genuine late archives from current task output. */
+    @Transactional(readOnly = true)
+    public List<JsonNode> lateArchivedOutputs(UUID ownerId, UUID projectId, UUID taskId) {
+        return List.copyOf(tasks.lateResults(ownerId, projectId, taskId));
+    }
+
     private List<JsonNode> archivedOutputs(UUID ownerId, UUID projectId, Task task) {
         List<JsonNode> outputs = new ArrayList<>();
         if (task.output() != null && task.output().isObject())

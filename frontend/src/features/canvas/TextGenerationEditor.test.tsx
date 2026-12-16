@@ -194,8 +194,12 @@ describe("TextGenerationEditor", () => {
     view.unmount();
     view = renderEditor(artifact, "canvas-2", client);
     expect(screen.getByRole("button", { name: "正在提交文字生成" })).toBeDisabled();
+    expect(view.container.querySelectorAll(".ui-activity--loading")).toHaveLength(1);
+    expect(view.container.querySelector(".task-status-icon")).not.toBeInTheDocument();
     finish?.();
-    await screen.findByText("正在生成文字…");
+    await screen.findByText("排队中");
+    expect(view.container.querySelector('[data-task-phase="queued"]')).toBeInTheDocument();
+    expect(view.container.querySelector(".ui-activity")).not.toBeInTheDocument();
     view.unmount();
     renderEditor(artifact, "canvas-1", client);
     expect(screen.getByRole("textbox")).toHaveValue("下一次的想法");
@@ -442,7 +446,7 @@ describe("TextGenerationEditor", () => {
       expect(body).toEqual({ prompt: "补成三段", expectedArtifactVersion: 7, expectedCurrentVersionId: "version-2" }),
     );
     expect(key).toBeTruthy();
-    expect(await screen.findByText("正在生成文字…")).toBeInTheDocument();
+    expect(await screen.findByText("排队中")).toBeInTheDocument();
   });
 
   it("explains when a finished result stays in history after a concurrent edit", async () => {
@@ -490,6 +494,18 @@ describe("TextGenerationEditor", () => {
     expect(await screen.findByText("生成完成；卡片内容已变化，结果保存在版本历史中。")).toBeInTheDocument();
   });
 
+  it.each(["RUNNING", "SUBMITTING", "WAITING_PROVIDER"] as const)(
+    "shows one generation indicator for %s while keeping existing content",
+    async status => {
+      configuredTasks(() => [task(status)]);
+      const { container } = renderEditor();
+      expect(await screen.findByText("正在生成文字…")).toBeVisible();
+      expect(container.querySelectorAll(".ui-activity")).toHaveLength(1);
+      expect(container.querySelector('[data-task-phase="generating"]')).toHaveAttribute("data-animated", "true");
+      expect(artifact.resourceDefaultVersion?.content).toEqual({ format: "PLAIN_TEXT", text: "现有正文" });
+    },
+  );
+
   it.each(["UNKNOWN", "BLOCKED", "CANCELED"] as const)("shows %s without a generating indicator", async status => {
     server.use(
       http.get("/api/v1/settings/llm", () => HttpResponse.json({ configured: false })),
@@ -498,9 +514,10 @@ describe("TextGenerationEditor", () => {
         HttpResponse.json([task(status)]),
       ),
     );
-    renderEditor();
+    const { container } = renderEditor();
     const message = status === "UNKNOWN" ? "结果未知" : status === "BLOCKED" ? "已阻断" : "本次文字生成已取消。";
     expect(await screen.findByText(message)).toBeVisible();
     expect(screen.queryByText("正在生成文字…")).not.toBeInTheDocument();
+    expect(container.querySelector(".ui-activity")).not.toBeInTheDocument();
   });
 });

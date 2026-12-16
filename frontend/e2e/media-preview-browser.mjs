@@ -663,6 +663,8 @@ try {
             return {
               name: element.getAttribute("aria-label"),
               visible: width > 0 && height > 0,
+              shortWaitIndicators: element.querySelectorAll(".ui-activity--loading").length,
+              steadyText: element.querySelector(".canvas-loading-state__label").getAnimations().length === 0,
               hasImage: Boolean(element.closest(".media-preview-state").querySelector("img")),
               hasError: Boolean(document.querySelector(alert)),
             };
@@ -672,7 +674,14 @@ try {
         );
         assert.deepEqual(
           feedback,
-          { name: "正在加载预览", visible: true, hasImage: false, hasError: false },
+          {
+            name: "正在加载预览",
+            visible: true,
+            shortWaitIndicators: 1,
+            steadyText: true,
+            hasImage: false,
+            hasError: false,
+          },
           `The pending ${kind} shows named loading feedback`,
         );
         await screenshot(`loading-${kind}`);

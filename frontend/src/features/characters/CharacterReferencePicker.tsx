@@ -1,3 +1,5 @@
+import { ActivityIndicator } from "../../shared/ui/ActivityIndicator";
+import { LoadingState } from "../../shared/ui/LoadingState";
 import { UserCircle } from "../../shared/ui/icons";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
@@ -81,7 +83,7 @@ export function CharacterReferencePicker({
           <Input id={`${id}-search`} value={search} onChange={event => setSearch(event.target.value)} />
         </Field>
       </FieldGroup>
-      {loading ? <p role="status">{t("common.loading")}</p> : null}
+      {loading ? <LoadingState compact label={t("common.loading")} /> : null}
       {error ? (
         <Alert variant="destructive">
           <AlertDescription>
@@ -200,7 +202,7 @@ export function CharacterReferenceImage({
       role="img"
       aria-label={pending ? t("common.loading") : t("characterNode.previewUnavailable")}
     >
-      <UserCircle aria-hidden="true" />
+      {pending ? <ActivityIndicator animated={false} /> : <UserCircle aria-hidden="true" />}
       <span>{pending ? t("common.loading") : t("characterNode.previewUnavailable")}</span>
     </div>
   );

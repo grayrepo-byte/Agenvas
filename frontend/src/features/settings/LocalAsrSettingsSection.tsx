@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { ApiError } from "../../shared/api/client";
 import { t, useLocale } from "../../shared/i18n";
+import { LoadingState } from "../../shared/ui/LoadingState";
 import { Notice, Panel, StatusBadge } from "../../shared/ui/PagePrimitives";
 import { Button } from "../../shared/ui/primitives/button";
 import { Switch } from "../../shared/ui/primitives/switch";
@@ -83,9 +84,13 @@ export function LocalAsrSettingsSection({ enabled }: { enabled: boolean }) {
         title={t("localAsr.title")}
         description={t("localAsr.description")}
         actions={
-          <StatusBadge tone={data?.readiness === "AVAILABLE" ? "success" : "neutral"}>
-            {data ? t(readinessKey[data.readiness]) : t("localAsr.loading")}
-          </StatusBadge>
+          data ? (
+            <StatusBadge tone={data.readiness === "AVAILABLE" ? "success" : "neutral"}>
+              {t(readinessKey[data.readiness])}
+            </StatusBadge>
+          ) : settings.isLoading ? (
+            <LoadingState compact label={t("localAsr.loading")} />
+          ) : null
         }
       >
         <div className="ui-stack">

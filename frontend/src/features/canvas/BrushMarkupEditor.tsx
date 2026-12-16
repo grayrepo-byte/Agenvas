@@ -1,3 +1,4 @@
+import { LoadingState } from "@/shared/ui/LoadingState";
 import { createClientId } from "../../shared/lib/clientId";
 import { Range } from "../../shared/ui/Range";
 import {
@@ -469,9 +470,9 @@ export function BrushMarkupEditor(props: {
           </div>
         </div>
         {!ready && !error ? (
-          <p role="status" className="markup-status">
-            {t("image.markupEditor.imageLoading")}
-          </p>
+          <div className="markup-status">
+            <LoadingState compact label={t("image.markupEditor.imageLoading")} />
+          </div>
         ) : null}
         {error ? (
           <p role="alert" className="markup-error">

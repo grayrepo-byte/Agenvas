@@ -286,7 +286,7 @@ export function McpTokensSection({ enabled, userId }: { enabled: boolean; userId
             </FieldSet>
           </FieldGroup>
           <div className="ui-form-actions">
-            <Button type="submit" disabled={unavailable || !name.trim() || created !== null}>
+            <Button type="submit" loading={creating} disabled={unavailable || !name.trim() || created !== null}>
               {creating ? t("mcp.tokens.creating") : t("mcp.tokens.create")}
             </Button>
           </div>
@@ -349,6 +349,7 @@ export function McpTokensSection({ enabled, userId }: { enabled: boolean; userId
                           variant="outline"
                           size="sm"
                           type="button"
+                          loading={revoking === token.id}
                           disabled={unavailable || !status.active}
                           aria-label={t("mcp.tokens.revokeNamed", { "0": token.name })}
                           onClick={() => {

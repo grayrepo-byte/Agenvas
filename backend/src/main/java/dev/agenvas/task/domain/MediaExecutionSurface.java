@@ -2,7 +2,7 @@ package dev.agenvas.task.domain;
 
 /** Accepted media explicitly chooses whether results may be projected onto a canvas. */
 public enum MediaExecutionSurface {
-    CANVAS, IMAGE_STUDIO, VIDEO_STUDIO;
+    CANVAS, IMAGE_STUDIO, VIDEO_STUDIO, COMIC_DRAMA;
 
     public static final String PROPERTY = "executionSurface";
 
@@ -14,7 +14,11 @@ public enum MediaExecutionSurface {
         return VIDEO_STUDIO.name().equals(task.input().path(PROPERTY).asText());
     }
 
+    public static boolean isComicDrama(Task task) {
+        return COMIC_DRAMA.name().equals(task.input().path(PROPERTY).asText());
+    }
+
     public static boolean isStudio(Task task) {
-        return isImageStudio(task) || isVideoStudio(task);
+        return isImageStudio(task) || isVideoStudio(task) || isComicDrama(task);
     }
 }

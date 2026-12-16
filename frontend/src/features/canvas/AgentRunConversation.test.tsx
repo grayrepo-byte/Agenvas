@@ -272,6 +272,13 @@ describe("AgentRunConversation", () => {
     expect(screen.queryByText(/项操作/)).not.toBeInTheDocument();
   });
 
+  it("keeps queued runs still once the message history has loaded", async () => {
+    mockConversation([]);
+    mountConversation("QUEUED", true);
+    expect(screen.getByText("等待开始")).toBeVisible();
+    await waitFor(() => expect(document.querySelector(".ui-activity")).not.toBeInTheDocument());
+  });
+
   it("shows actual actions and media states without first-attempt filler", async () => {
     mockConversation(
       [
@@ -285,6 +292,8 @@ describe("AgentRunConversation", () => {
     expect(await screen.findByText("已读取参考图片")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText("2 项操作")).toBeInTheDocument());
     expect(taskSummary("生成图片").getByText("运行中")).toBeInTheDocument();
+    expect(document.querySelectorAll(".agent-run-conversation .ui-activity")).toHaveLength(1);
+    expect(document.querySelector(".agent-chat-run-status .ui-activity")).toBeInTheDocument();
     expect(screen.queryAllByText("AI 回复")).toHaveLength(0);
     expect(screen.queryByText(/第 1 次尝试/)).not.toBeInTheDocument();
   });
@@ -552,6 +561,7 @@ describe("AgentRunConversation", () => {
     expect(taskSummary("已读取可用能力").getByText("查看媒体能力")).toBeInTheDocument();
     expect(taskSummary("已提交生成审批").getByText("提出媒体生成")).toBeInTheDocument();
     expect(taskSummary("音频生成").getByText("未知")).toBeInTheDocument();
+    expect(document.querySelector(".agent-chat-run-status .ui-activity")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "重试" })).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /Reasoning|Search|思考/ })).not.toBeInTheDocument();
   });

@@ -1,9 +1,13 @@
 /* Workbench section labels share the current canvas chrome, controls and prompt
    sizing. The current floating navigation and measured editor own their layout. */
 .workspace-shell .studio-editor-title {
-  color: var(--ui-text-secondary);
-  font-size: var(--ui-text-sm);
+  color: var(--ui-text);
+  font-size: var(--ui-text-md);
   font-weight: 600;
+}
+.workspace-shell .studio-editor-title:has(+ .media-draft-tab) {
+  padding-inline-end: var(--ui-space-3);
+  border-inline-end: 1px solid var(--ui-canvas-glass-border);
 }
 .workspace-shell .studio-result-label {
   color: var(--ui-text-muted);

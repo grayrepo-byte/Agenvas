@@ -1,3 +1,4 @@
+import { LoadingState } from "@/shared/ui/LoadingState";
 import { mediaDisplayName } from "../../shared/mediaDisplayNames";
 import { Input } from "../../shared/ui/primitives/input";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "../../shared/ui/primitives/field";
@@ -113,7 +114,7 @@ export function VideoOperationPanel({
       }
     >
       {functions.isPending || settings.isPending ? (
-        <p role="status">{t("app.pageLoading")}</p>
+        <LoadingState compact label={t("app.pageLoading")} />
       ) : functions.error || settings.error ? (
         <p role="alert">
           {(functions.error ?? settings.error)?.message}

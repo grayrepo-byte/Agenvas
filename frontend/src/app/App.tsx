@@ -3,10 +3,11 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes, matchRoutes, useLocation } from "react-router";
 import { useVideoStudioDraftStore } from "../features/video-studio/videoStudioDraft";
+import { useDramaComposerStore } from "../features/comic-drama/dramaComposerDraft";
 import { useImageStudioDraftStore } from "../features/image-studio/imageStudioDraft";
 import { createQueryClient } from "./queryClient";
 import { PageErrorBoundary } from "./PageErrorBoundary";
-import { LoadingState } from "../shared/ui/LoadingState";
+import { PageLoadingState } from "../shared/ui/LoadingState";
 import "../shared/ui/PageTheme.css";
 
 /** Each route loads only its own screen; React Flow stays out of auth and list bundles. */
@@ -27,6 +28,12 @@ const ProjectsPage = lazy(() =>
 );
 const ProjectWorkspacePage = lazy(() =>
   import("../features/canvas/ProjectWorkspacePage").then(module => ({ default: module.ProjectWorkspacePage })),
+);
+const ComicDramaGallery = lazy(() =>
+  import("../features/comic-drama/ComicDramaGallery").then(module => ({ default: module.ComicDramaGallery })),
+);
+const ComicDramaPage = lazy(() =>
+  import("../features/comic-drama/ComicDramaPage").then(module => ({ default: module.ComicDramaPage })),
 );
 const LlmSettingsPage = lazy(() =>
   import("../features/settings/LlmSettingsPage").then(module => ({ default: module.LlmSettingsPage })),
@@ -72,6 +79,7 @@ function RouteQueryScope() {
   useEffect(() => {
     if (authentication) {
       useVideoStudioDraftStore.getState().clear();
+      useDramaComposerStore.getState().clear();
       useImageStudioDraftStore.getState().clear();
     }
   }, [authentication]);
@@ -92,13 +100,7 @@ function AppRoutes() {
   const location = useLocation();
   return (
     <PageErrorBoundary resetKey={location.pathname}>
-      <Suspense
-        fallback={
-          <main className="app-page flex items-center justify-center">
-            <LoadingState label={t("app.pageLoading")} />
-          </main>
-        }
-      >
+      <Suspense fallback={<PageLoadingState label={t("app.pageLoading")} />}>
         <Routes>
           <Route path="/setup" element={<SetupPage />} />
           <Route path="/login" element={<LoginPage />} />
@@ -117,6 +119,8 @@ function AppRoutes() {
           <Route path="/settings/logs" element={<SystemLogsPage />} />
           <Route path="/settings/calls" element={<CallLogsPage />} />
           <Route path="/projects/:projectId" element={<ProjectWorkspacePage />} />
+          <Route path="/drama-studio" element={<ComicDramaGallery />} />
+          <Route path="/drama-studio/:projectId" element={<ComicDramaPage />} />
           <Route path="/" element={<Navigate to="/setup" replace />} />
           <Route path="*" element={<Navigate to="/setup" replace />} />
         </Routes>

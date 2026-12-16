@@ -1,0 +1,3220 @@
+/* An episode is a full-screen workspace. Only the manuscript and the episode list scroll. */
+.app-page.app-shell--drama-editor {
+  display: block;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--ui-photo-backdrop);
+}
+.app-shell--drama-editor > .app-page-main,
+.app-shell--drama-editor .comic-drama-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+}
+.app-shell--drama-editor .comic-drama-page > :not(.drama-editor) {
+  align-self: center;
+  margin: 22px;
+}
+.drama-editor[data-slot="tabs"] {
+  --drama-side: clamp(208px, 16.3vw, 282px);
+  --drama-line: color-mix(in srgb, var(--ui-border) 68%, transparent);
+  --drama-chrome: var(--ui-bg);
+  --drama-pad: clamp(20px, 2.3vw, 44px);
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  gap: 0;
+  font-variant-numeric: tabular-nums;
+}
+.drama-editor :is(h1, h2, h3, h4, p) {
+  margin: 0;
+}
+.drama-editor :is(h2, h3, h4) {
+  font-size: 14px;
+  font-weight: 560;
+}
+.drama-editor-bar,
+.drama-bar-actions,
+.drama-stage-header,
+.drama-stage-header > div,
+.drama-episode-heading,
+.drama-footer,
+.drama-footer-settings,
+.drama-footer-summary,
+.drama-inspector-title,
+.drama-inspector-title > span,
+.drama-line-heading,
+.drama-line-heading h4,
+.drama-manuscript-heading,
+.drama-direction h3,
+.drama-cut-label,
+.drama-cut-label h3,
+.drama-music,
+.drama-quote-intro > div,
+.drama-cost-kind {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.drama-editor-bar,
+.drama-step-rail,
+.drama-footer {
+  flex: none;
+  background: var(--drama-chrome);
+  border-bottom: 1px solid var(--drama-line);
+}
+.drama-editor-bar {
+  height: 58px;
+  padding: 0 22px 0 14px;
+  gap: 4px;
+}
+.drama-editor-bar .drama-back {
+  font-weight: 550;
+  color: var(--ui-text-secondary);
+}
+.drama-editor-bar .brand-logo--square,
+.drama-editor-bar .brand-logo img {
+  width: 24px;
+}
+.drama-bar-divider {
+  flex: none;
+  width: 13px;
+  color: var(--ui-text-subtle);
+}
+.drama-editor-bar .drama-series-title {
+  flex: 0 1 auto;
+  max-width: 40vw;
+  min-width: 0;
+  font-size: 15px;
+}
+.drama-editor-bar .drama-series-title:disabled {
+  opacity: 1;
+}
+.drama-series-title > span,
+.drama-stage-header > div > span,
+.drama-episode-info > *,
+.drama-frame strong,
+.drama-cut-row strong,
+.drama-delivery-list strong,
+.drama-cost-row strong {
+  min-width: 0;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.drama-series-title > svg {
+  opacity: 0;
+  color: var(--ui-text-muted);
+}
+.drama-series-title:is(:hover, :focus-visible) > svg {
+  opacity: 1;
+}
+.drama-demo-label {
+  white-space: nowrap;
+  border-radius: var(--ui-radius-sm);
+  padding: 2px 6px;
+  background: var(--ui-surface-raised);
+  color: var(--ui-text-muted);
+  font-size: 11px;
+}
+.drama-demo-label > span:last-child {
+  display: none;
+}
+.drama-bar-actions {
+  flex: none;
+  margin-inline-start: auto;
+  gap: 6px;
+}
+.drama-bar-actions [aria-pressed="true"] {
+  color: var(--ui-accent-text);
+  background: var(--ui-accent-subtle);
+}
+.drama-bar-actions .comic-drama-save-state {
+  margin-inline-end: 10px;
+}
+.drama-bar-actions button,
+.drama-stage-header button {
+  color: var(--ui-text-secondary);
+}
+.drama-step-rail {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.drama-step-rail [data-slot="tabs-list"][data-variant="line"] {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  width: max-content;
+  min-width: min(100%, 960px);
+  max-width: none;
+  height: 56px;
+  margin-inline: auto;
+  padding-inline: 18px;
+  border: 0;
+  gap: clamp(18px, 2.3vw, 50px);
+}
+.drama-step-rail [data-slot="tabs-list"][data-variant="line"] > [data-slot="tabs-trigger"] {
+  position: relative;
+  flex: none;
+  height: 100%;
+  gap: 9px;
+  padding-inline: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ui-text-muted);
+}
+.drama-step-rail [data-slot="tabs-trigger"] > span {
+  --ui-activity-size: 15px;
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  font-size: 12px;
+  border: 1px solid var(--ui-border-hover);
+  border-radius: 50%;
+  font-weight: 560;
+  line-height: 1;
+}
+.drama-step-rail [data-slot="tabs-trigger"]:not(:first-child)::before {
+  content: "";
+  position: absolute;
+  width: clamp(12px, 1.4vw, 26px);
+  right: calc(100% + 0.5vw);
+  height: 1px;
+  background: var(--ui-border);
+}
+.drama-step-rail [data-slot="tabs-trigger"][data-ready="true"] > span {
+  border-color: transparent;
+  color: var(--ui-success);
+  background: var(--ui-success-bg);
+}
+.drama-step-rail [data-slot="tabs-list"][data-variant="line"] > [data-slot="tabs-trigger"]:hover {
+  color: var(--ui-text);
+}
+.drama-step-rail [data-slot="tabs-list"][data-variant="line"] > [data-slot="tabs-trigger"][data-state="active"] {
+  color: var(--ui-accent-text);
+}
+.drama-step-rail [data-slot="tabs-trigger"][data-state="active"] > span {
+  background: var(--ui-accent);
+  border-color: var(--ui-accent);
+  color: var(--ui-accent-foreground);
+}
+.drama-step-rail [data-slot="tabs-trigger"][data-running="true"] > span {
+  background: var(--ui-accent-subtle);
+  border-color: transparent;
+  color: var(--ui-accent-text);
+}
+.drama-workspace {
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+  flex: 1;
+}
+.drama-episodes {
+  width: var(--drama-side);
+  flex: none;
+  background: var(--drama-chrome);
+  border-inline-end: 1px solid var(--drama-line);
+  padding: 23px 12px;
+  overflow-y: auto;
+}
+.drama-episode-heading {
+  justify-content: space-between;
+  padding-inline: 10px;
+  margin-bottom: 14px;
+}
+.drama-episode-heading > span {
+  color: var(--ui-text-muted);
+  font-size: 12px;
+}
+.drama-episodes > .ui-select {
+  display: none;
+}
+.drama-episodes ol {
+  display: grid;
+  gap: 6px;
+}
+.drama-episodes li {
+  min-width: 0;
+}
+.drama-episodes li > button {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 12px;
+  text-align: start;
+  padding: 10px;
+  border-radius: var(--ui-radius-md);
+  border: 1px solid transparent;
+}
+.drama-episodes li > button[aria-pressed="true"] {
+  background: var(--ui-accent-subtle);
+  border-color: var(--ui-accent-ring);
+}
+.drama-episode-cover {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  width: 46px;
+  height: 64px;
+  flex: none;
+  border-radius: var(--ui-radius-sm);
+  color: var(--ui-text-subtle);
+  background: var(--ui-surface-raised);
+}
+.drama-episode-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.drama-episode-info {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  line-height: 1.35;
+}
+.drama-episode-info strong {
+  font-weight: 540;
+  font-size: 14px;
+}
+.drama-episode-info > span {
+  color: var(--ui-text-muted);
+  font-size: 11px;
+}
+.drama-episode-info > span:first-child {
+  font-weight: 600;
+  letter-spacing: 0.05em;
+}
+.drama-episode-info[data-draft="true"] {
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: baseline;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.drama-episode-info > time {
+  color: var(--ui-text-muted);
+  font-size: 11px;
+}
+.drama-episodes [aria-pressed="true"] .drama-episode-info > span:first-child {
+  color: var(--ui-accent-text);
+}
+.drama-stage-scroll {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.drama-stage {
+  max-width: 1512px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 22px var(--drama-pad) 24px;
+  margin-inline: auto;
+}
+.drama-stage[data-stage="story"],
+.drama-stage[data-stage="export"] {
+  max-width: 1320px;
+}
+.drama-stage:is([data-stage="outline"], [data-stage="script"]):not([data-advanced="true"]),
+.drama-stage:has(.drama-approval) {
+  max-width: 1100px;
+}
+.drama-stage-header {
+  justify-content: space-between;
+  gap: 16px;
+}
+.drama-stage-header h1 {
+  flex: none;
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.5;
+}
+.drama-stage-header > div {
+  align-items: baseline;
+  gap: 16px;
+}
+.drama-stage-header > div > span {
+  color: var(--ui-text-muted);
+  font-size: 13px;
+}
+.drama-stage-header .drama-shot-summary {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.drama-stage-header button {
+  background: var(--ui-surface);
+}
+.drama-stage-header button[aria-pressed="true"] {
+  color: var(--ui-accent-text);
+}
+.drama-stage-panel {
+  min-width: 0;
+}
+.drama-stage-panel :is([data-slot="input"], [data-slot="textarea"]) {
+  font-size: 14px;
+}
+.drama-stage-panel [data-slot="field"] {
+  min-width: 0;
+  gap: 7px;
+}
+.drama-stage-panel [data-slot="field-label"] {
+  color: var(--ui-text-muted);
+  font-size: 12px;
+}
+.drama-stage-panel [data-slot="textarea"] {
+  resize: vertical;
+  line-height: 1.7;
+}
+.drama-stage-panel :is([data-slot="input"], [data-slot="textarea"]):focus-visible {
+  border-color: var(--ui-accent);
+}
+.drama-preparing {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-height: min(59dvh, 610px);
+  padding-block: 32px;
+  width: min(100%, 540px);
+  margin-inline: auto;
+  text-align: center;
+}
+.drama-preparing > .ui-activity {
+  width: 88px;
+  height: 88px;
+  margin-block-end: 18px;
+}
+.drama-planned-shots {
+  margin-block-start: 10px;
+  color: var(--ui-accent-text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+.drama-preparing h2 {
+  text-wrap: balance;
+  font-size: clamp(18px, 2vw, 22px);
+  font-weight: 600;
+}
+.drama-preparing > p {
+  color: var(--ui-text-muted);
+  margin-block-start: 8px;
+  font-size: 14px;
+}
+.drama-preparing-source {
+  margin-block-start: 35px;
+  width: 100%;
+  border-block-start: 1px solid var(--drama-line);
+  padding-block: 20px;
+  text-align: start;
+  min-width: 0;
+}
+.drama-preparing-source > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--ui-text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.drama-preparing-source strong {
+  color: var(--ui-accent-text);
+  font-weight: 500;
+}
+.drama-preparing-source > p {
+  font-size: 15px;
+  line-height: 1.85;
+  margin-block-start: 12px;
+  word-break: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.drama-waiting-stage {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 12px;
+  justify-content: center;
+  padding: 40px 16px;
+  min-height: 46vh;
+  color: var(--ui-text-muted);
+  text-align: center;
+}
+.drama-waiting-stage > svg {
+  width: 46px;
+  height: 46px;
+  color: var(--ui-text-subtle);
+  margin-bottom: 4px;
+}
+.drama-waiting-stage h2 {
+  font-size: 18px;
+  color: var(--ui-text);
+}
+.drama-waiting-stage > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ui-accent-text);
+  font-size: 13px;
+}
+.drama-footer {
+  justify-content: space-between;
+  min-height: 72px;
+  padding: 12px var(--drama-pad) max(12px, env(safe-area-inset-bottom));
+  gap: 20px;
+  border-bottom: 0;
+  border-top: 1px solid var(--ui-border);
+}
+.drama-footer-settings {
+  gap: 6px;
+  flex: none;
+}
+.drama-footer-settings > button {
+  color: var(--ui-text-secondary);
+}
+.drama-footer-summary {
+  flex: 1;
+  justify-content: flex-end;
+  color: var(--ui-text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.drama-footer-summary > svg {
+  color: var(--ui-success);
+}
+.drama-footer-summary[role="alert"] > svg {
+  color: var(--ui-danger);
+}
+.drama-footer-summary[role="alert"] {
+  overflow-wrap: anywhere;
+}
+.drama-footer[data-running="true"] .drama-footer-summary {
+  color: var(--ui-text-secondary);
+}
+.drama-footer-summary [data-slot="progress"] {
+  height: 4px;
+  width: clamp(80px, 12vw, 180px);
+  background: var(--ui-border);
+}
+.drama-footer-summary [data-slot="progress-indicator"] {
+  background: var(--ui-accent);
+}
+.drama-footer .drama-next {
+  min-width: 136px;
+  gap: 16px;
+  font-size: 14px;
+  font-weight: 580;
+}
+
+/* Story, episode cards and dialogue share the same reading measure. */
+.drama-writing-layout,
+.drama-board-main,
+.drama-cut,
+.drama-deliveries {
+  display: grid;
+  align-items: stretch;
+  gap: 20px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) clamp(324px, 31vw, 480px);
+}
+.drama-writing-layout {
+  grid-template-columns: minmax(0, 1fr) clamp(290px, 28vw, 378px);
+}
+.drama-manuscript,
+.drama-direction,
+.drama-outline-row,
+.drama-scene,
+.drama-shot-panel,
+.drama-cut-inspector,
+.drama-cut-preview,
+.drama-price-summary,
+.drama-quote-list,
+.drama-delivery-list > article {
+  min-width: 0;
+  border-radius: var(--ui-radius-lg);
+  border: 1px solid var(--drama-line);
+  background: var(--ui-surface);
+}
+.drama-stage-panel .drama-manuscript {
+  display: flex;
+  flex-direction: column;
+  min-height: clamp(440px, calc(100dvh - 306px), 900px);
+  padding: 20px clamp(20px, 2.4vw, 36px);
+}
+.drama-manuscript-heading {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--ui-border);
+}
+.drama-manuscript-heading > svg {
+  flex: none;
+  width: 21px;
+  height: 21px;
+  color: var(--ui-accent-text);
+}
+.drama-manuscript-heading .ui-select {
+  width: 32%;
+}
+.drama-manuscript-heading [data-slot="input"],
+.drama-stage-panel .drama-inline-title[data-slot="input"] {
+  flex: 1;
+  font-size: 17px;
+  font-weight: 580;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ui-text);
+}
+.drama-stage-panel .drama-story-page[data-slot="textarea"] {
+  flex: 1;
+  margin-block: 16px 0;
+  resize: none;
+  field-sizing: fixed;
+  width: 100%;
+  padding: 8px 2px;
+  line-height: 2.05;
+  font-size: 16px;
+  color: var(--ui-text-secondary);
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.drama-direction {
+  display: flex;
+  flex-direction: column;
+  align-self: start;
+  gap: 19px;
+  padding: 22px;
+}
+.drama-direction h3 svg {
+  width: 17px;
+  height: 17px;
+  color: var(--ui-accent-text);
+}
+.drama-direction [data-slot="textarea"] {
+  min-height: 112px;
+}
+.drama-screenplay,
+.drama-outlines {
+  display: grid;
+  gap: 16px;
+}
+.drama-outline-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr) 102px;
+  align-items: start;
+  gap: 22px;
+  padding: 22px 26px;
+}
+.drama-outline-id {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  padding-top: 6px;
+  gap: 10px;
+}
+.drama-outline-id > strong,
+.drama-scene-heading > span {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ui-accent-text);
+}
+.drama-outline-id > button {
+  margin-inline-start: -5px;
+  color: var(--ui-text-muted);
+}
+.drama-outline-fields {
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+}
+.drama-outline-fields > [data-slot="textarea"] {
+  line-height: 1.9;
+  color: var(--ui-text-secondary);
+  font-size: 15px;
+  field-sizing: content;
+  max-height: 40vh;
+  min-height: 66px;
+}
+.drama-outline-fields > [data-slot="field"] {
+  padding-inline: 8px;
+}
+.drama-outline-fields > [data-slot="field"] textarea {
+  min-height: 64px;
+  height: 68px;
+}
+.drama-add {
+  width: 100%;
+  border-style: dashed;
+  color: var(--ui-text-secondary);
+  min-height: 44px;
+}
+.drama-scene {
+  display: flex;
+  flex-direction: column;
+  padding: 20px 24px;
+  gap: 14px;
+}
+.drama-scene > button {
+  align-self: flex-start;
+  color: var(--ui-accent-text);
+}
+.drama-scene-heading {
+  display: grid;
+  align-items: center;
+  gap: 10px;
+  grid-template-columns: max-content minmax(120px, 1fr) minmax(100px, 20%) minmax(100px, 18%);
+}
+.drama-scene-heading input:not(.drama-inline-title) {
+  font-size: 13px;
+}
+.drama-script-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.drama-script-beat {
+  display: grid;
+  grid-template-columns: minmax(80px, max-content) minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding-block: 6px;
+}
+.drama-script-beat > span {
+  color: var(--ui-text-muted);
+  padding: 9px 8px;
+  font-size: 13px;
+}
+.drama-script-beat .drama-scene-action[data-slot="textarea"] {
+  resize: none;
+  field-sizing: content;
+  height: auto;
+  min-height: 36px;
+  max-height: 40vh;
+  padding-block: 6px;
+  line-height: 1.8;
+  font-size: 14px;
+  color: var(--ui-text-secondary);
+}
+.drama-script-line {
+  display: grid;
+  grid-template-columns: minmax(80px, auto) minmax(90px, 15%) minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 10px 0;
+  border-top: 1px solid var(--ui-border);
+}
+.drama-script-line .ui-select {
+  width: max-content;
+  margin-top: 3px;
+}
+.drama-script-line[data-kind="NARRATION"] textarea {
+  grid-column: 2/-1;
+  color: var(--ui-text-secondary);
+}
+.drama-script-line :is([data-slot="textarea"], [data-slot="input"]) {
+  min-height: 36px;
+  height: auto;
+}
+.drama-script-line textarea {
+  field-sizing: content;
+  resize: none;
+  max-height: 32vh;
+}
+.drama-script-line input {
+  font-weight: 520;
+  color: var(--ui-kind-audio);
+}
+.drama-script-line [data-slot="select-trigger"] {
+  color: var(--ui-text-muted);
+}
+.drama-script-line[data-kind="NARRATION"] [data-slot="select-trigger"] {
+  color: var(--ui-kind-audio);
+}
+
+/* The image is always shown uncropped on the monitor. Thumbnails deliberately fill their frames. */
+.drama-board {
+  --drama-film-height: clamp(96px, 13dvh, 154px);
+  --drama-monitor: clamp(423px, calc(100dvh - 317px - var(--drama-film-height)), 930px);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.drama-board[data-visuals="false"] {
+  --drama-monitor: clamp(435px, calc(100dvh - 288px), 1000px);
+}
+.drama-screen,
+.drama-final-screen {
+  display: grid;
+  place-items: center;
+  position: relative;
+  background: var(--ui-video-output-background);
+  border-radius: var(--ui-radius-lg);
+  border: 1px solid var(--drama-line);
+  min-width: 0;
+  overflow: hidden;
+  height: var(--drama-monitor);
+}
+.drama-screen > :is(img, video),
+.drama-final-screen > video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.drama-screen > svg,
+.drama-frame-empty > svg,
+.drama-final-screen > div > svg {
+  width: 36px;
+  height: 36px;
+  color: var(--ui-text-subtle);
+}
+.drama-frame-empty,
+.drama-final-screen > div {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  color: var(--ui-text-muted);
+  font-size: 13px;
+}
+.drama-final-screen > .drama-final-rendering > .ui-activity {
+  width: 90px;
+  height: 90px;
+}
+.drama-final-rendering p {
+  font-weight: 550;
+  font-size: 17px;
+}
+.drama-final-rendering span {
+  font-size: 13px;
+  opacity: 0.8;
+}
+
+.drama-frame-number,
+.drama-screen .drama-frame-zoom,
+.drama-screen .drama-frame-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  position: absolute;
+  background: color-mix(in srgb, var(--ui-surface-raised) 66%, transparent);
+  backdrop-filter: blur(8px);
+  color: var(--ui-media-overlay-foreground);
+}
+.drama-frame-number {
+  top: 16px;
+  left: 16px;
+  border-radius: var(--ui-radius-sm);
+  padding: 5px 9px;
+  font-size: 12px;
+}
+.drama-frame-number svg {
+  width: 16px;
+  height: 16px;
+}
+.drama-screen .drama-frame-zoom {
+  top: 16px;
+  right: 16px;
+}
+.drama-screen .drama-frame-nav {
+  top: calc(50% - 18px);
+  border-radius: 50%;
+}
+.drama-screen .drama-frame-nav[data-direction="-1"] {
+  left: 16px;
+}
+.drama-screen .drama-frame-nav[data-direction="1"] {
+  right: 16px;
+}
+.drama-screen .drama-frame-nav:disabled {
+  opacity: 0.25;
+}
+.drama-screen button:hover {
+  background: var(--ui-hover);
+}
+.drama-rewrite-dialog .drama-rewrite-scope {
+  width: 100%;
+  min-width: 0;
+}
+.drama-rewrite-scope > button {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--ui-control-field-height);
+  height: auto;
+  font-size: 13px;
+  padding-block: 7px;
+  white-space: normal;
+}
+.drama-rewrite-target {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  padding: 12px;
+}
+.drama-rewrite-target img {
+  flex: none;
+  width: 56px;
+  height: 76px;
+  object-fit: cover;
+  border-radius: var(--ui-radius-sm);
+}
+.drama-rewrite-target > div {
+  min-width: 0;
+}
+.drama-rewrite-target :is(strong, p) {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.65;
+}
+.drama-rewrite-target strong {
+  display: block;
+  font-weight: 550;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.drama-rewrite-target p {
+  margin: 3px 0 0;
+  max-height: 5em;
+  overflow-y: auto;
+  color: var(--ui-text-secondary);
+  font-size: 13px;
+}
+.drama-shot-panel {
+  display: grid;
+  gap: 15px;
+  align-content: start;
+  width: 100%;
+  height: var(--drama-monitor);
+  overflow-y: auto;
+  padding: 20px 22px;
+}
+.drama-inspector-title,
+.drama-line-heading {
+  justify-content: space-between;
+}
+.drama-inspector-title {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.drama-inspector-title > span:first-child {
+  font-size: 16px;
+  font-weight: 580;
+}
+.drama-inspector-title > span:last-child:not(:first-child) {
+  gap: 4px;
+  color: var(--ui-warning);
+  font-size: 12px;
+}
+.drama-inspector-title > span[data-current="true"]:last-child:not(:first-child) {
+  color: var(--ui-success);
+}
+.drama-inspector-title svg {
+  width: 15px;
+  height: 15px;
+}
+.drama-shot-pair {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1.3fr) minmax(100px, 1fr);
+}
+.drama-shot-panel textarea {
+  min-height: 78px;
+  height: clamp(78px, 10vh, 140px);
+}
+.drama-line-heading {
+  border-top: 1px solid var(--ui-border);
+  padding-top: 12px;
+}
+.drama-line-heading h4 {
+  font-size: 13px;
+}
+.drama-line-heading h4 svg {
+  color: var(--ui-kind-audio);
+  width: 16px;
+}
+.drama-line-heading button {
+  color: var(--ui-accent-text);
+}
+.drama-quiet {
+  font-size: 13px;
+  color: var(--ui-text-muted);
+}
+.drama-line-review {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+}
+.drama-line-review p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.7;
+}
+.drama-line-review strong {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ui-kind-audio);
+  margin-inline-end: 10px;
+}
+.drama-shot-panel .drama-retake-hint {
+  margin-top: -6px;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--ui-warning);
+}
+.drama-track {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.drama-track .audio-player {
+  flex: 1 1 165px;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 0;
+  overflow: visible;
+}
+.drama-track :is(.audio-player-controls, .audio-player-details) {
+  display: contents;
+}
+.drama-track .audio-player-play {
+  width: 32px;
+  height: 32px;
+  color: var(--ui-kind-audio);
+}
+.drama-track .audio-player-title,
+.drama-track .audio-player-meta .canvas-loading-state {
+  display: none;
+}
+.drama-track .audio-player-meta {
+  grid-area: 1 / 3;
+}
+.drama-track .audio-player-progress {
+  grid-area: 1 / 2;
+  margin: 0;
+}
+.drama-track .audio-player-waveform {
+  height: 32px;
+  gap: 2px;
+}
+.drama-track .audio-player-waveform span {
+  background: color-mix(in srgb, var(--ui-kind-audio) 42%, transparent);
+}
+.drama-track .audio-player-waveform .is-played {
+  background: var(--ui-kind-audio);
+}
+.drama-track .audio-player > :is(small, .audio-player-error) {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.drama-cast-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.drama-cast-controls .ui-select {
+  flex: 1;
+  min-width: 0;
+}
+.drama-cast-controls > button {
+  flex: none;
+}
+.app-page.drama-voice-preview {
+  min-height: 0;
+}
+
+.drama-line-review small {
+  color: var(--ui-warning);
+}
+.app-page.drama-linked-lines {
+  min-height: 0;
+  width: min(366px, calc(100vw - 32px));
+  max-height: min(400px, var(--radix-popover-content-available-height));
+  gap: 10px;
+  overflow: auto;
+  background: var(--ui-surface-raised);
+}
+.drama-linked-lines label {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  overflow-wrap: anywhere;
+}
+.drama-linked-lines [data-slot="checkbox"] {
+  margin-top: 3px;
+}
+.app-page.drama-lightbox {
+  min-height: 0;
+  max-width: min(96vw, 1100px);
+  padding: 20px;
+  background: var(--ui-bg);
+}
+.drama-lightbox > :is(img, video) {
+  width: 100%;
+  height: calc(92dvh - 94px);
+  object-fit: contain;
+}
+.drama-filmstrip {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-width: 0;
+  overflow: auto;
+  padding: 3px;
+}
+.drama-filmstrip .drama-frame,
+.drama-filmstrip .drama-add-frame {
+  flex: none;
+  height: var(--drama-film-height);
+  width: calc(var(--drama-film-height) * 0.88);
+  padding: 0;
+  position: relative;
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  color: var(--ui-text-muted);
+  overflow: hidden;
+}
+.drama-filmstrip .drama-frame:is(:hover, :focus-visible) {
+  border-color: var(--ui-border-strong);
+}
+.drama-filmstrip .drama-frame[aria-pressed="true"] {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 1px;
+  border-color: transparent;
+  background: var(--ui-accent-subtle);
+  color: var(--ui-text);
+}
+.drama-filmstrip .drama-frame :is(img, video) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.drama-filmstrip .drama-frame > svg {
+  width: 24px;
+  height: 24px;
+}
+.drama-filmstrip .drama-add-frame {
+  border-style: dashed;
+}
+.drama-filmstrip .drama-add-frame svg {
+  width: 22px;
+  height: 22px;
+}
+.drama-board[data-visuals="true"] .drama-frame :is(span, time) {
+  position: absolute;
+  font-size: 11px;
+  line-height: 17px;
+  font-weight: 520;
+  padding-inline: 5px;
+  background: color-mix(in srgb, var(--ui-media-scrim) 65%, transparent);
+  color: var(--ui-media-overlay-foreground);
+  border-radius: 4px;
+}
+.drama-board[data-visuals="true"] .drama-frame > span {
+  left: 6px;
+  top: 6px;
+}
+.drama-board[data-visuals="true"] .drama-frame[data-retake="true"] > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--ui-media-scrim);
+}
+.drama-frame[data-retake="true"] > span::after {
+  content: "";
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ui-warning);
+}
+.drama-board[data-visuals="true"] .drama-frame > time {
+  right: 6px;
+  bottom: 6px;
+}
+.drama-board[data-visuals="false"] .drama-filmstrip {
+  flex-direction: column;
+  height: var(--drama-monitor);
+  gap: 12px;
+}
+.drama-board[data-visuals="false"] .drama-filmstrip button {
+  width: 100%;
+  height: auto;
+  min-height: 54px;
+  padding: 16px;
+  text-align: start;
+}
+.drama-board[data-visuals="false"] .drama-frame {
+  gap: 14px;
+  align-items: flex-start;
+}
+.drama-board[data-visuals="false"] .drama-frame > svg {
+  display: none;
+}
+.drama-board[data-visuals="false"] .drama-frame div {
+  flex: 1;
+  min-width: 0;
+}
+.drama-board[data-visuals="false"] .drama-frame :is(time, span) {
+  color: var(--ui-text-muted);
+  font-size: 12px;
+}
+.drama-board[data-visuals="false"] .drama-frame > span {
+  color: var(--ui-accent-text);
+}
+.drama-shot-heading {
+  display: flex;
+  align-items: center;
+  min-height: 22px;
+  gap: 10px;
+}
+.drama-board[data-visuals="false"] .drama-shot-heading > span {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 28%;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  padding: 2px 6px;
+  border-radius: var(--ui-radius-sm);
+  gap: 4px;
+  color: var(--ui-text-secondary);
+  background: color-mix(in srgb, var(--ui-text) 6%, transparent);
+  white-space: nowrap;
+}
+.drama-board[data-visuals="false"] .drama-shot-heading > span:has(svg) {
+  flex: none;
+  color: var(--ui-kind-audio);
+  background: transparent;
+  padding-inline: 0;
+}
+.drama-frame strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 550;
+  color: var(--ui-text);
+}
+.drama-frame p {
+  display: -webkit-box;
+  margin-top: 7px;
+  color: var(--ui-text-secondary);
+  font-size: 13px;
+  line-height: 1.75;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+
+/* The contact sheet reflects the actual approved batch, including future and completed tasks. */
+.drama-live {
+  display: grid;
+  min-width: 0;
+  gap: 24px;
+}
+.drama-live > p {
+  color: var(--ui-text-secondary);
+  font-size: 14px;
+}
+.drama-live-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 32px;
+}
+.drama-live-columns[data-paired="true"] {
+  grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr);
+}
+.drama-live-columns > section {
+  min-width: 0;
+}
+.drama-live header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 14px;
+}
+.drama-live h3 {
+  font-size: 16px;
+}
+.drama-live header span {
+  font-size: 12px;
+  color: var(--ui-text-muted);
+}
+.drama-live-frames {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(144px, 100%), 1fr));
+  gap: 20px 14px;
+}
+.drama-live .drama-live-frame {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 0;
+  text-align: start;
+  min-width: 0;
+  white-space: normal;
+  gap: 3px;
+  background: transparent;
+  height: auto;
+}
+.drama-live .drama-live-frame:disabled,
+.drama-live .drama-live-voice:disabled {
+  opacity: 1;
+}
+.drama-live-art {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 4/5;
+  position: relative;
+  overflow: hidden;
+  background: var(--ui-surface);
+  border: 1px solid var(--drama-line);
+  border-radius: var(--ui-radius-lg);
+  margin-bottom: 6px;
+}
+.drama-live-art > svg {
+  width: 32px;
+  height: 32px;
+  color: var(--ui-text-subtle);
+}
+.drama-live-art :is(video, img) {
+  position: absolute;
+  inset: 0;
+  object-fit: cover;
+  width: 100%;
+  height: 100%;
+}
+.drama-live-frame:enabled:hover .drama-live-art {
+  border-color: var(--ui-accent);
+}
+.drama-live-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--ui-text-secondary);
+}
+.drama-live-state > svg {
+  width: 14px;
+  height: 14px;
+}
+.drama-live-art .drama-live-state {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  padding: 3px 7px;
+  border-radius: var(--ui-radius-sm);
+  background: color-mix(in srgb, var(--ui-media-scrim) 70%, transparent);
+  backdrop-filter: blur(8px);
+}
+.drama-live-state[data-state="ready"] {
+  color: var(--ui-success);
+}
+.drama-live-state[data-state="active"] {
+  color: var(--ui-accent-text);
+}
+.drama-live-state[data-state="error"] {
+  color: var(--ui-warning);
+}
+.drama-live-title,
+.drama-live strong {
+  display: block;
+  min-width: 0;
+  text-align: start;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.drama-live-title {
+  color: var(--ui-text-muted);
+  font-size: 12px;
+  font-weight: 440;
+}
+.drama-live strong {
+  color: var(--ui-text);
+  font-size: 14px;
+  font-weight: 530;
+}
+.drama-live-voices {
+  display: grid;
+  background: var(--ui-surface);
+  border: 1px solid var(--drama-line);
+  border-radius: var(--ui-radius-lg);
+  min-width: 0;
+}
+.drama-live .drama-live-voice {
+  display: grid;
+  width: 100%;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 15px 16px;
+  text-align: start;
+  min-width: 0;
+  height: auto;
+}
+.drama-live-voice + .drama-live-voice {
+  border-top: 1px solid var(--drama-line);
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+.drama-live-voice > svg {
+  color: var(--ui-kind-audio);
+  width: 20px;
+  height: 20px;
+}
+.drama-live-voice > span:first-of-type {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+}
+@media (max-width: 880px) {
+  .drama-live-columns[data-paired="true"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .drama-live-frames {
+    grid-template-columns: repeat(auto-fill, minmax(min(134px, 100%), 1fr));
+  }
+}
+@media (max-width: 480px) {
+  .drama-live .drama-live-voice {
+    padding: 12px;
+    gap: 9px;
+  }
+  .drama-live-frames {
+    gap: 14px 10px;
+  }
+}
+
+/* Price review, cut and delivery. */
+.drama-approval,
+.drama-delivery-list {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+  min-width: 0;
+}
+.drama-price-summary {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 26px;
+  padding: 24px;
+}
+.drama-price-summary > div:first-child {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ui-text-muted);
+}
+.drama-price-summary strong {
+  color: var(--ui-text);
+  font-size: 22px;
+  line-height: 1.35;
+  font-weight: 580;
+  overflow-wrap: anywhere;
+}
+.drama-price-summary .ui-select {
+  max-width: 100%;
+}
+@media (min-width: 761px) {
+  .drama-price-summary[data-portraits="true"] {
+    grid-template-columns: minmax(160px, 1fr) minmax(180px, 2fr);
+  }
+}
+
+.drama-looks,
+.drama-applied-looks {
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  padding: 14px 20px;
+  background: var(--ui-surface);
+  font-size: 13px;
+}
+
+.drama-looks[data-active="true"] {
+  border-color: var(--ui-accent);
+}
+
+.drama-look-intro,
+.drama-applied-looks,
+.drama-look-options {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+}
+
+.drama-look-intro label,
+.drama-look-option label {
+  width: auto;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.drama-look-intro > strong {
+  color: var(--ui-accent-text);
+  font-weight: 540;
+  overflow-wrap: anywhere;
+}
+.drama-look-intro > span,
+.drama-applied-looks > button > span:nth-child(2) {
+  color: var(--ui-text-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.drama-look-options {
+  display: grid;
+  margin-top: 12px;
+  gap: 8px;
+}
+
+.drama-look-option {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 6px 18px;
+  padding: 6px 10px;
+  min-width: 0;
+  max-width: 100%;
+  background: var(--ui-surface-raised);
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+}
+
+.drama-look-option > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.drama-look-option > div > button {
+  min-width: 0;
+  flex: 1;
+  justify-content: start;
+}
+
+.drama-look-option > div > button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.drama-look-option > div > strong,
+.drama-look-option > div > label {
+  flex: none;
+  max-width: 40%;
+}
+
+.drama-look-option strong,
+.drama-applied-looks > button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.drama-look-option[data-checked="true"] strong {
+  color: var(--ui-accent-text);
+}
+
+.drama-look-option button,
+.drama-look-option summary {
+  font-size: 12px;
+  color: var(--ui-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.drama-look-option details {
+  min-width: 0;
+  max-width: min(32vw, 320px);
+}
+.drama-look-option summary {
+  padding-block: 6px;
+  cursor: pointer;
+}
+
+.drama-look-option summary:hover {
+  color: var(--ui-text);
+}
+
+.drama-look-scope {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  overflow: auto;
+  max-height: 26vh;
+}
+
+.drama-look-scope button {
+  min-width: 0;
+  justify-content: start;
+}
+
+.drama-look-scope strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+
+.drama-applied-looks > button {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 6px 10px;
+}
+
+.drama-applied-looks h3 {
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.drama-portrait-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.drama-portrait-body .drama-look-scope {
+  max-height: 50vh;
+}
+
+.drama-portrait-body > img {
+  display: block;
+  max-height: 50vh;
+  max-width: 100%;
+  margin-inline: auto;
+  border-radius: 10px;
+}
+
+@media (max-width: 620px) {
+  .drama-looks,
+  .drama-applied-looks {
+    padding: 12px;
+  }
+  .drama-look-option {
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .drama-look-option details {
+    max-width: 100%;
+  }
+  .drama-portrait-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .drama-portrait-body > img {
+    max-height: 36vh;
+  }
+  .drama-portrait-body .drama-look-scope {
+    max-height: 18vh;
+  }
+}
+
+.drama-initial-music {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  padding: 8px 18px;
+  border-block: 1px solid var(--ui-border);
+  font-size: 13px;
+  min-width: 0;
+}
+.drama-initial-music > :is(span, div) {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+  gap: 6px;
+}
+.drama-initial-music > span {
+  font-weight: 520;
+}
+.drama-initial-music > span svg {
+  width: 16px;
+  height: 16px;
+  color: var(--ui-text-muted);
+}
+.drama-initial-music [data-slot="select-trigger"] {
+  padding-inline: 6px;
+  font-size: inherit;
+}
+.drama-initial-music small {
+  flex: 1 1 230px;
+  color: var(--ui-text-muted);
+  line-height: 1.55;
+  font-size: 12px;
+}
+.drama-auto-cast {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  padding: 14px 20px;
+  border-inline-start: 2px solid var(--ui-accent);
+  background: var(--ui-surface);
+  font-size: 13px;
+}
+.drama-auto-cast :is(label, div) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+.drama-auto-cast label {
+  gap: 8px;
+  font-weight: 520;
+  cursor: pointer;
+}
+.drama-auto-cast span {
+  color: var(--ui-text-muted);
+  overflow-wrap: anywhere;
+}
+.drama-auto-cast strong {
+  margin-inline-end: 4px;
+  color: var(--ui-accent-text);
+}
+.drama-auto-cast p {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--ui-text-muted);
+}
+.drama-batch-view {
+  display: flex;
+  align-items: center;
+  gap: 10px 18px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.drama-batch-view .ui-select {
+  width: min(100%, 260px);
+  min-width: 0;
+}
+.drama-batch-view > span {
+  font-size: 13px;
+  color: var(--ui-text-muted);
+  line-height: 1.65;
+}
+.drama-quote-intro {
+  display: grid;
+  gap: 5px;
+  margin-top: 8px;
+}
+.drama-quote-intro > div {
+  gap: 14px;
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+.drama-quote-intro .drama-try-one {
+  margin-inline-start: auto;
+}
+.drama-trial {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  background: var(--ui-accent-subtle);
+  padding: 16px;
+  border: 1px solid var(--ui-accent-ring);
+  border-radius: var(--ui-radius-lg);
+}
+.drama-trial > div:not(.drama-trial-player) {
+  min-width: 0;
+  flex: 1 1 260px;
+  display: grid;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+.drama-trial span {
+  color: var(--ui-accent-text);
+  font-size: 12px;
+  font-weight: 560;
+}
+.drama-trial h3 {
+  font-size: 15px;
+}
+.drama-trial p {
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--ui-text-secondary);
+}
+.drama-trial-player {
+  position: relative;
+  max-width: 100%;
+  width: clamp(210px, 28%, 320px);
+  aspect-ratio: 16/9;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: var(--ui-radius-md);
+  background: var(--drama-chrome);
+}
+.drama-trial-player video {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+@media (max-width: 640px) {
+  .drama-trial-player {
+    width: 100%;
+  }
+  .drama-trial {
+    padding: 12px;
+    gap: 12px;
+  }
+}
+.drama-quote-intro h3 {
+  font-size: 16px;
+}
+.drama-quote-intro :is(p, span) {
+  color: var(--ui-text-muted);
+  font-size: 13px;
+}
+.drama-quote-list {
+  overflow: hidden;
+}
+.drama-quote-list > p {
+  padding: 18px;
+}
+.drama-cost-row + .drama-cost-row {
+  border-top: 1px solid var(--ui-border);
+}
+.drama-cost-row summary {
+  display: grid;
+  grid-template-columns: 16px 78px minmax(90px, 14%) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 15px 20px;
+  font-size: 13px;
+  cursor: pointer;
+  color: var(--ui-text-secondary);
+}
+.drama-cost-row summary::-webkit-details-marker {
+  display: none;
+}
+.drama-cost-row summary:hover {
+  background: var(--ui-surface-raised);
+}
+.drama-cost-row summary > span:first-of-type {
+  color: var(--ui-text-muted);
+  font-size: 12px;
+}
+.drama-cost-row summary > strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 510;
+  font-size: 14px;
+  color: var(--ui-text);
+}
+.drama-cost-row summary > svg {
+  width: 14px;
+  height: 14px;
+  color: var(--ui-text-muted);
+}
+.drama-cost-row[open] summary > svg {
+  transform: rotate(90deg);
+}
+.drama-cost-row summary span svg {
+  width: 17px;
+  height: 17px;
+  color: var(--ui-accent-text);
+}
+.drama-cost-row p {
+  padding: 14px 22px 18px 50px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.75;
+  background: var(--ui-field);
+  color: var(--ui-text-secondary);
+}
+.drama-cut,
+.drama-deliveries {
+  --drama-monitor: clamp(445px, calc(100dvh - 286px), 900px);
+  grid-template-columns: minmax(0, 1fr) clamp(360px, 35vw, 590px);
+}
+.drama-cut-preview {
+  background: var(--ui-video-output-background);
+  min-height: var(--drama-monitor);
+}
+.drama-cut-preview .comic-drama-monitor {
+  height: calc(var(--drama-monitor) - 76px);
+  border-radius: 0;
+  border: 0;
+}
+.drama-cut-preview .comic-drama-preview-controls {
+  padding: 0 18px 12px;
+}
+.drama-cut-preview > .ui-notice {
+  margin: 0 16px 12px;
+}
+.drama-cut-inspector {
+  display: flex;
+  flex-direction: column;
+  max-height: var(--drama-monitor);
+  overflow: auto;
+}
+.drama-cut-label {
+  justify-content: space-between;
+  padding: 16px 20px;
+}
+.drama-cut-label svg {
+  width: 18px;
+  height: 18px;
+  color: var(--ui-accent-text);
+}
+.drama-cut-label > span {
+  color: var(--ui-text-muted);
+  font-size: 13px;
+}
+.drama-cut-list {
+  border-block: 1px solid var(--ui-border);
+}
+.drama-cut-row {
+  position: relative;
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) 66px 16px auto;
+  padding: 4px 10px;
+  gap: 5px;
+  color: var(--ui-text-muted);
+}
+.drama-cut-row + .drama-cut-row {
+  border-top: 1px solid var(--drama-line);
+}
+.drama-cut-row[data-active="true"],
+.drama-delivery-list > article[data-active="true"] {
+  background: var(--ui-accent-subtle);
+}
+.drama-cut-row > button,
+.drama-delivery-list article > button {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 12px;
+  min-width: 0;
+  text-align: start;
+}
+.drama-cut-row > button {
+  padding: 6px;
+}
+.drama-cut-row > button :is(video, img) {
+  width: 38px;
+  height: 52px;
+  flex: none;
+  border-radius: 4px;
+  object-fit: cover;
+}
+.drama-cut-row > button span {
+  color: var(--ui-text-muted);
+  font-size: 11px;
+}
+.drama-cut-row strong,
+.drama-delivery-list article strong {
+  font-size: 14px;
+  font-weight: 520;
+}
+.drama-cut-row [data-slot="field-label"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.drama-cut-row > div:last-child {
+  display: flex;
+  flex-direction: column;
+}
+.drama-cut-row input[type="number"] {
+  padding-inline: 6px;
+  color: var(--ui-text);
+}
+.drama-music-settings {
+  padding: 0 18px 16px 20px;
+  display: grid;
+  gap: 10px;
+}
+.drama-music {
+  gap: 16px;
+}
+.drama-smart-mix {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.drama-smart-mix > div {
+  display: flex;
+  align-items: baseline;
+  column-gap: 10px;
+  flex-wrap: wrap;
+}
+.drama-smart-mix [data-slot="field-label"] {
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.drama-smart-mix span[id] {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ui-text-muted);
+}
+.drama-cut-label h3 {
+  min-width: 0;
+}
+.drama-cut-label h3 > span {
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.drama-cut-label h3 > svg {
+  flex: none;
+}
+.drama-music-level {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  gap: 12px;
+  color: var(--ui-text-muted);
+}
+.drama-music-level > svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+.drama-music-level input {
+  min-width: 0;
+  flex: 1;
+}
+.drama-music-level span {
+  min-width: 4ch;
+  text-align: end;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.drama-score-dialog {
+  --ui-dialog-width: 568px;
+}
+.ui-dialog.app-page.drama-score-dialog {
+  max-height: min(740px, calc(100dvh - var(--ui-space-8)));
+}
+.drama-score-dialog .ui-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.drama-score-dialog .ui-dialog-body > * {
+  flex: none;
+}
+.drama-score-library {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.drama-score-library button {
+  justify-content: space-between;
+  padding: 12px 14px;
+  text-align: left;
+  white-space: normal;
+}
+.drama-score-library button > span {
+  display: grid;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+.drama-score-library button strong {
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.4;
+}
+.drama-score-library button small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ui-text-muted);
+}
+.drama-score-library button[aria-pressed="true"] {
+  background: var(--ui-accent-subtle);
+  border-color: var(--ui-accent-ring);
+  color: var(--ui-accent-text);
+}
+.drama-score-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.drama-score-actions button[aria-pressed="true"] {
+  color: var(--ui-accent-text);
+  background: var(--ui-accent-subtle);
+}
+.drama-score-audition {
+  border-radius: var(--ui-radius-md);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-bg);
+}
+.drama-score-audition .audio-player {
+  padding: 12px 16px 8px;
+}
+.drama-score-audition .drama-music-level {
+  padding: 2px 16px 12px;
+}
+@media (max-width: 500px) {
+  .drama-score-library button {
+    padding: 10px;
+    gap: 2px;
+  }
+  .drama-score-library button strong {
+    font-size: 13px;
+  }
+  .drama-music-settings {
+    padding-inline: 14px;
+  }
+  .drama-score-dialog .ui-dialog-body {
+    gap: 12px;
+  }
+}
+.drama-delivery-list {
+  max-height: var(--drama-monitor);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.drama-play-through {
+  padding-inline: 4px;
+  cursor: pointer;
+}
+.drama-delivery-list > article {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+}
+.drama-delivery-list article > button span {
+  color: var(--ui-text-muted);
+  font-size: 12px;
+  flex: none;
+}
+.drama-delivery-list article > button span:last-child {
+  margin-inline-start: auto;
+}
+.drama-delivery-list article > button span[data-current="true"] {
+  color: var(--ui-success);
+}
+.drama-delivery-list .comic-drama-actions {
+  padding: 0 10px 8px;
+}
+.drama-delivery-format {
+  font-size: 12px;
+  color: var(--ui-text-muted);
+  font-variant-numeric: tabular-nums;
+  margin-inline-start: auto;
+}
+
+.drama-film-review {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 10px 4px 0;
+  border-top: 1px solid var(--drama-line);
+}
+.drama-review-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  padding-inline-start: 6px;
+}
+.drama-review-heading > span,
+.drama-review-cues > button > span:first-child {
+  flex: none;
+  color: var(--ui-text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.drama-review-heading > button {
+  margin-inline-start: auto;
+  font-size: 12px;
+  color: var(--ui-accent-text);
+}
+.drama-review-strip {
+  display: flex;
+  gap: 8px;
+  padding: 3px;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+}
+.drama-review-strip > button[data-slot="button"] {
+  position: relative;
+  border: 0;
+  overflow: hidden;
+  border-radius: var(--ui-radius-md);
+  padding: 0;
+  width: max(44px, calc((100% - 40px) / 6));
+  aspect-ratio: 4 / 5;
+  background: var(--ui-video-output-background);
+}
+.drama-review-strip > button[data-active="true"] {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 1px;
+}
+.drama-review-strip > button > span:last-child {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 16px 0 4px;
+  background: linear-gradient(transparent, var(--ui-media-scrim));
+  color: var(--ui-media-overlay-foreground);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.drama-review-strip > button:is(:hover, :focus-visible) > span:last-child {
+  background: linear-gradient(transparent, var(--ui-video-output-background));
+}
+.drama-review-strip .drama-review-mark {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  color: var(--ui-warning);
+  background: var(--ui-surface);
+  border-radius: 50%;
+  width: 16px;
+  height: 16px;
+}
+.drama-picture-clear,
+.drama-picture-alerts > div:first-child,
+.drama-master-flag {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--ui-text-muted);
+}
+.drama-picture-clear svg,
+.drama-picture-alerts svg,
+.drama-master-flag svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+.drama-picture-clear svg {
+  color: var(--ui-success);
+}
+.drama-picture-alerts {
+  display: grid;
+  min-width: 0;
+  padding: 12px;
+  border-radius: var(--ui-radius-md);
+  gap: 7px;
+  background: color-mix(in srgb, var(--ui-warning) 6%, transparent);
+}
+.drama-picture-alerts > div:first-child,
+.drama-master-flag {
+  color: var(--ui-warning);
+}
+.drama-master-flag {
+  grid-column: 2/-1;
+}
+.drama-picture-alerts strong {
+  font-weight: 550;
+}
+.drama-flag-list {
+  max-height: 126px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.drama-flag-list button[data-slot="button"] {
+  display: grid;
+  width: 100%;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding: 7px 4px;
+  text-align: start;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  white-space: normal;
+}
+.drama-master-flag button[data-slot="button"] {
+  white-space: normal;
+  text-align: start;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 520;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.drama-flag-list button time,
+.drama-flag-list button svg {
+  color: var(--ui-text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.drama-picture-alerts p {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ui-text-muted);
+}
+.drama-review-cues {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-height: 132px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.drama-review-cues > button[data-slot="button"] {
+  display: flex;
+  justify-content: flex-start;
+  align-items: baseline;
+  gap: 12px;
+  padding: 7px 8px;
+  color: var(--ui-text-secondary);
+  text-align: start;
+  font-size: 13px;
+  font-weight: 450;
+  line-height: 1.6;
+}
+.drama-review-cues > button > span:last-child {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.drama-review-cues > button[data-active="true"] {
+  background: var(--ui-surface);
+  color: var(--ui-text);
+}
+.drama-review-cues > button[data-active="true"] > span:first-child {
+  color: var(--ui-accent-text);
+}
+
+/* Tablet and phone. Keep the transport controls reachable when the keyboard is visible. */
+@media (max-height: 820px) and (min-width: 901px) {
+  .drama-editor-bar {
+    height: 48px;
+  }
+  .drama-step-rail [data-slot="tabs-list"][data-variant="line"] {
+    height: 48px;
+  }
+  .drama-stage {
+    padding-block: 14px;
+    gap: 12px;
+  }
+  .drama-footer {
+    min-height: 60px;
+    padding-block: 9px;
+  }
+  .drama-board {
+    --drama-monitor: clamp(336px, calc(100dvh - 260px - var(--drama-film-height)), 620px);
+    gap: 14px;
+  }
+  .drama-shot-panel {
+    gap: 11px;
+    padding: 16px;
+  }
+  .drama-inspector-title > span:first-child {
+    font-size: 14px;
+  }
+  .drama-shot-panel [data-slot="field"] {
+    gap: 5px;
+  }
+}
+@media (max-width: 1100px) {
+  .drama-editor[data-slot="tabs"] {
+    --drama-side: 182px;
+    --drama-pad: 18px;
+  }
+  .drama-episodes {
+    padding-inline: 8px;
+  }
+  .drama-episodes li > button {
+    padding: 8px;
+    gap: 8px;
+  }
+  .drama-episode-cover {
+    width: 38px;
+    height: 56px;
+  }
+  .drama-episode-info strong {
+    font-size: 13px;
+  }
+  .drama-stage {
+    gap: 14px;
+  }
+  .drama-board-main,
+  .drama-cut {
+    gap: 14px;
+  }
+  .drama-shot-panel {
+    padding-inline: 16px;
+  }
+  .drama-cut-row > button {
+    gap: 8px;
+    padding-inline: 3px;
+  }
+}
+@media (max-width: 900px) {
+  .drama-delivery-list {
+    max-height: none;
+    overflow: visible;
+  }
+  .drama-editor-bar {
+    padding-inline: 10px 14px;
+  }
+  .drama-bar-actions .comic-drama-save-state {
+    margin-inline-end: 0;
+  }
+  .drama-bar-actions .comic-drama-save-state > span,
+  .drama-bar-actions button span {
+    display: none;
+  }
+  .drama-workspace {
+    flex-direction: column;
+  }
+  .drama-episodes {
+    width: auto;
+    padding: 8px var(--drama-pad);
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    border: 0;
+    border-bottom: 1px solid var(--drama-line);
+  }
+  .drama-episode-heading {
+    margin: 0;
+    padding: 0;
+  }
+  .drama-episode-heading h2 {
+    font-size: 13px;
+    color: var(--ui-text-muted);
+  }
+  .drama-episodes > .ui-select {
+    display: block;
+    max-width: min(75%, 390px);
+    flex: 1;
+  }
+  .drama-episodes ol,
+  .drama-episode-heading > span {
+    display: none;
+  }
+  .drama-stage {
+    padding-block: 16px;
+  }
+  .drama-board {
+    --drama-monitor: clamp(378px, calc(100dvh - 340px - var(--drama-film-height)), 780px);
+  }
+  .drama-episodes .ui-select [data-slot="select-trigger"] {
+    height: 30px;
+  }
+  .drama-footer {
+    min-height: 62px;
+    gap: 14px;
+  }
+  .drama-footer-summary {
+    font-size: 12px;
+  }
+  .drama-price-summary {
+    gap: 16px;
+    padding: 18px;
+  }
+  .drama-step-rail [data-slot="tabs-list"][data-variant="line"] {
+    height: 48px;
+  }
+  .drama-step-rail [data-slot="tabs-trigger"]:not(:first-child)::before {
+    display: none;
+  }
+  .drama-cut,
+  .drama-deliveries {
+    --drama-monitor: clamp(380px, calc(100dvh - 304px), 720px);
+  }
+}
+@media (max-width: 720px) {
+  .drama-editor[data-slot="tabs"] {
+    --drama-pad: 14px;
+  }
+  .drama-editor-bar {
+    height: 50px;
+    padding-inline: 5px 10px;
+    gap: 1px;
+  }
+  .drama-editor-bar .drama-back > span:not(.brand-logo),
+  .drama-demo-label > span:first-child,
+  .drama-bar-divider,
+  .drama-series-title > svg,
+  .drama-editor-bar .drama-back > .brand-logo {
+    display: none;
+  }
+  .drama-demo-label > span:last-child {
+    display: inline;
+  }
+  .drama-editor-bar .drama-series-title {
+    font-size: 14px;
+    max-width: none;
+    padding-inline: 4px;
+  }
+  .drama-bar-actions {
+    gap: 2px;
+  }
+  .drama-bar-actions > button {
+    width: 31px;
+    padding: 0;
+  }
+  .drama-step-rail [data-slot="tabs-list"][data-variant="line"] {
+    height: 44px;
+    padding-inline: 10px;
+    gap: 14px;
+  }
+  .drama-step-rail [data-slot="tabs-list"][data-variant="line"] > [data-slot="tabs-trigger"] {
+    font-size: 13px;
+    gap: 6px;
+    padding-inline: 4px;
+  }
+  .drama-step-rail [data-slot="tabs-trigger"] > span {
+    width: 19px;
+    height: 19px;
+    font-size: 11px;
+  }
+  .drama-episodes {
+    padding-block: 6px;
+  }
+  .drama-stage {
+    gap: 12px;
+  }
+  .drama-stage-header > div {
+    gap: 10px;
+  }
+  .drama-stage-header h1 {
+    font-size: 18px;
+  }
+  .drama-stage-header > div > span {
+    display: none;
+  }
+  .drama-stage-header > button {
+    font-size: 12px;
+  }
+  .drama-footer {
+    flex-wrap: wrap;
+    column-gap: 6px;
+    row-gap: 8px;
+    padding: 10px 12px max(10px, env(safe-area-inset-bottom));
+  }
+  .drama-footer-settings {
+    gap: 0;
+    flex: 1;
+  }
+  .drama-footer .drama-next {
+    min-width: 108px;
+    max-width: 58%;
+    gap: 8px;
+    padding-inline: 12px;
+    white-space: normal;
+    font-size: 13px;
+    height: auto;
+    min-height: 38px;
+  }
+  .drama-footer .drama-mode {
+    min-width: 0;
+  }
+  .drama-footer-summary {
+    flex: 1 0 100%;
+    order: -1;
+    justify-content: center;
+    text-align: center;
+    font-size: 11px;
+  }
+  .drama-footer-summary [data-slot="progress"] {
+    width: 58px;
+  }
+  .drama-footer-summary button {
+    font-size: 11px;
+    padding: 0;
+  }
+  .drama-writing-layout,
+  .drama-board-main,
+  .drama-cut,
+  .drama-deliveries {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .drama-board {
+    flex-direction: column;
+    gap: 12px;
+    --drama-monitor: clamp(286px, 41dvh, 560px);
+    --drama-film-height: 85px;
+  }
+  .drama-board-main {
+    display: contents;
+  }
+  .drama-board .drama-shot-panel {
+    order: 3;
+    height: auto;
+    gap: 14px;
+    overflow: visible;
+    padding: 16px;
+  }
+  .drama-board[data-visuals="false"] .drama-filmstrip {
+    flex-direction: row;
+    height: auto;
+    align-items: stretch;
+  }
+  .drama-board[data-visuals="false"] .drama-frame {
+    width: min(74vw, 326px);
+    gap: 9px;
+    padding: 12px;
+  }
+  .drama-board[data-visuals="false"] .drama-add-frame {
+    width: 120px;
+  }
+  .drama-frame p {
+    -webkit-line-clamp: 2;
+  }
+  .drama-board[data-visuals="false"] .drama-shot-heading > span:has(svg) {
+    display: none;
+  }
+  .drama-screen .drama-frame-nav[data-direction="-1"] {
+    left: 8px;
+  }
+  .drama-screen .drama-frame-nav[data-direction="1"] {
+    right: 8px;
+  }
+  .drama-frame-number {
+    top: 10px;
+    left: 10px;
+  }
+  .drama-screen .drama-frame-zoom {
+    top: 10px;
+    right: 10px;
+  }
+  .drama-filmstrip {
+    gap: 8px;
+  }
+  .drama-stage-panel .drama-manuscript {
+    min-height: 40dvh;
+    padding: 14px;
+  }
+  .drama-manuscript-heading [data-slot="input"],
+  .drama-stage-panel .drama-inline-title[data-slot="input"] {
+    font-size: 16px;
+  }
+  .drama-direction,
+  .drama-scene {
+    padding: 16px;
+  }
+  .drama-outline-row {
+    grid-template-columns: 1fr 104px;
+    gap: 10px;
+    padding: 16px;
+  }
+  .drama-outline-id {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .drama-outline-fields {
+    grid-row: 2;
+    grid-column: 1/-1;
+  }
+  .drama-outline-row > [data-slot="field"] {
+    gap: 4px;
+  }
+  .drama-scene-heading {
+    grid-template-columns: 1fr 1fr;
+  }
+  .drama-scene-heading > span {
+    grid-column: 1/-1;
+  }
+  .drama-scene-heading .drama-inline-title {
+    grid-column: 1/-1;
+  }
+  .drama-script-beat {
+    grid-template-columns: minmax(52px, max-content) minmax(0, 1fr);
+    gap: 2px;
+  }
+  .drama-script-beat > span {
+    padding-inline: 5px;
+    font-size: 12px;
+  }
+  .drama-script-line {
+    grid-template-columns: auto 1fr;
+    gap: 6px;
+  }
+  .drama-script-line textarea,
+  .drama-script-line[data-kind="NARRATION"] textarea {
+    grid-column: 1/-1;
+  }
+  .drama-price-summary {
+    grid-template-columns: 1fr;
+  }
+  .drama-cost-row summary {
+    grid-template-columns: 14px 68px minmax(60px, 1fr) auto;
+    gap: 8px;
+    padding: 13px;
+    font-size: 12px;
+  }
+  .drama-cost-row summary strong {
+    grid-row: 2;
+    grid-column: 2/-1;
+  }
+  .drama-cost-row p {
+    padding: 14px 20px;
+  }
+  .drama-price-summary strong {
+    font-size: 20px;
+  }
+  .drama-cut,
+  .drama-deliveries {
+    --drama-monitor: clamp(360px, 56dvh, 630px);
+  }
+  .drama-cut-inspector {
+    max-height: none;
+  }
+  .drama-cut-list .drama-cut-row {
+    padding-inline: 6px;
+  }
+}
+
+.drama-stage-header .drama-stage-tools {
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+.drama-stage-header .drama-rewrite {
+  background: transparent;
+}
+@media (max-width: 550px) {
+  .drama-stage-header .drama-rewrite {
+    width: 32px;
+    padding: 0;
+  }
+  .drama-rewrite > span {
+    display: none;
+  }
+}
+.drama-continuity {
+  border: 1px solid var(--drama-line);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-bg);
+  padding: 14px 20px;
+}
+.drama-continuity summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.drama-continuity summary::-webkit-details-marker {
+  display: none;
+}
+.drama-continuity summary > svg {
+  color: var(--ui-text-muted);
+}
+.drama-continuity[open] summary > svg {
+  transform: rotate(90deg);
+}
+.drama-continuity summary > strong {
+  font-size: 14px;
+  font-weight: 530;
+}
+.drama-continuity summary > span {
+  color: var(--ui-text-muted);
+  font-size: 12px;
+}
+.drama-continuity textarea {
+  margin-top: 14px;
+  min-height: 86px;
+}
+@media (max-width: 620px) {
+  .drama-stage-header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .drama-stage-header .drama-stage-tools {
+    margin-inline-start: auto;
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  .drama-continuity summary > span,
+  .drama-stage-header .drama-music-open > span,
+  .drama-guide > span,
+  .drama-casting > span {
+    display: none;
+  }
+  .drama-stage-header .drama-music-open,
+  .drama-stage-header .drama-guide,
+  .drama-stage-header .drama-casting {
+    width: 32px;
+    padding: 0;
+  }
+}
+@media (max-width: 370px) {
+  .drama-stage-tools:has(.drama-casting) .drama-toggle-details {
+    width: 32px;
+    padding: 0;
+  }
+  .drama-stage-tools:has(.drama-casting) .drama-toggle-details > span {
+    display: none;
+  }
+}
+.drama-cost-row > button {
+  margin: 8px 0 12px 14px;
+  color: var(--ui-accent-text);
+}
+@media (min-width: 901px) {
+  .drama-price-summary[data-motion="true"] {
+    grid-template-columns: minmax(134px, 0.9fr) repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+@media (min-width: 721px) and (max-width: 900px) {
+  .drama-price-summary[data-motion="true"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 440px) {
+  .drama-footer .drama-mode [data-slot="select-trigger"] {
+    gap: 4px;
+    padding-inline: 3px;
+    font-size: 12px;
+    height: auto;
+    min-height: 34px;
+  }
+  .drama-footer .drama-mode [data-slot="select-value"] {
+    white-space: normal;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 375px) {
+  .drama-footer .drama-mode [data-slot="select-trigger"] > svg:first-child,
+  .drama-footer .drama-next [data-icon="inline-end"] {
+    display: none;
+  }
+}
+
+/* Fit real widescreen clips at their original ratio in both monitors and the film strip. */
+.drama-editor[data-aspect="16:9"] .drama-episode-cover {
+  width: 76px;
+  height: 46px;
+}
+.drama-editor[data-aspect="16:9"] .drama-filmstrip :is(.drama-frame, .drama-add-frame) {
+  width: calc(var(--drama-film-height) * 16 / 9);
+}
+.drama-editor[data-aspect="16:9"] .comic-drama-monitor {
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  min-width: 0;
+}
+.drama-model-summary,
+.drama-price-progress {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  color: var(--ui-text-muted);
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.drama-model-summary strong {
+  color: var(--ui-text-secondary);
+  font-weight: 550;
+}
+.drama-price-progress [data-slot="progress"] {
+  max-width: min(360px, 100%);
+  height: 5px;
+}
+.drama-price-summary [data-slot="select-trigger"] {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.drama-price-summary [data-slot="select-value"] {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.drama-downloads {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.drama-master {
+  --ui-dialog-width: 560px;
+}
+.drama-master-info {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-text-secondary);
+  font-size: 14px;
+}
+.drama-master-info > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.drama-master-info > div > svg {
+  width: 22px;
+  height: 22px;
+  color: var(--ui-accent);
+}
+.drama-master-info > div > strong {
+  color: var(--ui-text);
+  font-size: 24px;
+  line-height: 1.25;
+  font-weight: 580;
+  letter-spacing: -0.02em;
+}
+.drama-master-info p {
+  color: var(--ui-text-muted);
+  line-height: 1.65;
+}
+.drama-master-info ol {
+  min-width: 0;
+  max-height: 38dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-block: 1px solid var(--ui-border);
+}
+.drama-master-info li {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding-block: 9px;
+  font-size: 13px;
+  color: var(--ui-text-muted);
+}
+.drama-master-info li + li {
+  border-top: 1px solid var(--ui-border);
+}
+.drama-master-info li strong {
+  overflow-wrap: anywhere;
+  color: var(--ui-text);
+  font-weight: 550;
+}
+@media (min-width: 760px) {
+  .drama-price-summary[data-models="1"] {
+    grid-template-columns: minmax(150px, 1fr) minmax(0, 2fr);
+  }
+}
+@media (max-width: 1240px) {
+  .drama-editor[data-aspect="16:9"] .drama-episode-cover {
+    width: 58px;
+    height: 38px;
+  }
+}
+@media (max-width: 760px) {
+  .drama-downloads {
+    max-width: 100%;
+    flex: 1 1 auto;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  .drama-downloads .drama-zip {
+    padding-inline: 10px;
+    height: auto;
+    min-height: 38px;
+    white-space: normal;
+    font-size: 13px;
+  }
+  .drama-downloads .drama-zip svg {
+    display: none;
+  }
+  .drama-master-info > div {
+    column-gap: 10px;
+  }
+}
+
+.drama-batch-pages {
+  display: flex;
+  align-items: center;
+  margin-inline-start: auto;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+.drama-batch-pages .ui-select {
+  width: auto;
+}
+.drama-batch-pages [data-slot="select-trigger"] {
+  font-variant-numeric: tabular-nums;
+}
+.drama-live-art time {
+  position: absolute;
+  inset-block-start: 9px;
+  inset-inline-end: 9px;
+  padding: 3px 6px;
+  border-radius: var(--ui-radius-sm);
+  font-size: 11px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-text-secondary);
+  background: var(--ui-surface);
+}
+.drama-live-art[data-active="true"] {
+  background: linear-gradient(125deg, var(--ui-surface), var(--ui-accent-subtle));
+  border-color: var(--ui-accent-ring);
+}
+.drama-live-art[data-active="true"] > svg {
+  color: var(--ui-accent-text);
+}
+.drama-editor[data-aspect="16:9"] .drama-live-frames {
+  grid-template-columns: repeat(auto-fill, minmax(min(238px, 100%), 1fr));
+}
+.drama-editor[data-aspect="16:9"] .drama-live-art {
+  aspect-ratio: 16/9;
+}
+.drama-editor[data-aspect="16:9"] .drama-review-strip > button[data-slot="button"] {
+  width: clamp(100px, calc((100% - 24px) / 4), 166px);
+  aspect-ratio: 16/9;
+}
+.drama-editor[data-aspect="16:9"] .drama-cut-row > button :is(img, video) {
+  width: 70px;
+  height: 42px;
+}
+.drama-episode-filter {
+  margin-bottom: 12px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--drama-chrome);
+}
+.drama-episode-filter input {
+  width: 100%;
+  font-size: 13px;
+}
+.drama-cut-detail {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding: 14px 18px;
+  border-top: 1px solid var(--drama-line);
+  background: var(--ui-surface);
+}
+.drama-cut-detail > div:first-child {
+  flex: 1;
+  min-width: min(166px, 100%);
+  display: grid;
+  gap: 4px;
+}
+.drama-cut-detail strong {
+  font-size: 14px;
+  font-weight: 550;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.drama-cut-detail > div:first-child span,
+.drama-cut-row strong small {
+  font-size: 12px;
+  color: var(--ui-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.drama-cut-row strong small {
+  margin-inline-start: 8px;
+}
+.drama-cut-detail .ui-select {
+  width: 84px;
+}
+.drama-cut-preview:has(.drama-cut-detail) .comic-drama-monitor {
+  height: calc(var(--drama-monitor) - 146px);
+}
+@media (min-width: 1050px) {
+  .drama-editor[data-aspect="16:9"] .drama-cut {
+    grid-template-columns: minmax(0, 1fr) clamp(360px, 29vw, 506px);
+  }
+  .drama-editor[data-aspect="16:9"] .drama-deliveries {
+    grid-template-columns: minmax(0, 1fr) clamp(350px, 30vw, 516px);
+  }
+}
+@media (max-width: 900px) {
+  .drama-episode-filter {
+    display: none;
+  }
+  .drama-editor[data-aspect="16:9"] .drama-live-frames {
+    grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
+  }
+}
+@media (max-width: 720px) {
+  .drama-editor[data-aspect="16:9"] .drama-cut-preview {
+    min-height: 0;
+  }
+  .drama-editor[data-aspect="16:9"] .drama-cut-preview .comic-drama-monitor {
+    height: auto;
+    width: 100%;
+    aspect-ratio: 16/9;
+  }
+  .drama-editor[data-aspect="16:9"] :is(.drama-screen, .drama-final-screen) {
+    height: auto;
+    width: 100%;
+    aspect-ratio: 16/10;
+  }
+  .drama-editor[data-aspect="16:9"] .drama-live-frames {
+    grid-template-columns: repeat(auto-fill, minmax(min(154px, 100%), 1fr));
+  }
+  .drama-cut-detail {
+    gap: 8px 12px;
+    padding: 12px;
+  }
+  .drama-cut-detail > div:first-child {
+    flex-basis: 100%;
+  }
+  .drama-cut-detail > button {
+    margin-inline-start: auto;
+  }
+  .drama-batch-pages {
+    margin-inline-start: 0;
+  }
+}
+@media (max-width: 460px) {
+  .drama-editor[data-aspect="16:9"] .drama-cut-row > button :is(img, video) {
+    width: 49px;
+    height: 32px;
+  }
+}
+
+/* The guided cut uses a single native scrubber over time-proportional video frames. */
+.drama-cut-preview .comic-drama-preview-controls {
+  gap: 14px;
+  padding: 0 18px 16px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.drama-playback-rail {
+  position: relative;
+  min-width: 0;
+  height: clamp(40px, 5.4dvh, 60px);
+  isolation: isolate;
+  border-radius: var(--ui-radius-md);
+}
+.drama-rail-clips {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow: hidden;
+  border-radius: inherit;
+  background: var(--ui-field);
+}
+.drama-rail-clips > span {
+  position: relative;
+  flex-basis: 0;
+  min-width: 0;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  border-inline-end: 1px solid var(--ui-video-output-background);
+  filter: brightness(0.59) saturate(0.85);
+}
+.drama-rail-clips > span[data-current="true"] {
+  filter: none;
+}
+.drama-rail-clips > span[data-current="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--ui-accent);
+  border-radius: 4px;
+}
+.drama-rail-clips > span[data-voice="true"]::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: auto 5px 4px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--ui-accent-text);
+}
+.drama-rail-clips > span img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.drama-playback-rail .ui-range {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.drama-playback-rail:focus-within {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 4px;
+}
+.drama-playback-rail > i {
+  position: absolute;
+  inset-block: -3px;
+  width: 2px;
+  transform: translateX(-50%);
+  background: var(--ui-video-subtitle-foreground);
+  box-shadow: 0 0 4px var(--ui-video-output-background);
+  pointer-events: none;
+}
+.drama-playback-rail > i::after {
+  content: "";
+  position: absolute;
+  width: 9px;
+  height: 8px;
+  background: inherit;
+  clip-path: polygon(0 0, 100% 0, 100% 48%, 50% 100%, 0 48%);
+  left: 50%;
+  top: -1px;
+  transform: translateX(-50%);
+}
+@media (min-width: 721px) {
+  .drama-cut-preview:has(.drama-cut-detail) .comic-drama-monitor {
+    height: calc(var(--drama-monitor) - 118px - clamp(40px, 5.4dvh, 60px));
+  }
+}
+@media (max-width: 720px) {
+  .drama-cut-preview .comic-drama-preview-controls {
+    gap: 10px;
+    padding: 0 12px 13px;
+    font-size: 12px;
+  }
+  .drama-playback-rail {
+    height: 36px;
+  }
+}

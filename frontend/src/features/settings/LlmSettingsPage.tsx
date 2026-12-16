@@ -290,6 +290,7 @@ export function LlmSettingsPage() {
                                 variant="outline"
                                 size="sm"
                                 type="button"
+                                loading={activate.isPending && activate.variables.id === connection.id}
                                 disabled={busy}
                                 onClick={() => {
                                   setFeedback("");
@@ -421,6 +422,7 @@ export function LlmSettingsPage() {
                 <Button
                   variant="outline"
                   type="button"
+                  loading={diagnosticReading}
                   disabled={busy}
                   onClick={() => {
                     void refreshDiagnostic();

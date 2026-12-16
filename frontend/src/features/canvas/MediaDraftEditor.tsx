@@ -31,7 +31,6 @@ import {
   createArtifact,
   getDirectMediaQueueStatus,
   assetThumbnailUrl,
-  getMediaSettings,
   getAssetMetadata,
   listArtifactVersions,
   listArtifacts,
@@ -63,6 +62,7 @@ import {
 import { t, useLocale } from "../../shared/i18n";
 import { estimatedMediaCost } from "../../shared/mediaPricing";
 import { mediaDraftPricingInputs } from "./mediaDraftPricing";
+import { mediaSettingsQueryOptions } from "./mediaDisplay";
 import { isAudioFile, isVideoFile, MEDIA_FILE_ACCEPT } from "../../shared/mediaFiles";
 import { LoadingState as CanvasLoadingState } from "../../shared/ui/LoadingState";
 import { OptionContent } from "../../shared/ui/OptionContent";
@@ -99,7 +99,7 @@ import { MediaReferenceSourceMenu } from "./MediaReferenceSourceMenu";
 import { activeWorkflowMediaFields, workflowDefinition, workflowDraftValues } from "./workflowDraft";
 import { EditorFeedbackRow } from "./EditorFeedbackRow";
 import { VoiceLibrary } from "./VoiceLibrary";
-import { readContentText } from "./artifactContent";
+import { readContentText } from "@/shared/media/artifactContent";
 import { fieldsFromMediaDraft, useMediaDraftSession, useMediaDraftSessionLifecycle } from "./useMediaDraftSession";
 import {
   MEDIA_TASK_REFRESH_INTERVAL_MS,
@@ -111,7 +111,7 @@ import {
   isAudioTrimTask,
 } from "./mediaTaskState";
 import { taskErrorDetail } from "./taskErrorMessages";
-import { getVoiceDisplayName, VOICES } from "./voiceCatalog";
+import { getVoiceDisplayName, VOICES } from "@/shared/media/voiceCatalog";
 import {
   ASPECT_RATIO_OPTIONS,
   VIDEO_ASPECT_RATIO_OPTIONS,
@@ -119,6 +119,7 @@ import {
   QUALITY_OPTIONS,
   QUALITY_LABELS,
   GENERATION_COUNT_OPTIONS,
+  mediaDraftCapabilities,
   normalizedImageParameters,
   normalizedVideoParameters,
   preferredImageVideoMode,
@@ -388,7 +389,7 @@ export function MediaDraftEditor({
       queryFn: () => listArtifactVersions(artifact.projectId, candidate.id),
     })),
   });
-  const settings = useQuery({ queryKey: ["media-settings"], queryFn: getMediaSettings });
+  const settings = useQuery(mediaSettingsQueryOptions());
   const tasksKey = ["direct-media-tasks", artifact.projectId, canvasItemId] as const;
   const directTasks = useQuery({
     queryKey: tasksKey,
@@ -456,21 +457,10 @@ export function MediaDraftEditor({
   const [assetSelection, setAssetSelection] = useState<string[]>([]);
   const [assetSelectionError, setAssetSelectionError] = useState<Error | null>(null);
   const id = useId();
-  const mediaKind = artifact.kind === "IMAGE" ? "IMAGE_GENERATION" : isAudio ? "AUDIO_GENERATION" : "VIDEO_GENERATION";
-  const availableCapabilities = (settings.data?.connections ?? [])
-    .filter(connection => connection.enabled && connection.platform !== "LOCAL")
-    .flatMap(connection =>
-      connection.capabilities
-        .filter(capability => capability.enabled && capability.kind === mediaKind)
-        .map(capability => ({
-          ...capability,
-          connectionName: connection.name,
-          mock: connection.platform === "MOCK",
-        })),
-    );
-  const defaultCapabilityId = settings.data?.defaults.find(item => item.kind === mediaKind)?.capabilityId;
-  const chosenCapability = availableCapabilities.find(
-    item => item.id === (fields?.capabilityId ?? defaultCapabilityId),
+  const { availableCapabilities, chosenCapability } = mediaDraftCapabilities(
+    settings.data,
+    artifact.kind,
+    fields?.capabilityId,
   );
 
   const runningHub = chosenCapability?.settings.runningHub;
@@ -2730,7 +2720,9 @@ export function MediaDraftEditor({
                         {chosenCapability?.id === capability.id ? <Check size={16} /> : null}
                       </DropdownMenuItem>
                     ))}
-                    {settings.isPending ? <p role="status">{t("media.editor.availableModelsLoading")}</p> : null}
+                    {settings.isPending ? (
+                      <CanvasLoadingState compact label={t("media.editor.availableModelsLoading")} />
+                    ) : null}
                     {settings.error ? (
                       <div role="alert">
                         {t("media.editor.modelsFailed")}
@@ -3319,6 +3311,7 @@ export function MediaDraftEditor({
         ["READY", "RUNNING", "SUBMITTING"].includes(latestTask.status) ? (
           <EditorFeedbackRow
             tone="neutral"
+            taskStatus={latestTask.cancelRequested ? undefined : latestTask.status}
             action={
               <Button
                 variant="ghost"
@@ -3343,6 +3336,7 @@ export function MediaDraftEditor({
         {!localProcessing && latestTask?.status === "READY" && latestTask.runId === null ? (
           <EditorFeedbackRow
             tone={queue.error ? "warning" : "neutral"}
+            taskStatus={queue.error ? undefined : latestTask.status}
             action={
               <Button
                 variant="ghost"

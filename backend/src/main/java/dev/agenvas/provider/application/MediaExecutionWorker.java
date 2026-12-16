@@ -311,7 +311,10 @@ public class MediaExecutionWorker {
                 completeArtifact(attempt, workerId, completed.content());
             case Submission.Rejected rejected -> {
                 recordDiagnostic(attempt, workerId, rejected.providerFailure());
-                tasks.rejectSubmission(task, workerId, rejected.code());
+                if (rejected.silentClips().isEmpty())
+                    tasks.rejectSubmission(task, workerId, rejected.code());
+                else
+                    tasks.rejectSilentComposition(task, workerId, rejected.silentClips());
             }
             case Submission.Unknown unknown -> {
                 recordDiagnostic(attempt, workerId, unknown.providerFailure());

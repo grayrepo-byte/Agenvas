@@ -6,6 +6,7 @@ import dev.agenvas.provider.domain.MediaCapabilityBinding;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import tools.jackson.databind.JsonNode;
 
@@ -90,6 +91,10 @@ public interface TaskRepository {
 
     /** All nonterminal direct work, independent of the project's AgentRun slot. */
     List<Task> listActiveDirect(UUID ownerId, UUID projectId);
+
+    Set<UUID> directTaskIdsByStatus(UUID ownerId, UUID projectId, Set<Task.Kind> kinds, Set<Task.Status> statuses);
+
+    boolean hasUnresolvedDirectSubmission(UUID ownerId, UUID projectId, Set<UUID> taskIds);
 
     /** Advisory queue view; counts may change between refreshes. */
     QueueStatus queueStatus(UUID taskId);
@@ -222,6 +227,9 @@ public interface TaskRepository {
     boolean blockProviderPoll(UUID taskId, String workerId, long leaseEpoch,
             String errorCode, Instant now);
 
+    /** Requeue the same accepted original ID for polling, with its existing immutable result checkpoint. */
+    boolean resumeBlockedDirectProviderPoll(Task current, Instant now);
+
     /** 无锁扫描过期提交检查点，再逐项目执行带事件的条件恢复。 */
     List<ExpiredSubmission> findExpiredSubmissions(Instant now, int limit);
 
@@ -253,7 +261,8 @@ public interface TaskRepository {
     boolean finishProviderResult(Task lease, String workerId, JsonNode output, Instant now);
 
     /** 只有 Provider 明确拒绝时，才以当前租约写入提交终态失败。 */
-    boolean rejectSubmission(Task lease, String workerId, String errorCode, Instant now);
+    boolean rejectSubmission(Task lease, String workerId, String errorCode, Instant now,
+            JsonNode compositionDiagnostic);
 
     /**
      * 无法确认外部是否受理或完成时，以当前租约立即写入 UNKNOWN 与具体原因码。

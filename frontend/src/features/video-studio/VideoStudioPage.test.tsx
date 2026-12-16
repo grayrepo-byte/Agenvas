@@ -146,6 +146,24 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
+it("keeps the empty result frame in sync with the draft without submitting it", async () => {
+  const user = userEvent.setup();
+  const { container } = show();
+  await screen.findByText(t("videoStudio.emptyPreviewHint"));
+  const frame = () => container.querySelector<HTMLElement>(".ui-studio-frame");
+  const viewfinder = frame()?.parentElement;
+  expect(viewfinder?.querySelectorAll("svg, img, video")).toHaveLength(1);
+  expect(viewfinder?.querySelector("svg")).toHaveClass("ui-placeholder-icon");
+  expect(frame()?.querySelector(".ui-studio-corners")).toBeInTheDocument();
+  expect(frame()?.style.getPropertyValue("--studio-frame-ratio")).toBe(String(16 / 9));
+  await user.type(prompt(), "A vertical close-up");
+  await select(user, t("media.editor.aspectRatio"), "9:16");
+  expect(frame()?.style.getPropertyValue("--studio-frame-ratio")).toBe(String(9 / 16));
+  expect(prompt()).toHaveValue("A vertical close-up");
+  expect(generate()).toBeEnabled();
+  expect(container.querySelector("video")).not.toBeInTheDocument();
+});
+
 it("shows configuration instead of a placeholder model and returns focus after keyboard history navigation", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
   const asked = vi.fn();
@@ -760,12 +778,15 @@ it("announces only a manual refresh and ignores repeated activation while reads 
   try {
     await screen.findByRole("button", { name: t("common.refreshing") });
     expect(refresh).toHaveAttribute("aria-busy", "true");
+    expect(refresh.querySelectorAll("svg")).toHaveLength(1);
+    expect(refresh.querySelector(".ui-activity--loading")).toHaveAttribute("aria-hidden", "true");
     await user.keyboard("{Enter}");
     expect(reads).toBe(2);
   } finally {
     release();
   }
   await waitFor(() => expect(refresh).toHaveAccessibleName(t("imageStudio.refresh")));
+  expect(refresh.querySelector(".ui-activity")).not.toBeInTheDocument();
   expect(refresh).toHaveFocus();
 });
 

@@ -10,7 +10,7 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "../
 import { Input } from "../../shared/ui/primitives/input";
 import { ToggleGroup, ToggleGroupItem } from "../../shared/ui/primitives/toggle-group";
 import { Slider } from "../../shared/ui/primitives/slider";
-import { AudioPlayer } from "./AudioPlayer";
+import { AudioPlayer } from "@/shared/ui/AudioPlayer";
 import "./AudioTrimDialog.css";
 
 const MIN_TRIM_MS = 100;

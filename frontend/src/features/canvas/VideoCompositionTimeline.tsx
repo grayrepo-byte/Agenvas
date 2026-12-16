@@ -34,7 +34,7 @@ import {
   type CompositionCaption,
   type CompositionTimeline,
   type CompositionTimelineClip,
-} from "./compositionTimeline";
+} from "@/shared/media/compositionTimeline";
 import { videoTimeLabel } from "./VideoReviewControls";
 import "./VideoCompositionTimeline.css";
 

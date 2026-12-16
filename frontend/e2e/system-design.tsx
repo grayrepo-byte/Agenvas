@@ -17,6 +17,7 @@ import "../src/styles.css";
  *
  * /e2e/system-design.html?route=/login|/setup|/projects
  * Add &empty for an empty project library or &initialized for completed setup.
+ * Add &slow to review loading, list placeholders and pending actions locally.
  * Canvas and settings have their own fixtures; this preview covers only these three routes.
  */
 setLocale("zh");
@@ -52,7 +53,7 @@ function project(
 let projects: Project[] = parameters.has("empty")
   ? []
   : [
-      project("coastal-letter", "海岸来信 · 品牌短片", "LANDSCAPE_16_9", "2026-10-21T07:45:00Z"),
+      project("coastal-letter", "海岸来信 · 品牌短片秋季特别篇 2026-10-21", "LANDSCAPE_16_9", "2026-10-21T07:45:00Z"),
       project("objects-in-light", "光与物 · 产品视觉", "SQUARE_1_1", "2026-10-20T15:20:00Z"),
       project("city-fragments", "城市切片 · 竖屏叙事", "PORTRAIT_9_16", "2026-10-19T10:40:00Z"),
       project("autumn-campaign", "秋日提案 · 视觉探索", "LANDSCAPE_16_9", "2026-10-18T04:10:00Z"),
@@ -87,6 +88,9 @@ window.fetch = async (input, init) => {
   const url = new URL(input instanceof Request ? input.url : String(input), window.location.href);
   const path = url.pathname;
   const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+  if (parameters.has("slow") && path !== "/api/v1/auth/csrf") {
+    await new Promise(resolve => window.setTimeout(resolve, 1800));
+  }
   let body: Record<string, unknown>;
   try {
     body = await requestBody(input, init);

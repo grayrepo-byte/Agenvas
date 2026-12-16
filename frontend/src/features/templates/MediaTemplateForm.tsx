@@ -27,6 +27,7 @@ import "./MediaTemplates.css";
 
 export type TemplateSeedImage = { versionId: string; thumbnailUrl: string; title: string };
 type FormImage = { image: MediaTemplateImage } | { source: TemplateSeedImage; copied?: MediaTemplateImage };
+type FormOperation = { type: "upload" | "save" | "close" | "refresh" } | { type: "remove"; index: number };
 const MAX_IMAGES = 8;
 const MAX_NAME = 160;
 const MAX_PROMPT = 20000;
@@ -63,7 +64,8 @@ export function MediaTemplateForm({
     template?.images.map(image => ({ image })) ?? seedImages.map(source => ({ source })),
   );
   const [expectedVersion, setExpectedVersion] = useState(template?.version);
-  const [busy, setBusy] = useState(false);
+  const [operation, setOperation] = useState<FormOperation | null>(null);
+  const busy = operation !== null;
   const [error, setError] = useState<Error | null>(null);
   const [failedFiles, setFailedFiles] = useState<File[]>([]);
   const [cleanupFailed, setCleanupFailed] = useState(false);
@@ -77,7 +79,7 @@ export function MediaTemplateForm({
   }
   async function close() {
     if (busy) return;
-    setBusy(true);
+    setOperation({ type: "close" });
     setError(null);
     setCleanupFailed(false);
     try {
@@ -87,14 +89,14 @@ export function MediaTemplateForm({
       setCleanupFailed(true);
       setError(failure instanceof Error ? failure : new Error(t("templates.cleanupFailed")));
     } finally {
-      setBusy(false);
+      setOperation(null);
     }
   }
   async function removeImage(index: number) {
     const entry = images[index];
     if (!entry || busy) return;
     const imageId = "image" in entry ? entry.image.id : entry.copied?.id;
-    setBusy(true);
+    setOperation({ type: "remove", index });
     setError(null);
     try {
       if (imageId && createdImages.current.has(imageId)) await cleanup([imageId]);
@@ -102,16 +104,17 @@ export function MediaTemplateForm({
     } catch (failure) {
       setError(failure instanceof Error ? failure : new Error(t("templates.cleanupFailed")));
     } finally {
-      setBusy(false);
+      setOperation(null);
     }
   }
 
   async function upload(files: File[]) {
+    if (busy) return;
     if (images.length + files.length > MAX_IMAGES) {
       setError(new Error(t("templates.imageLimit", { "0": MAX_IMAGES })));
       return;
     }
-    setBusy(true);
+    setOperation({ type: "upload" });
     setError(null);
     setFailedFiles([]);
     for (const [index, file] of files.entries()) {
@@ -125,12 +128,12 @@ export function MediaTemplateForm({
         break;
       }
     }
-    setBusy(false);
+    setOperation(null);
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy || !name.trim() || !prompt.trim() || images.length > MAX_IMAGES) return;
-    setBusy(true);
+    setOperation({ type: "save" });
     setError(null);
     try {
       const imageIds: string[] = [];
@@ -161,12 +164,12 @@ export function MediaTemplateForm({
     } catch (failure) {
       setError(failure instanceof Error ? failure : new Error(t("templates.saveFailed")));
     } finally {
-      setBusy(false);
+      setOperation(null);
     }
   }
   async function refreshVersion() {
-    if (!template) return;
-    setBusy(true);
+    if (!template || busy) return;
+    setOperation({ type: "refresh" });
     try {
       const latest = (await listMediaTemplates(undefined, scope === "SYSTEM")).find(entry => entry.id === template.id);
       if (!latest) throw new Error(t("templates.deletedConflict"));
@@ -175,7 +178,7 @@ export function MediaTemplateForm({
     } catch (failure) {
       setError(failure instanceof Error ? failure : new Error(t("templates.loadFailed")));
     } finally {
-      setBusy(false);
+      setOperation(null);
     }
   }
   function move(index: number, offset: number) {
@@ -197,11 +200,21 @@ export function MediaTemplateForm({
       className="media-template-form"
       footer={
         <>
-          <Button type="button" variant="outline" disabled={busy} onClick={() => void close()}>
+          <Button
+            type="button"
+            variant="outline"
+            loading={operation?.type === "close"}
+            disabled={busy}
+            onClick={() => void close()}
+          >
             {t("common.cancel")}
           </Button>
-          <Button type="submit" disabled={busy || !name.trim() || !prompt.trim() || images.length > MAX_IMAGES}>
-            {busy ? t("common.saving") : t("templates.save")}
+          <Button
+            type="submit"
+            loading={operation?.type === "save"}
+            disabled={busy || !name.trim() || !prompt.trim() || images.length > MAX_IMAGES}
+          >
+            {operation?.type === "save" ? t("common.saving") : t("templates.save")}
           </Button>
         </>
       }
@@ -285,6 +298,7 @@ export function MediaTemplateForm({
                     variant="ghost"
                     size="icon-sm"
                     aria-label={t("templates.removeImage", { "0": index + 1 })}
+                    loading={operation?.type === "remove" && operation.index === index}
                     disabled={busy}
                     onClick={() => void removeImage(index)}
                   >
@@ -296,11 +310,12 @@ export function MediaTemplateForm({
             <Button
               variant="outline"
               type="button"
+              loading={operation?.type === "upload"}
               disabled={busy || images.length >= MAX_IMAGES}
               onClick={() => fileInput.current?.click()}
             >
               <Plus data-icon="inline-start" />
-              {t("templates.addImages")}
+              {operation?.type === "upload" ? t("media.upload.uploading") : t("templates.addImages")}
             </Button>
           </div>
           <Input
@@ -325,7 +340,13 @@ export function MediaTemplateForm({
           {error instanceof ApiError && error.status === HTTP_STATUS.CONFLICT && template ? (
             <>
               <p>{t("templates.conflictHint")}</p>
-              <Button type="button" variant="outline" disabled={busy} onClick={() => void refreshVersion()}>
+              <Button
+                type="button"
+                variant="outline"
+                loading={operation?.type === "refresh"}
+                disabled={busy}
+                onClick={() => void refreshVersion()}
+              >
                 {t("templates.refreshVersion")}
               </Button>
             </>

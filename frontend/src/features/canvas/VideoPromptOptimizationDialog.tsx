@@ -1,3 +1,4 @@
+import { EditorFeedbackRow } from "./EditorFeedbackRow";
 import { createClientId } from "../../shared/lib/clientId";
 import { MagicWand } from "@/shared/ui/icons";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -265,17 +266,12 @@ export function VideoPromptOptimizationDialog({
           ) : null}
         </FieldGroup>
         {output?.mock === true ? <p role="status">{t("image.reversePrompt.mock")}</p> : null}
-        {history.isPending || active ? (
-          <LoadingState
-            compact
-            label={
-              active?.status === "READY"
-                ? t("tasks.status.queued")
-                : active
-                  ? t("video.optimize.running")
-                  : t("common.loading")
-            }
-          />
+        {history.isPending ? (
+          <LoadingState compact label={t("common.loading")} />
+        ) : active ? (
+          <EditorFeedbackRow tone="loading" taskStatus={active.status}>
+            {active.status === "READY" ? t("tasks.status.queued") : t("video.optimize.running")}
+          </EditorFeedbackRow>
         ) : null}
         {latest?.status === "CANCELED" ? <p role="status">{t("video.optimize.canceled")}</p> : null}
         {failed ? (

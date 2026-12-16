@@ -54,6 +54,19 @@ beforeEach(() =>
   ),
 );
 describe("VideoPromptOptimizationDialog", () => {
+  it.each(["READY", "RUNNING"] as const)("reflects the confirmed %s phase without another submission", async status => {
+    server.use(http.get(path, () => HttpResponse.json([task(status)])));
+    show();
+    const queued = status === "READY";
+    const label = await screen.findByText(queued ? "排队中" : "正在优化提示词…");
+    const feedback = label.closest('[role="status"]');
+    expect(feedback?.querySelector(".task-status-icon")).toHaveAttribute(
+      "data-task-phase",
+      queued ? "queued" : "generating",
+    );
+    expect(feedback?.querySelectorAll('[data-animated="true"]')).toHaveLength(queued ? 0 : 1);
+  });
+
   it("requires an explicit start and pins the chosen published Skill version", async () => {
     let body: unknown;
     let calls = 0;

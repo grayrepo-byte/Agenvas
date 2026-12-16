@@ -1993,7 +1993,9 @@ describe("MediaSettingsPage", () => {
       "https://gateway.example.com/proxy/v1",
     );
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "添加连接" }));
-    expect(screen.getByRole("button", { name: "正在保存…" })).toBeDisabled();
+    const pendingButton = screen.getByRole("button", { name: "正在保存…" });
+    expect(pendingButton).toBeDisabled();
+    expect(pendingButton).toHaveAttribute("aria-busy", "true");
     await user.keyboard("{Escape}");
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     release?.();
@@ -3166,7 +3168,9 @@ describe("capability deletion", () => {
     await user.click(screen.getByRole("menuitem", { name: "删除能力" }));
     await user.click(screen.getByRole("button", { name: "确认删除" }));
     await waitFor(() => expect(attempts).toBe(1));
-    expect(screen.getByRole("button", { name: "正在删除…" })).toBeDisabled();
+    const pendingButton = screen.getByRole("button", { name: "正在删除…" });
+    expect(pendingButton).toBeDisabled();
+    expect(pendingButton).toHaveAttribute("aria-busy", "true");
     expect(within(screen.getByRole("dialog")).getByRole("button", { name: "取消" })).toBeDisabled();
     await user.keyboard("{Escape}");
     expect(screen.getByRole("dialog")).toBeInTheDocument();

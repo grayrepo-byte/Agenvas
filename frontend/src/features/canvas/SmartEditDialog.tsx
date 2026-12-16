@@ -1,3 +1,5 @@
+import { ActivityIndicator } from "@/shared/ui/ActivityIndicator";
+import { LoadingState } from "@/shared/ui/LoadingState";
 import { createClientId } from "../../shared/lib/clientId";
 import { Range } from "../../shared/ui/Range";
 import {
@@ -44,7 +46,7 @@ import { Dialog } from "../../shared/ui/Dialog";
 import { Input } from "../../shared/ui/primitives/input";
 import { Textarea } from "../../shared/ui/primitives/textarea";
 import { Select } from "../../shared/ui/Select";
-import { readContentText } from "./artifactContent";
+import { readContentText } from "@/shared/media/artifactContent";
 import { mediaModelDetails } from "./mediaModelPresentation";
 import "./SmartEditDialog.css";
 
@@ -675,7 +677,7 @@ export function SmartEditDialog({
                 <small>{t("image.smartEdit.referenceOrderHint")}</small>
                 <div>
                   {referenceSources.isLoading ? (
-                    <span role="status">{t("image.smartEdit.loading")}</span>
+                    <LoadingState compact label={t("image.smartEdit.loading")} />
                   ) : availableReferences.length ? (
                     availableReferences.map(reference => {
                       const selected = references.some(item => item.versionId === reference.versionId);
@@ -796,15 +798,12 @@ export function SmartEditDialog({
               size="icon-sm"
               type="button"
               className="smart-edit-submit"
+              aria-busy={busy || uploading}
               aria-label={t("image.smartEdit.start")}
               disabled={!canSubmit}
               onClick={() => void submit()}
             >
-              {busy || uploading ? (
-                <span className="smart-edit-submit-progress">…</span>
-              ) : (
-                <ArrowUp size={21} weight="bold" />
-              )}
+              {busy || uploading ? <ActivityIndicator /> : <ArrowUp size={21} weight="bold" />}
             </Button>
           </div>
           {references.length > referenceCapacity ? (

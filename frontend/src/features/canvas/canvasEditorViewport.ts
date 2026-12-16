@@ -39,3 +39,37 @@ export function calculateCanvasEditorViewport({
   const targetY = Math.min(canvasCenterY, Math.max(topLimit, Math.min(canvas.height / 3, bottomLimit)));
   return { zoom, centerOffsetY: (canvasCenterY - targetY) / zoom };
 }
+
+type FocusArea = Pick<DOMRect, "left" | "width" | "top">;
+
+/** Focus beside an open director only if the whole stack fits at the user's zoom.
+ * This changes the target of a deliberate click, never the layout or an existing selection.
+ */
+export function canvasFocusArea(
+  canvas: FocusArea,
+  railRight: number,
+  directorLeft: number,
+  stackWidth: number,
+  margin: number,
+): FocusArea {
+  const availableWidth = directorLeft - railRight;
+  if (availableWidth < stackWidth + margin * 2) return canvas;
+  return { left: railRight, width: availableWidth, top: canvas.top };
+}
+
+/** Project the screen-sized toolbar to the horizontal center of the next view.
+ * Only the floating panels block it. A short strip can still fit in their gap.
+ */
+export function centeredToolbarInset(
+  canvas: FocusArea,
+  toolbarWidth: number,
+  panels: readonly Pick<DOMRect, "left" | "right" | "bottom">[],
+): number {
+  if (!toolbarWidth) return 0;
+  const left = canvas.left + (canvas.width - toolbarWidth) / 2;
+  const right = left + toolbarWidth;
+  return panels.reduce((inset, panel) => {
+    if (panel.right <= left || panel.left >= right) return inset;
+    return Math.max(inset, panel.bottom - canvas.top);
+  }, 0);
+}

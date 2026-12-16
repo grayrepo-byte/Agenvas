@@ -131,7 +131,7 @@ class CanvasCharacterSummaryTest {
     void safeCharacterTextReassemblesAllUnicodeFieldsWithoutMediaIdentities() {
         UUID characterId = UUID.randomUUID(), imageId = UUID.randomUUID(), audioId = UUID.randomUUID();
         var look = new CharacterLook(UUID.randomUUID(), "雨中😀", "绸😀".repeat(600), "微笑中", "中😀文".repeat(900),
-                List.of(new CharacterView(imageId, "正面😀", "镜头说明".repeat(400))));
+                List.of(new CharacterView(imageId, "正面😀", "镜头说明".repeat(400))), "青年");
         var voice = new CharacterVoice(audioId, "private-speaker", "声音😀".repeat(500));
         var profile = profile(characterId, new CharacterContent("主角😀", "中😀文".repeat(900), List.of(look), voice), 7);
         stubIndex(List.of(profile), List.of());
@@ -168,7 +168,7 @@ class CanvasCharacterSummaryTest {
                 .put("archived", false);
         var expectedLook = expected.putArray("looks").addObject().put("lookId", look.id().toString())
                 .put("name", look.name())
-                .put("clothing", look.clothing()).put("expression", look.expression())
+                .put("ageStage", look.ageStage()).put("clothing", look.clothing()).put("expression", look.expression())
                 .put("description", look.description());
         expectedLook.putArray("views").addObject().put("purpose", "正面😀").put("description", "镜头说明".repeat(400));
         expected.put("voiceDescription", voice.description());

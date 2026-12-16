@@ -106,6 +106,13 @@ function csrf() {
     http.get("/api/v1/auth/csrf", () => HttpResponse.json({ token: "synthetic", headerName: "X-CSRF-TOKEN" })),
   );
 }
+function pendingResponse() {
+  let release!: () => void;
+  const promise = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  return { promise, release };
+}
 afterEach(() => vi.restoreAllMocks());
 
 describe("media templates", () => {
@@ -132,6 +139,7 @@ describe("media templates", () => {
   });
 
   it("filters wrong types, searches templates, separates mine and applies only after explicit use", async () => {
+    const applying = pendingResponse();
     const imported: MediaTemplateImport = {
       templateId: template.id,
       templateVersion: 1,
@@ -156,6 +164,7 @@ describe("media templates", () => {
       }),
       http.post("/api/v1/projects/project/media-templates/my-template/import", async ({ request }) => {
         importing(await request.json());
+        await applying.promise;
         return HttpResponse.json(imported);
       }),
     );
@@ -177,8 +186,35 @@ describe("media templates", () => {
     await user.click(screen.getByRole("button", { name: /Watercolor/ }));
     expect(screen.getByText(/只替换提示词/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "使用模板" }));
+    expect(screen.getByRole("button", { name: "正在应用…", busy: true })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "删除模板" })).not.toHaveAttribute("aria-busy");
+    applying.release();
     await waitFor(() => expect(apply).toHaveBeenCalledWith(imported, { videoInputMode: null, imageSlots: [] }));
     expect(close).toHaveBeenCalledTimes(1);
+  });
+  it("reports deletion only on the confirmation action while keeping the preview locked", async () => {
+    const deleting = pendingResponse();
+    csrf();
+    server.use(
+      http.get("/api/v1/media-templates", () => HttpResponse.json({ items: [template] })),
+      http.delete("/api/v1/media-templates/my-template", async () => {
+        await deleting.promise;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    mount(<MediaTemplatePicker {...context} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Watercolor" }));
+    const apply = screen.getByRole("button", { name: "使用模板" });
+    await user.click(screen.getByRole("button", { name: "删除模板" }));
+    const confirmation = screen.getByRole("dialog", { name: "删除模板" });
+    await user.click(within(confirmation).getByRole("button", { name: "删除模板" }));
+    expect(within(confirmation).getByRole("button", { name: "删除模板", busy: true })).toBeDisabled();
+    expect(apply).toBeDisabled();
+    expect(apply).toHaveTextContent("使用模板");
+    expect(apply).not.toHaveAttribute("aria-busy");
+    deleting.release();
+    await waitFor(() => expect(confirmation).not.toBeInTheDocument());
   });
   it("retains draft context and reuse key after an import failure", async () => {
     const keys: string[] = [];
@@ -440,6 +476,9 @@ describe("media templates", () => {
   });
   it("cleans up only newly uploaded images on remove and cancel", async () => {
     const deletions: string[] = [];
+    const uploading = pendingResponse();
+    const removing = pendingResponse();
+    const closing = pendingResponse();
     const close = vi.fn();
     let counter = 0;
     csrf();
@@ -457,13 +496,15 @@ describe("media templates", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       if (input === "/api/v1/media-templates/images") {
         expect(init?.body).toBeInstanceOf(FormData);
+        await uploading.promise;
         return HttpResponse.json({ ...image, id: `upload-${++counter}` });
       }
       return interceptedFetch(input, init);
     });
     server.use(
-      http.delete("/api/v1/media-templates/images/:id", ({ params }) => {
+      http.delete("/api/v1/media-templates/images/:id", async ({ params }) => {
         deletions.push(String(params.id));
+        await (params.id === "upload-2" ? removing.promise : closing.promise);
         return new HttpResponse(null, { status: 204 });
       }),
     );
@@ -485,6 +526,14 @@ describe("media templates", () => {
         ],
       },
     });
+    const save = screen.getByRole("button", { name: "保存模板" });
+    const expectOnlyBusyAction = (name: string) => {
+      expect(screen.getAllByRole("button", { busy: true })).toEqual([screen.getByRole("button", { name })]);
+      expect(save).toBeDisabled();
+      expect(save).toHaveTextContent("保存模板");
+    };
+    expectOnlyBusyAction("正在上传…");
+    uploading.release();
     await waitFor(() => {
       const alert = screen.queryByRole("alert");
       if (alert) throw new Error(alert.textContent ?? "upload failure");
@@ -492,8 +541,13 @@ describe("media templates", () => {
     });
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
     await user.click(screen.getByRole("button", { name: "移除图片 3" }));
+    expectOnlyBusyAction("移除图片 3");
+    removing.release();
     await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(2));
     await user.click(screen.getByRole("button", { name: "取消" }));
+    expectOnlyBusyAction("取消");
+    expect(close).not.toHaveBeenCalled();
+    closing.release();
     await waitFor(() => expect(close).toHaveBeenCalled());
     expect(deletions).toEqual(["upload-2", "upload-1"]);
     expect(deletions).not.toContain("existing");

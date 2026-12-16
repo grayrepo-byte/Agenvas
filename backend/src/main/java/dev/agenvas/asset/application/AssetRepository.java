@@ -4,6 +4,7 @@ import dev.agenvas.asset.domain.Asset;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /** 仅持久化已完成归档的文件元数据，读取始终受项目范围限制。 */
@@ -16,6 +17,8 @@ public interface AssetRepository {
     Optional<Asset> find(UUID projectId, UUID assetId);
 
     Optional<Asset> findAvailable(UUID projectId, UUID assetId);
+
+    List<Asset> availableById(UUID projectId, Set<UUID> assetIds);
 
     boolean queueStudioImagePurge(UUID projectId, UUID assetId, Instant purgeAfter);
 

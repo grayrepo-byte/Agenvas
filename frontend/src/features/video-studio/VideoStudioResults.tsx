@@ -1,6 +1,6 @@
 import { ArrowsOutSimple, ArrowClockwise, CheckCircle, DownloadSimple, WarningCircle } from "@/shared/ui/icons";
-import { TaskStatusIcon } from "@/shared/ui/TaskStatusIcon";
-import { PlaceholderIcon } from "@/shared/ui/PlaceholderIcon";
+import { TaskStatusIcon, taskStatusPhase } from "@/shared/ui/TaskStatusIcon";
+import { StudioViewfinder } from "@/shared/ui/StudioViewfinder";
 import { useCallback, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { assetContentUrl, assetThumbnailUrl } from "../../shared/api/client";
 import type { components } from "../../shared/api/schema";
@@ -31,12 +31,6 @@ const STATUS_LABELS: Record<TaskStatus, MessageKey> = {
   CANCELED: "common.canceled",
 };
 
-const ACTIVE_STATUSES: Partial<Record<TaskStatus, true>> = {
-  READY: true,
-  RUNNING: true,
-  SUBMITTING: true,
-  WAITING_PROVIDER: true,
-};
 const DOWNLOAD_EXTENSIONS: Readonly<Partial<Record<string, string>>> = {
   "video/mp4": "mp4",
   "video/webm": "webm",
@@ -190,9 +184,11 @@ function ArchivedVideo({
 
 export function VideoStudioResults({
   generation,
+  draftRatio = null,
   restoreAction,
 }: {
   generation?: Generation | undefined;
+  draftRatio?: number | null;
   restoreAction?: ReactNode;
 }) {
   useLocale();
@@ -204,7 +200,7 @@ export function VideoStudioResults({
       <section className="video-studio-results" aria-labelledby={headingId}>
         <Empty className="video-studio-result-empty">
           <EmptyMedia aria-hidden="true">
-            <PlaceholderIcon kind="video" />
+            <StudioViewfinder kind="video" ratio={draftRatio} />
           </EmptyMedia>
           <EmptyHeader>
             <h2 id={headingId}>{t("videoStudio.resultTitle")}</h2>
@@ -219,8 +215,20 @@ export function VideoStudioResults({
   const active = results.find(result => result.artifactVersionId === selectedId) ?? results[0];
   // Pin the first visible archive too: late results may reorder the list while this player is in use.
   if (active && active.artifactVersionId !== selectedId) setSelectedId(active.artifactVersionId);
-  const pending = ACTIVE_STATUSES[status] && !active;
+  const phase = taskStatusPhase(status);
+  const generating = phase === "generating";
+  const pending = !active && (phase === "queued" || generating);
   const taskLabel = t(STATUS_LABELS[status]);
+  const statusLabel = (
+    <span
+      className="video-studio-result-status"
+      role="status"
+      data-status={status}
+      aria-label={pending ? taskLabel : undefined}
+    >
+      {taskLabel}
+    </span>
+  );
   const mediaDetails = [
     active?.width && active.height ? `${active.width} × ${active.height}` : null,
     active?.durationMs != null
@@ -229,21 +237,17 @@ export function VideoStudioResults({
   ].filter(Boolean);
 
   return (
-    <section className="video-studio-results" data-has-video={!!active} aria-labelledby={headingId}>
+    <section
+      className="video-studio-results"
+      data-has-video={!!active}
+      data-pending={pending || undefined}
+      aria-labelledby={headingId}
+    >
       <div className="video-studio-result-header">
-        {!active ? <TaskStatusIcon status={status} /> : null}
+        {!active && !pending ? <TaskStatusIcon status={status} /> : null}
         <div className="video-studio-result-heading">
           <h2 id={headingId}>{t("videoStudio.resultTitle")}</h2>
-          {!(active && status === "SUCCEEDED") ? (
-            <span
-              className="video-studio-result-status"
-              role="status"
-              data-status={status}
-              aria-label={pending ? taskLabel : undefined}
-            >
-              {taskLabel}
-            </span>
-          ) : null}
+          {!pending && !(active && status === "SUCCEEDED") ? statusLabel : null}
         </div>
         {active ? (
           <span role="status" className="video-studio-result-saved">
@@ -269,10 +273,19 @@ export function VideoStudioResults({
         ) : null}
         {!active && restoreAction ? <span className="video-studio-status-restore">{restoreAction}</span> : null}
       </div>
-      {pending && generation.prompt ? (
-        <p className="video-studio-pending-prompt" title={generation.prompt}>
-          {generation.prompt}
-        </p>
+      {pending ? (
+        <div className={`video-studio-pending${generating ? " ui-creation-sky is-generating" : ""}`}>
+          {!generating ? <span className="ui-studio-corners" aria-hidden="true" /> : null}
+          <span className="video-studio-pending-symbol" aria-hidden="true">
+            <TaskStatusIcon status={status} animated illustrated />
+          </span>
+          {statusLabel}
+          {generation.prompt ? (
+            <p className="video-studio-pending-prompt" title={generation.prompt}>
+              {generation.prompt}
+            </p>
+          ) : null}
+        </div>
       ) : null}
       {errorCode || status === "UNKNOWN" ? (
         <Alert variant={status === "UNKNOWN" ? "default" : "destructive"}>

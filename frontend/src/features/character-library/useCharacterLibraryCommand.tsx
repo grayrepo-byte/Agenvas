@@ -7,6 +7,7 @@ import {
   type CharacterLibraryCommand,
 } from "../../shared/api/characterLibrary";
 import { t, useLocale } from "../../shared/i18n";
+import { LoadingState } from "../../shared/ui/LoadingState";
 import { Alert, AlertDescription } from "../../shared/ui/primitives/alert";
 import { Button } from "../../shared/ui/primitives/button";
 import { cl } from "./characterLibraryMessages";
@@ -165,7 +166,7 @@ export function CharacterCommandState({
       {command.data?.status === "SUCCEEDED" ? (
         <p role="status">{success ?? t("common.succeeded")}</p>
       ) : command.busy ? (
-        <p role="status">{cl("transferring")}</p>
+        <LoadingState compact label={cl("transferring")} />
       ) : null}
     </>
   );

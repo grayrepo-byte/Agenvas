@@ -1136,29 +1136,26 @@ async function runTaskMotionRegression(baseUrl) {
       targets =>
         targets.map(selector => {
           const surface = document.querySelector(selector);
-          const row = surface.querySelector('.editor-feedback-row[data-tone="loading"]');
-          const icon = row?.querySelector(".editor-feedback-icon");
-          const rowStyle = row && getComputedStyle(row);
+          const row = surface.querySelector('.media-card-task-activity, .editor-feedback-row[data-tone="loading"]');
+          const icon = row?.querySelector(".task-status-icon, .editor-feedback-icon");
           const iconStyle = icon && getComputedStyle(icon);
+          const animations = surface.getAnimations({ subtree: true });
           return {
             bounds: surface.getBoundingClientRect().toJSON(),
             row: row?.getBoundingClientRect().toJSON() ?? null,
-            appearance: iconStyle && [
-              rowStyle.color,
-              rowStyle.fontSize,
-              rowStyle.gap,
-              iconStyle.width,
-              iconStyle.height,
-              iconStyle.animationName,
-              iconStyle.animationDuration,
-            ],
-            rotation: iconStyle?.transform ?? null,
-            animationTimes: surface.getAnimations({ subtree: true }).map(animation => animation.currentTime),
+            phase: icon?.getAttribute("data-task-phase") ?? null,
+            iconSize: iconStyle?.width ?? null,
+            animationCount: animations.length,
+            onlyPlaneMoves: animations.every(animation =>
+              animation.effect?.target?.matches(".ui-activity--generation .ui-flight-plane"),
+            ),
+            iconColor: iconStyle?.color ?? null,
+            labelColor: row && getComputedStyle(row).color,
           };
         }),
       selectors,
     );
-  const animationCounts = samples => samples.map(sample => sample.animationTimes.length);
+  const animationCounts = samples => samples.map(sample => sample.animationCount);
   const assertRowFits = ({ bounds, row }) => {
     assert.ok(row && row.width > 0 && row.height > 0);
     assert.ok(row.x >= bounds.x && row.y >= bounds.y && row.right <= bounds.right && row.bottom <= bounds.bottom);
@@ -1173,19 +1170,33 @@ async function runTaskMotionRegression(baseUrl) {
   console.log(`Canvas task state screenshot: ${screenshots}`);
 
   const initial = await readMotion();
-  assert.deepEqual(animationCounts(initial), [3, 1, 1], "Queue dots and generation rings animate inside media cards");
-  assert.equal(initial[0].row, null);
-  for (const sample of initial.slice(1)) assertRowFits(sample);
-  await page(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  const advancing = await readMotion();
-  for (const [index, sample] of advancing.entries()) {
-    assert.deepEqual(sample.bounds, initial[index].bounds, "Task animation keeps node geometry stable");
-    assert.deepEqual(sample.row, initial[index].row, "The generation row stays in place");
-    assert.ok(sample.animationTimes.every((time, frame) => time > initial[index].animationTimes[frame]));
-    if (sample.row) assert.notEqual(sample.rotation, initial[index].rotation);
+  assert.deepEqual(animationCounts(initial), [0, 1, 1], "Only confirmed generation has one paper plane in flight");
+  assert.ok(
+    initial.every(sample => sample.onlyPlaneMoves),
+    "Task text and surfaces stay still",
+  );
+  assert.deepEqual(
+    initial.map(sample => sample.phase),
+    ["queued", "generating", "generating"],
+  );
+  for (const sample of initial) {
+    assertRowFits(sample);
+    assert.equal(sample.iconSize, sample.phase === "queued" ? "20px" : "40px");
+    assert.notEqual(sample.labelColor, "rgba(0, 0, 0, 0)");
   }
 
+  await page(() => window.__agenvasCanvasEditingFixture.setTaskStatus("synthetic-card-0", "READY"));
   await click(`${card("synthetic-card-0")} .content-card-body`);
+  await waitFor(
+    (selector, text) => document.querySelector(`${selector} [data-tone="loading"]`)?.textContent.trim() === text,
+    textEditor,
+    queued,
+  );
+  await waitForStableViewport();
+  const [queuedText] = await readMotion([textEditor]);
+  assert.equal(queuedText.phase, "queued");
+  assert.equal(queuedText.animationCount, 0, "Text tasks wait without simulating generation");
+  await page(() => window.__agenvasCanvasEditingFixture.setTaskStatus("synthetic-card-0", "RUNNING"));
   await waitFor(
     (selector, text) => document.querySelector(`${selector} [data-tone="loading"]`)?.textContent.trim() === text,
     textEditor,
@@ -1197,9 +1208,12 @@ async function runTaskMotionRegression(baseUrl) {
   await waitForLabels(generating, generating, generating);
   const [text, ...media] = await readMotion([textEditor, ...cards]);
   assert.deepEqual(animationCounts([text, ...media]), [1, 1, 1, 1]);
+  assert.ok([text, ...media].every(sample => sample.onlyPlaneMoves && sample.phase === "generating"));
+  assert.equal(text.row.height, queuedText.row.height, "Text feedback keeps its line height");
+  assert.equal(new Set(media.map(sample => sample.iconColor)).size, 3, "Each media kind has a distinct wing colour");
+  await screenshot("canvas-task-generating");
   for (const [index, sample] of media.entries()) {
     assertRowFits(sample);
-    assert.deepEqual(sample.appearance, text.appearance, "Text and all media use the same loading treatment");
     assert.deepEqual(sample.bounds, beforeQueue[index].bounds, "Leaving the queue keeps the card geometry");
   }
   await setMotionPreference("reduce");
@@ -1215,6 +1229,25 @@ async function runTaskMotionRegression(baseUrl) {
   await waitFor(selector => !document.querySelector(selector), textEditor);
   await fitFixture();
   await screenshot("canvas-media-generating");
+  await click(cards[0]);
+  await waitFor(() => Boolean(document.querySelector(".workspace-editor-content .media-draft-editor")));
+  await waitForStableViewport();
+  const selected = await readMotion();
+  assert.deepEqual(animationCounts(selected), [1, 1, 1], "Selecting media keeps a single indicator per node");
+  assert.equal(
+    await page(
+      () => document.querySelectorAll(".media-draft-editor .ui-activity--generation[data-animated=true]").length,
+    ),
+    0,
+    "The editor does not repeat a card's generation animation",
+  );
+  assertRowFits(selected[0]);
+  await setMotionPreference("reduce");
+  assert.deepEqual(animationCounts(await readMotion()), [0, 0, 0]);
+  await waitForLabels(generating, generating, generating);
+  await setMotionPreference("no-preference");
+  assert.deepEqual(animationCounts(await readMotion()), [1, 1, 1]);
+
   await page(([, video, audio]) => {
     window.__agenvasCanvasEditingFixture.setTaskStatus(video, "FAILED");
     window.__agenvasCanvasEditingFixture.setTaskStatus(audio, "CANCELED");
@@ -1223,8 +1256,6 @@ async function runTaskMotionRegression(baseUrl) {
   const afterTerminal = await readMotion();
   assert.deepEqual(animationCounts(afterTerminal), [1, 0, 0]);
   assert.ok(afterTerminal.slice(1).every(sample => sample.row === null));
-  await click(cards[0]);
-  await waitFor(() => Boolean(document.querySelector(".workspace-editor-content .media-draft-editor")));
   await page(image => window.__agenvasCanvasEditingFixture.setTaskStatus(image, "UNKNOWN"), ids[0]);
   await waitForLabels(
     message("tasks.status.unknown"),
@@ -1234,6 +1265,7 @@ async function runTaskMotionRegression(baseUrl) {
   const terminal = await readMotion();
   assert.deepEqual(animationCounts(terminal), [0, 0, 0]);
   assert.ok(terminal.every(sample => sample.row === null));
+  await screenshot("canvas-task-terminal");
   const fixture = await evidence();
   assert.deepEqual(
     fixture.requests.filter(request => request.method !== "GET"),
@@ -1539,13 +1571,40 @@ async function runShortcutRegression(baseUrl) {
 }
 async function runEmptyCreationRegression(baseUrl) {
   await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  const defaultFrames = {
+    图片: { ratio: "9:16", width: 360, height: 640 },
+    视频: { ratio: "1:1", width: 640, height: 640 },
+  };
   for (const name of ["文字", "图片", "音频", "视频"]) {
     await cdp("Page.navigate", { url: new URL(`${route}?locale=zh&empty-creation=1`, baseUrl).href });
     await waitFor(() => document.querySelectorAll(".canvas-empty-types button").length === 4);
+    if (name === "文字") {
+      await click(".workspace-add-button");
+      await waitFor(() => !!document.querySelector(".workspace-create-menu"));
+      await click(".workspace-add-button");
+      await waitFor(() => !document.querySelector(".workspace-create-menu"));
+      await click(".canvas-shortcuts-trigger");
+      await waitFor(() => !!document.querySelector(".canvas-shortcuts"));
+      await key("Escape", "Escape", 0, 27);
+      await waitFor(
+        () =>
+          document.activeElement?.matches(".canvas-shortcuts-trigger") && !document.querySelector(".canvas-shortcuts"),
+      );
+      assert.equal((await evidence()).items.length, 0);
+    }
     if (name === "图片") await clickNamed("button", "canvas.workspace.zoomOut");
     if (name === "视频") await clickNamed("button", "canvas.workspace.zoomIn");
     const before = await page(() => document.querySelector(".react-flow__viewport").style.transform);
     await click(await namedSelector(".canvas-empty-types button", name));
+    const frame = defaultFrames[name];
+    if (frame)
+      await waitFor(
+        ratio =>
+          document
+            .querySelector(".workspace-media-editor .media-draft-parameters-anchor > button")
+            ?.textContent.includes(ratio),
+        frame.ratio,
+      );
     await waitFor(() => {
       const node = document.querySelector(".react-flow__node");
       const canvas = document.querySelector(".react-flow");
@@ -1556,9 +1615,12 @@ async function runEmptyCreationRegression(baseUrl) {
     });
     await page(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const after = await page(() => {
-      const node = document.querySelector(".react-flow__node").getBoundingClientRect();
+      const element = document.querySelector(".react-flow__node");
+      const node = element.getBoundingClientRect();
       const canvas = document.querySelector(".react-flow").getBoundingClientRect();
       return {
+        width: element.offsetWidth,
+        height: element.offsetHeight,
         dx: node.x + node.width / 2 - canvas.x - canvas.width / 2,
         dy: node.y + node.height / 2 - canvas.y - canvas.height / 2,
         viewport: document.querySelector(".react-flow__viewport").style.transform,
@@ -1569,11 +1631,16 @@ async function runEmptyCreationRegression(baseUrl) {
       `The first ${name} card must stay centered: ${JSON.stringify(after)}`,
     );
     assert.equal(after.viewport, before, "Creating a centered card must not move the empty canvas viewport");
-    assert.equal((await evidence()).items.length, 1);
+    const { items } = await evidence();
+    assert.equal(items.length, 1);
+    if (frame) {
+      assert.deepEqual([items[0].width, items[0].height], [frame.width, frame.height], `Saved ${name} size`);
+      assert.deepEqual([after.width, after.height], [frame.width, frame.height], `Rendered ${name} size`);
+    }
   }
   assert.deepEqual(runtimeErrors, []);
   console.log(
-    "Empty canvas creation passed: first text/image/audio/video card remains centered, visible and persisted without a viewport jump; synthetic only",
+    "Empty canvas creation passed with centered cards, stable viewport and matching 9:16 image and 1:1 video defaults. Synthetic only.",
   );
 }
 
@@ -1863,14 +1930,19 @@ async function runEditorFocusRegression(baseUrl) {
           node: node.toJSON(),
           canvas: canvas.toJSON(),
           toolbar: toolbar.toJSON(),
+          panels: [...document.querySelectorAll(".workspace-header-identity, .workspace-header-actions")].map(panel =>
+            panel.getBoundingClientRect().toJSON(),
+          ),
           editor: editor.toJSON(),
           zoom: window.__agenvasCanvasEditingFixture.viewport().zoom,
         };
       }, card(item.id));
-      const { node, canvas, toolbar, editor } = layout;
+      const { node, canvas, toolbar, editor, panels } = layout;
+      const obstacles = panels.filter(panel => panel.left < toolbar.right && panel.right > toolbar.left);
+      const headerInset = Math.max(0, ...obstacles.map(panel => panel.bottom - canvas.top));
       const expectedY = Math.min(
         canvas.height / 2,
-        Math.max(canvas.height / 3, 16 + node.height / 2 + node.top - toolbar.top),
+        Math.max(canvas.height / 3, 16 + headerInset + node.height / 2 + node.top - toolbar.top),
       );
       assert.ok(
         Math.abs(node.x + node.width / 2 - canvas.x - canvas.width / 2) < 1,
@@ -1882,6 +1954,10 @@ async function runEditorFocusRegression(baseUrl) {
       );
       assert.equal(layout.zoom, size.zoom, "These nodes fit without changing the current zoom");
       assert.ok(toolbar.top >= canvas.top + 15, `The upper toolbar retains its margin: ${JSON.stringify(layout)}`);
+      assert.ok(
+        obstacles.every(panel => panel.bottom <= toolbar.top),
+        "Header actions must not cover the focused toolbar",
+      );
       assert.ok(editor.top >= node.bottom && editor.height > 0, "Editor remains below the node with usable space");
       const focused = await viewport();
       await click(`${card(item.id)} .artifact-card-title-icon`);

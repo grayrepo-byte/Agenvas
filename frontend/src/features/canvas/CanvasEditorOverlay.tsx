@@ -26,7 +26,7 @@ export function CanvasEditorOverlay({ children }: { children: ReactNode }) {
       ...(element
         .closest(".workspace-shell")
         ?.querySelectorAll<HTMLElement>(
-          ".workspace-header-identity, .workspace-header-actions, .workspace-tool-rail, .canvas-viewport-dock, .agent-chat-dock",
+          ".workspace-header-identity, .workspace-header-actions, .workspace-header-notices, .workspace-tool-rail, .canvas-viewport-dock, .agent-chat-dock",
         ) ?? []),
     ];
     const place = () => {

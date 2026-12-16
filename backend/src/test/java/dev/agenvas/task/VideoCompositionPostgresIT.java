@@ -2,6 +2,14 @@ package dev.agenvas.task;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup;
 
 import dev.agenvas.artifact.application.ArtifactService;
 import dev.agenvas.artifact.domain.Artifact;
@@ -22,6 +30,7 @@ import dev.agenvas.shared.error.ApiProblemException;
 import dev.agenvas.task.application.TaskService;
 import dev.agenvas.task.application.VideoCompositionService;
 import dev.agenvas.task.domain.Task;
+import dev.agenvas.testing.ImageAssetFixture;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -214,6 +223,44 @@ class VideoCompositionPostgresIT {
     }
 
     @Test
+    void archivedProjectsCanReadCompositionPlanAndSourcesWithoutAllowingANewRender() throws Exception {
+        var project = projects.create(owner.userId(), "Retained composition", Project.AspectRatio.PORTRAIT_9_16);
+        UUID asset = ImageAssetFixture.archive(assets, owner.userId(), project.id());
+        var still = artifacts.create(owner.userId(), project.id(), Artifact.Kind.IMAGE, "Retained still",
+                mapper.createObjectNode().put("sourceType", "UPLOAD").put("assetId", asset.toString()))
+                .resourceDefaultVersion().id();
+        var request = mapper.createObjectNode().put("title", "Retained composition");
+        request.putArray("shots").addObject().put("imageVersionId", still.toString()).put("durationMs", 1_000)
+                .putArray("lines");
+        var activePlan = compositions.preview(owner.userId(), project.id(), request);
+        var archived = projects.archive(owner.userId(), project.id(), project.version());
+        var tables = List.of("task", "artifact", "asset", "project_event");
+        var counts = tables.stream().map(table -> db.fetchCount(org.jooq.impl.DSL.table(table))).toList();
+        var mvc = webAppContextSetup(webContext).apply(springSecurity()).build();
+        var auth = authentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                owner, null, List.of()));
+        String base = "/api/v1/projects/" + project.id();
+        String compositionPath = base + "/video-compositions";
+        mvc.perform(get(compositionPath + "/capabilities").with(auth)).andExpect(status().isOk());
+        var preview = mvc.perform(post(compositionPath + "/preview").with(auth).with(csrf())
+                .contentType("application/json").content(request.toString())).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(mapper.readTree(preview)).isEqualTo(activePlan);
+        mvc.perform(get(base + "/assets/" + asset + "/content").header("Range", "bytes=0-7").with(auth))
+                .andExpect(status().isPartialContent());
+        mvc.perform(post(compositionPath).with(auth).with(csrf()).header("Idempotency-Key", "archived-render")
+                .contentType("application/json").content(request.toString())).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PROJECT_ARCHIVED"));
+        assertThat(tables.stream().map(table -> db.fetchCount(org.jooq.impl.DSL.table(table))).toList())
+                .isEqualTo(counts);
+
+        projects.delete(owner.userId(), project.id(), archived.version());
+        mvc.perform(get(compositionPath + "/capabilities").with(auth)).andExpect(status().isNotFound());
+        mvc.perform(post(compositionPath + "/preview").with(auth).with(csrf())
+                .contentType("application/json").content(request.toString())).andExpect(status().isNotFound());
+    }
+
+    @Test
     void invalidAndForeignSourcesRollbackBeforeCreatingOutput() throws Exception {
         var fixture = fixture();
         ObjectNode tooLong = request(fixture);
@@ -227,6 +274,100 @@ class VideoCompositionPostgresIT {
                 .isInstanceOf(ApiProblemException.class);
         assertThat(canvas.list(owner.userId(), fixture.project())).hasSize(2);
         assertThat(canvas.list(owner.userId(), foreign.id())).isEmpty();
+    }
+
+    @Test
+    void mixedCompositionPinsTheStillAndArchivesThroughThePersistentWorker() throws Exception {
+        var fixture = fixture();
+        UUID image = still(fixture.project());
+        ObjectNode request = mixedRequest(fixture, image);
+        ((ObjectNode) request.at("/shots/0")).put("durationMs", 500).put("allowDialogueCarry", true);
+        var preview = compositions.preview(owner.userId(), fixture.project(), request);
+        assertThat(preview.path("frames").asInt()).isEqualTo(105);
+        assertThat(preview.at("/shots/1/timelineStartMs").asInt()).isEqualTo(500);
+        assertThat(preview.at("/shots/0/lines/0/endMs").asInt()).isGreaterThan(500);
+        assertThat(preview.at("/shots/0/imageVersionId").asText()).isEqualTo(image.toString());
+        assertThat(taskCount(fixture.project())).isZero();
+
+        var accepted = compositions.run(owner.userId(), fixture.project(), request, "mixed-edit");
+        assertThat(accepted.input().at("/mediaInput/images/0/versionId").asText()).isEqualTo(image.toString());
+        assertThat(compositions.run(owner.userId(), fixture.project(), request, "mixed-edit").id())
+                .isEqualTo(accepted.id());
+        assertThat(worker.submitOnce("mixed-edit-worker")).isEqualTo(1);
+        var completed = tasks.get(owner.userId(), fixture.project(), accepted.id());
+        assertThat(completed.status()).withFailMessage("Mixed composition failed: %s", completed.errorCode())
+                .isEqualTo(Task.Status.SUCCEEDED);
+        assertThat(completed.output().path("selected").asBoolean()).isTrue();
+        var result = artifacts.requireMediaVersionForTask(owner.userId(), fixture.project(),
+                UUID.fromString(completed.output().path("artifactVersionId").asText()), Artifact.Kind.VIDEO);
+        assertThat(result.inputReferences()).extracting("versionId").contains(image, fixture.video(), fixture.audio());
+        assertThat(result.content().at("/parameters/videoComposition/shots/0/imageVersionId").asText())
+                .isEqualTo(image.toString());
+        assertThat(result.content().at("/parameters/videoComposition/shots/0/lines/0/endMs").asInt())
+                .isGreaterThan(500);
+        var output = assets.get(owner.userId(), fixture.project(),
+                UUID.fromString(result.content().path("assetId").asText()));
+        assertThat(output.asset().width()).isEqualTo(720);
+        assertThat(output.asset().height()).isEqualTo(1280);
+        assertThat(output.asset().durationMs()).isEqualTo(3500);
+    }
+
+    @Test
+    void previewAndPersistedRendererRejectSilentRangeWhenOriginalAudioIsRequired() throws Exception {
+        var fixture = fixture();
+        var request = mapper.createObjectNode().put("title", "Required original dialogue");
+        var shot = request.putArray("shots").addObject()
+                .put("videoVersionId", fixture.video().toString()).put("durationMs", 500)
+                .put("sourceStartMs", 0).put("keepAudio", true).put("requireOriginalAudio", true);
+        shot.putArray("lines");
+        assertThatThrownBy(() -> compositions.preview(owner.userId(), fixture.project(), request))
+                .isInstanceOfSatisfying(ApiProblemException.class,
+                        error -> assertThat(error.code()).isEqualTo("VIDEO_COMPOSITION_ORIGINAL_AUDIO_MISSING"));
+        assertThat(taskCount(fixture.project())).isZero();
+        var accepted = compositions.run(owner.userId(), fixture.project(), request, "silent-original");
+        assertThat(worker.submitOnce("silent-original-worker")).isEqualTo(1);
+        var failed = tasks.get(owner.userId(), fixture.project(), accepted.id());
+        assertThat(failed.status()).isEqualTo(Task.Status.FAILED);
+        assertThat(failed.errorCode()).isEqualTo("VIDEO_COMPOSITION_ORIGINAL_AUDIO_MISSING");
+
+        shot.put("sourceStartMs", 1200);
+        var valid = compositions.preview(owner.userId(), fixture.project(), request);
+        assertThat(valid.path("durationMs").asInt()).isEqualTo(500);
+    }
+
+    @Test
+    void rejectsAmbiguousOutOfRangeAndCrossProjectStillsBeforeTaskAdmission() throws Exception {
+        var fixture = fixture();
+        UUID image = still(fixture.project());
+        ObjectNode request = mixedRequest(fixture, image);
+        var shot = (ObjectNode) request.at("/shots/0");
+        shot.put("videoVersionId", fixture.video().toString());
+        assertInvalid(() -> compositions.run(owner.userId(), fixture.project(), request, "mixed-invalid"));
+        shot.remove("videoVersionId");
+        shot.remove("durationMs");
+        assertInvalid(() -> compositions.run(owner.userId(), fixture.project(), request, "mixed-invalid"));
+        shot.put("durationMs", 2000).put("sourceStartMs", 1);
+        assertInvalid(() -> compositions.run(owner.userId(), fixture.project(), request, "mixed-invalid"));
+        shot.put("sourceStartMs", 0).put("keepAudio", true);
+        assertInvalid(() -> compositions.run(owner.userId(), fixture.project(), request, "mixed-invalid"));
+        var foreign = projects.create(owner.userId(), "Other composition", Project.AspectRatio.LANDSCAPE_16_9);
+        var wrongSource = mixedRequest(fixture, still(foreign.id()));
+        assertThatThrownBy(() -> compositions.run(owner.userId(), fixture.project(), wrongSource, "foreign-still"))
+                .isInstanceOf(ApiProblemException.class);
+        assertThat(taskCount(fixture.project())).isZero();
+    }
+
+    @Test
+    void animatedPngFromTheOrdinaryImageArchiveIsNotAStaticClip() throws Exception {
+        var fixture = fixture();
+        Path animated = temp.resolve("animated.png");
+        mediaTools.ffmpeg(List.of("-v", "error", "-f", "lavfi", "-i", "testsrc=size=160x90:rate=2:duration=1",
+                "-c:v", "apng", "-threads", "1", "-f", "apng", "-y", animated.toString()));
+        UUID version = image(fixture.project(), animated);
+        assertThatThrownBy(
+                () -> compositions.preview(owner.userId(), fixture.project(), mixedRequest(fixture, version)))
+                .isInstanceOf(ApiProblemException.class).extracting("code").isEqualTo("ASSET_ANIMATED_FRAME");
+        assertThat(taskCount(fixture.project())).isZero();
     }
 
     @Test
@@ -459,6 +600,32 @@ class VideoCompositionPostgresIT {
         request.putArray("shots").addObject().put("videoVersionId", fixture.video().toString()).put("durationMs", 3000)
                 .putArray("lines").addObject().put("audioVersionId", fixture.audio().toString());
         return request;
+    }
+
+    private ObjectNode mixedRequest(Fixture fixture, UUID image) {
+        var request = mapper.createObjectNode().put("title", "Comic episode");
+        var shots = request.putArray("shots");
+        shots.addObject().put("imageVersionId", image.toString()).put("durationMs", 2000)
+                .putArray("lines").addObject().put("audioVersionId", fixture.audio().toString());
+        shots.addObject().put("videoVersionId", fixture.video().toString()).put("keepAudio", false).putArray("lines");
+        request.putObject("output").put("aspectRatio", "9:16");
+        return request;
+    }
+
+    private UUID still(UUID project) throws Exception {
+        Path still = temp.resolve(UUID.randomUUID() + ".png");
+        mediaTools.ffmpeg(List.of("-v", "error", "-f", "lavfi", "-i", "color=red:s=160x90",
+                "-frames:v", "1", "-threads", "1", "-y", still.toString()));
+        return image(project, still);
+    }
+
+    private UUID image(UUID project, Path file) throws Exception {
+        try (var bytes = Files.newInputStream(file)) {
+            var asset = assets.archiveImage(owner.userId(), project, bytes);
+            return artifacts.create(owner.userId(), project, Artifact.Kind.IMAGE, "Synthetic still",
+                    mapper.createObjectNode().put("sourceType", "UPLOAD").put("assetId", asset.id().toString()))
+                    .resourceDefaultVersion().id();
+        }
     }
     private Fixture fixture() throws Exception {
         var project = projects.create(owner.userId(), "Composition", Project.AspectRatio.LANDSCAPE_16_9);

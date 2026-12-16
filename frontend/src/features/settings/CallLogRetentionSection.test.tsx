@@ -172,7 +172,9 @@ describe("CallLogRetentionSection", () => {
     dialog = screen.getByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: "确认清理" }));
     await waitFor(() => expect(requests).toHaveBeenCalledWith({ expectedVersion: 7 }));
-    expect(within(dialog).getByRole("button", { name: "正在清理…" })).toBeDisabled();
+    const pendingButton = within(dialog).getByRole("button", { name: "正在清理…" });
+    expect(pendingButton).toBeDisabled();
+    expect(pendingButton).toHaveAttribute("aria-busy", "true");
     expect(document.querySelector('[data-slot="select-trigger"]')).toBeDisabled();
     finish?.();
     await screen.findByText("本次已清理 12 个执行记录（含调用日志与账本）。");

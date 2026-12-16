@@ -36,6 +36,8 @@ export function AutoDlWorkflowFields({ values, onChange }: { values: Settings; o
     mutationFn: ({ id, metadata }: { id: string; metadata?: object }) => previewAutoDlWorkflow(id, metadata),
     onSuccess: definition => onChange(applyAutoDlDraftDefinition(values, definition, definition.id !== workflow?.id)),
   });
+  const readingDefinition = preview.isPending && !preview.variables.metadata;
+  const importingMetadata = preview.isPending && Boolean(preview.variables.metadata);
   const workflow = resolveAutoDlWorkflow(values);
   const tiers = workflow ? autoDlResolutionTiers(workflow) : [];
   const selected = selectedAutoDlDraftTiers(values, tiers);
@@ -87,6 +89,7 @@ export function AutoDlWorkflowFields({ values, onChange }: { values: Settings; o
         <Button
           type="button"
           variant="outline"
+          loading={catalog.isPending}
           disabled={catalog.isPending || preview.isPending}
           onClick={() => catalog.mutate()}
         >
@@ -95,10 +98,11 @@ export function AutoDlWorkflowFields({ values, onChange }: { values: Settings; o
         <Button
           type="button"
           variant="outline"
+          loading={readingDefinition}
           disabled={preview.isPending || !workflow?.id}
           onClick={() => preview.mutate({ id: workflow!.id })}
         >
-          {preview.isPending ? t("settings.autoDl.definitionLoading") : t("settings.autoDl.readDefinition")}
+          {readingDefinition ? t("settings.autoDl.definitionLoading") : t("settings.autoDl.readDefinition")}
         </Button>
       </div>
       {catalog.error ? <p role="alert">{catalog.error.message}</p> : null}
@@ -121,6 +125,7 @@ export function AutoDlWorkflowFields({ values, onChange }: { values: Settings; o
           <Button
             type="button"
             variant="outline"
+            loading={importingMetadata}
             disabled={!source.trim() || preview.isPending}
             onClick={() => {
               try {

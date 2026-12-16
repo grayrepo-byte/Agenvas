@@ -158,6 +158,7 @@ export function CallLogRetentionSection({ enabled }: { enabled: boolean }) {
           <Button
             variant="default"
             type="button"
+            loading={save.isPending}
             disabled={disabled || conflict || !valid || days === settings.data?.retentionDays}
             onClick={() => {
               if (settings.data && valid) save.mutate({ retentionDays: days, expectedVersion: settings.data.version });
@@ -213,7 +214,7 @@ export function CallLogRetentionSection({ enabled }: { enabled: boolean }) {
               >
                 {t("common.cancel")}
               </Button>
-              <Button variant="default" type="submit" disabled={cleanup.isPending}>
+              <Button variant="default" type="submit" loading={cleanup.isPending} disabled={cleanup.isPending}>
                 {cleanup.isPending ? t("settings.logRetention.cleaning") : t("settings.logRetention.confirm")}
               </Button>
             </>

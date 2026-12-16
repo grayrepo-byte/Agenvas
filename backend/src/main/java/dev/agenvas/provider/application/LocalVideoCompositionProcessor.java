@@ -97,6 +97,9 @@ public class LocalVideoCompositionProcessor {
             return new Submission.Rejected("LOCAL_VIDEO_COMPOSITION_CANCELED");
         } catch (VideoCompositionPlanner.DoesNotFit overflow) {
             return new Submission.Rejected("VIDEO_COMPOSITION_AUDIO_OVERFLOW");
+        } catch (LocalVideoCompositionRenderer.OriginalAudioMissing missing) {
+            return new Submission.Rejected(LocalVideoCompositionRenderer.OriginalAudioMissing.CODE, null,
+                    missing.silentClips);
         } catch (CancellationException canceled) {
             return new Submission.Rejected("LOCAL_VIDEO_COMPOSITION_CANCELED");
         } catch (MediaToolRunner.MediaToolException failure) {
@@ -104,7 +107,9 @@ public class LocalVideoCompositionProcessor {
                     ? "LOCAL_VIDEO_COMPOSITION_TIMEOUT"
                     : "LOCAL_VIDEO_COMPOSITION_FAILED");
         } catch (IllegalArgumentException invalid) {
-            return new Submission.Rejected("VIDEO_COMPOSITION_INVALID");
+            return new Submission.Rejected("VIDEO_COMPOSITION_AUDIO_SILENT".equals(invalid.getMessage())
+                    ? "VIDEO_COMPOSITION_AUDIO_SILENT"
+                    : "VIDEO_COMPOSITION_INVALID");
         } catch (IOException | RuntimeException failure) {
             return new Submission.Rejected("LOCAL_VIDEO_COMPOSITION_FAILED");
         } finally {
@@ -129,6 +134,10 @@ public class LocalVideoCompositionProcessor {
         } catch (VideoCompositionPlanner.DoesNotFit overflow) {
             throw previewProblem(org.springframework.http.HttpStatus.UNPROCESSABLE_CONTENT,
                     "VIDEO_COMPOSITION_AUDIO_OVERFLOW", "api.video-preview.overflow");
+        } catch (LocalVideoCompositionRenderer.OriginalAudioMissing missing) {
+            throw previewProblem(org.springframework.http.HttpStatus.UNPROCESSABLE_CONTENT,
+                    LocalVideoCompositionRenderer.OriginalAudioMissing.CODE,
+                    "api.video-preview.original-audio-missing");
         } catch (IllegalArgumentException invalid) {
             throw previewProblem(org.springframework.http.HttpStatus.BAD_REQUEST, "VIDEO_COMPOSITION_INVALID",
                     "api.video-composition.invalid");
@@ -154,19 +163,33 @@ public class LocalVideoCompositionProcessor {
             JsonNode mediaInput) {
         if (!composition.isObject() || !composition.path("shots").isArray() || composition.path("shots").isEmpty()
                 || composition.path("shots").size() > limits.maxShots()
+                || composition.has("burnCaptions") && !composition.path("burnCaptions").isBoolean()
                 || !Set.of("MUTE", "BACKGROUND", "KEEP").contains(composition.path("originalAudioMode").asText()))
             throw new IllegalArgumentException("Invalid frozen composition");
         Map<UUID, Artifact.Kind> required = new HashMap<>();
         int lineCount = 0;
+        int captionCount = composition.path("subtitles").size();
         long totalFrames = 0;
         for (JsonNode shot : composition.path("shots")) {
-            UUID video = UUID.fromString(shot.path("videoVersionId").asText());
-            requireKind(required, video, Artifact.Kind.VIDEO);
+            boolean still = shot.has("imageVersionId");
+            if (still == shot.has("videoVersionId"))
+                throw new IllegalArgumentException("Invalid composition picture source");
+            UUID picture = UUID.fromString(shot.path(still ? "imageVersionId" : "videoVersionId").asText());
+            requireKind(required, picture, still ? Artifact.Kind.IMAGE : Artifact.Kind.VIDEO);
             int duration = integer(shot, "durationMs", 1, 600_000);
-            integer(shot, "sourceStartMs", 0, 599_999);
+            int start = integer(shot, "sourceStartMs", 0, 599_999);
             double speed = shot.path("speed").asDouble(1);
-            if (!Double.isFinite(speed) || speed < 0.5 || speed > 2)
+            if (!Double.isFinite(speed) || speed < 0.5 || speed > 2 || still && (speed != 1 || start != 0))
                 throw new IllegalArgumentException("Invalid shot speed");
+            var keepAudio = shot.path("keepAudio");
+            if (shot.has("keepAudio") && (!keepAudio.isBoolean() || still && keepAudio.booleanValue()))
+                throw new IllegalArgumentException("Invalid shot audio mode");
+            if (shot.has("allowDialogueCarry") && !shot.path("allowDialogueCarry").isBoolean())
+                throw new IllegalArgumentException("Invalid dialogue carry control");
+            var needsOriginal = shot.path("requireOriginalAudio");
+            if (shot.has("requireOriginalAudio") && (!needsOriginal.isBoolean()
+                    || needsOriginal.booleanValue() && !keepAudio.asBoolean(false)))
+                throw new IllegalArgumentException("Invalid original audio requirement");
             int frames = (int) Math.floor(duration * (double) VideoCompositionPlanner.FPS / (1000 * speed));
             if (frames < 1)
                 throw new IllegalArgumentException("Invalid output shot length");
@@ -182,9 +205,15 @@ public class LocalVideoCompositionProcessor {
                 requireKind(required, UUID.fromString(line.path("audioVersionId").asText()), Artifact.Kind.AUDIO);
                 if (line.hasNonNull("startMs"))
                     integer(line, "startMs", 0, outputDuration - 1);
+                if (line.has("captionText")) {
+                    var text = line.path("captionText");
+                    if (!text.isTextual() || text.asText().isBlank() || text.asText().length() > 500)
+                        throw new IllegalArgumentException("Invalid dialogue caption");
+                    captionCount++;
+                }
             }
         }
-        if (lineCount > limits.maxLines() || totalFrames > limits.maxFrames())
+        if (lineCount > limits.maxLines() || totalFrames > limits.maxFrames() || captionCount > limits.maxSubtitles())
             throw new IllegalArgumentException("Composition bounds exceeded");
         JsonNode music = composition.path("music");
         if (music.isObject())
@@ -194,8 +223,14 @@ public class LocalVideoCompositionProcessor {
         long bytes = 0;
         for (var entry : required.entrySet()) {
             UUID id = entry.getKey();
-            var version = artifacts.requireMediaVersionForTask(owner, project, id, entry.getValue());
-            String group = entry.getValue() == Artifact.Kind.VIDEO ? "videos" : "audios";
+            Artifact.Kind kind = entry.getValue();
+            var version = artifacts.requireMediaVersionForTask(owner, project, id, kind);
+            String group = switch (kind) {
+                case IMAGE -> "images";
+                case VIDEO -> "videos";
+                case AUDIO -> "audios";
+                case TEXT -> throw new IllegalArgumentException("Invalid composition source kind");
+            };
             long matching = mediaInput.path(group).valueStream()
                     .filter(reference -> id.toString().equals(reference.path("versionId").asText())
                             && version.artifactId().toString().equals(reference.path("artifactId").asText()))
@@ -204,16 +239,26 @@ public class LocalVideoCompositionProcessor {
                 throw new IllegalArgumentException("Composition input was not pinned");
             var file = assets.get(owner, project, UUID.fromString(version.content().path("assetId").asText()));
             Asset asset = file.asset();
-            if (!asset.mediaKind().name().equals(entry.getValue().name()) || asset.durationMs() == null
-                    || asset.durationMs() < 1 || asset.durationMs() > 600_000 || asset.byteSize() < 1)
+            boolean still = kind == Artifact.Kind.IMAGE;
+            if (!asset.mediaKind().name().equals(kind.name()) || asset.byteSize() < 1 || (still
+                    ? !supportsStillImage(asset)
+                    : asset.durationMs() == null || asset.durationMs() < 1
+                            || asset.durationMs() > VideoCompositionLimits.SOURCE_DURATION_MS))
                 throw new IllegalArgumentException("Invalid composition source");
             if (assetIds.add(asset.id()))
                 bytes = Math.addExact(bytes, asset.byteSize());
             if (bytes > limits.maxSourceBytes())
                 throw new IllegalArgumentException("Composition source byte bound exceeded");
-            resolved.put(id, new LocalVideoCompositionRenderer.Source(file.path(), asset.durationMs()));
+            if (still)
+                assets.requireStaticImageEncoding(file);
+            resolved.put(id, still
+                    ? new LocalVideoCompositionRenderer.Source(file.path(), 0,
+                            LocalVideoCompositionRenderer.stillDecoder(asset.contentType()))
+                    : new LocalVideoCompositionRenderer.Source(file.path(), asset.durationMs()));
         }
         for (JsonNode shot : composition.path("shots")) {
+            if (shot.has("imageVersionId"))
+                continue;
             var source = resolved.get(UUID.fromString(shot.path("videoVersionId").asText()));
             if ((long) shot.path("sourceStartMs").asInt() + shot.path("durationMs").asInt() > source.durationMs())
                 throw new IllegalArgumentException("Composition source range exceeded");
@@ -226,6 +271,13 @@ public class LocalVideoCompositionProcessor {
                 throw new IllegalArgumentException("Invalid music input");
         }
         return Map.copyOf(resolved);
+    }
+
+    /** The composition accepts decoded stills from the private image archive. */
+    public static boolean supportsStillImage(Asset asset) {
+        return asset.mediaKind() == Asset.MediaKind.IMAGE && asset.width() != null && asset.width() > 0
+                && asset.height() != null && asset.height() > 0
+                && LocalVideoCompositionRenderer.stillDecoder(asset.contentType()) != null;
     }
     private Path scratchRoot() throws IOException {
         Files.createDirectories(limits.scratchRoot());
