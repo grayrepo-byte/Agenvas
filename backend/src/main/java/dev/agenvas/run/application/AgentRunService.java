@@ -10,7 +10,6 @@ import dev.agenvas.artifact.domain.Artifact;
 import dev.agenvas.artifact.domain.ArtifactVersion;
 import dev.agenvas.canvas.application.CanvasService;
 import dev.agenvas.canvas.domain.CanvasItem;
-import dev.agenvas.comicdrama.application.ComicDramaTextActivity;
 import dev.agenvas.event.application.ProjectEventService;
 import dev.agenvas.llm.application.ChatGateway;
 import dev.agenvas.project.application.ProjectService;
@@ -79,7 +78,6 @@ public class AgentRunService {
     private final AgentConversationService conversations;
     private final ConversationMemoryReader memoryReader;
     private final SkillRunService skills;
-    private final ComicDramaTextActivity comicText;
 
     /** 注入 Run 创建所需服务；事务提交由事件服务协调项目槽位、Run、任务与事件。 */
     public AgentRunService(
@@ -95,7 +93,7 @@ public class AgentRunService {
             Clock clock,
             ShutdownGate shutdownGate,
             AgentConversationService conversations,
-            ConversationMemoryReader memoryReader, SkillRunService skills, ComicDramaTextActivity comicText) {
+            ConversationMemoryReader memoryReader, SkillRunService skills) {
         this.projects = projects;
         this.agents = agents;
         this.canvas = canvas;
@@ -110,7 +108,6 @@ public class AgentRunService {
         this.conversations = conversations;
         this.memoryReader = memoryReader;
         this.skills = skills;
-        this.comicText = comicText;
     }
 
     /** 基础创建入口；完全相同的项目级命令键与载荷重放时返回原 Run。 */
@@ -302,7 +299,6 @@ public class AgentRunService {
         CreatedRun created = shutdownGate.admitRun(() -> events.recordChange(ownerId, projectId, () -> {
             shutdownGate.requireAcceptingRuns();
             projects.requireAvailableRunSlot(ownerId, projectId);
-            requireComicTextIdle(ownerId, projectId);
             AgentInstance pinnedAgent = agents.get(ownerId, projectId, agentId);
             if (pinnedAgent.version() != agent.version()) {
                 throw new ApiProblemException(HttpStatus.CONFLICT, "AGENT_VERSION_CONFLICT",
@@ -447,7 +443,6 @@ public class AgentRunService {
     public RunPreflight preflight(UUID ownerId, UUID projectId, UUID agentId, UUID conversationId,
             SkillRunService.Selection selection) {
         projects.requireRunSlotAvailableSnapshot(ownerId, projectId);
-        requireComicTextIdle(ownerId, projectId);
         AgentInstance agent = agents.get(ownerId, projectId, agentId);
         AgentConversation conversation = conversations.resolve(ownerId, projectId, agentId, conversationId);
         ConversationMemoryReader.ConversationMemory memory = conversationMemory(projectId, conversation);
@@ -462,14 +457,6 @@ public class AgentRunService {
                 model.modelId(), model.toolCalling(), policy,
                 conversation == null ? null : conversation.id(), conversation == null ? null : conversation.version(),
                 conversation == null ? 0 : conversation.turnCount(), memory.truncated(), skill);
-    }
-
-    private void requireComicTextIdle(UUID ownerId, UUID projectId) {
-        if (comicText.active(ownerId, projectId)) {
-            throw new ApiProblemException(HttpStatus.CONFLICT, "ACTIVE_RUN_EXISTS",
-                    ApiMessage.of("api.project-service.the-project-already-has-activities-running"),
-                    ApiMessage.of("api.comic-drama.operation-active"), true);
-        }
     }
 
     /** 运行前预览；不包含凭证、端点或模型私有消息。

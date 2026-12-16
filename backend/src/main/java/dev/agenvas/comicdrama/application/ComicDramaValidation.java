@@ -59,6 +59,7 @@ final class ComicDramaValidation {
         text(document.style(), MAX_SHORT, "style");
         text(document.narrationVoice(), MAX_TITLE, "narrationVoice");
         text(document.narrativePreference(), MAX_SHORT, "narrativePreference");
+        text(document.continuity(), MAX_SHORT, "continuity");
         list(document.chapters(), MAX_CHAPTERS, "chapters");
         list(document.episodes(), MAX_EPISODES, "episodes");
         list(document.references(), MAX_SHARED_REFERENCES, "references");
@@ -213,12 +214,13 @@ final class ComicDramaValidation {
         for (var clip : edit.clips()) {
             integer(clip.durationMs(), 100, MAX_TIMELINE_MS, "clip.durationMs");
             integer(clip.startMs(), 0, MAX_TIMELINE_MS, "clip.startMs");
-            if (clip.kind() == null || clip.versionId() == null
-                    || (clip.kind() == ComicDramaWorkspace.VisualKind.IMAGE
-                            && (clip.startMs() != 0 || clip.keepAudio())))
+            // Photos and first frames may guide the video model. They are never playable takes.
+            if (clip.kind() != ComicDramaWorkspace.VisualKind.VIDEO || clip.versionId() == null)
                 throw invalid("clip");
-            total += clip.durationMs();
-            reference(references, clip.versionId(), Artifact.Kind.valueOf(clip.kind().name()));
+            if (!Double.isFinite(clip.rate()) || clip.rate() < 0.5 || clip.rate() > 2)
+                throw invalid("clip.speed");
+            total += clip.frames() * 1000 / 30;
+            reference(references, clip.versionId(), Artifact.Kind.VIDEO);
         }
         if (total > MAX_TIMELINE_MS)
             throw invalid("edit.duration");

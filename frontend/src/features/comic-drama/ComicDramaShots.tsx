@@ -1,13 +1,14 @@
-import { useContext, useMemo, useRef, useState, type ReactNode } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
+import { useContext, useMemo, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Plus } from "@/shared/ui/icons";
-import { getStoryboard, type CharacterProfile } from "@/shared/api/client";
+import { type CharacterProfile } from "@/shared/api/client";
 import {
-  importComicDramaStoryboard,
   type ComicDramaCharacterLook,
+  type ComicDramaDocument,
   type ComicDramaEpisode,
   type ComicDramaReference,
-  type ComicDramaWorkspace,
 } from "@/shared/api/comicDrama";
 import { t } from "@/shared/i18n";
 import { Button } from "@/shared/ui/primitives/button";
@@ -16,8 +17,6 @@ import { Field, FieldGroup, FieldLabel } from "@/shared/ui/primitives/field";
 import { EmptyState, Notice, Panel, StatusBadge } from "@/shared/ui/PagePrimitives";
 import { Select } from "@/shared/ui/Select";
 import { LoadingState } from "@/shared/ui/LoadingState";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/primitives/dialog";
-import { createClientId } from "@/shared/lib/clientId";
 import { CollectionActions, DramaField, NumberField, TextField } from "./ComicDramaControls";
 import { DramaPinnedLook } from "./ComicDramaCharacterLooks";
 import { characterQueryOptions } from "../characters/characterQueries";
@@ -47,9 +46,15 @@ const FILTER_LABELS = {
   UNKNOWN: "comicDrama.taskUNKNOWN",
 } as const;
 
+/** The server uses the same separator in ComicDramaAppearance. Keep long series
+ * guides inside the digest so every selected frame only saves a short fingerprint. */
+export function visualDirection(doc: Pick<ComicDramaDocument, "style" | "continuity">) {
+  return doc.continuity ? doc.style + "\0" + doc.continuity : doc.style;
+}
+
 export function appearanceBasis(shot: DramaShot, episode: ComicDramaEpisode, style: string) {
   const scene = episode.scenes.find(item => item.id === shot.sceneId);
-  return JSON.stringify([
+  const input = JSON.stringify([
     style,
     shot.title,
     shot.description,
@@ -58,6 +63,7 @@ export function appearanceBasis(shot: DramaShot, episode: ComicDramaEpisode, sty
     scene ? [scene.title, scene.location, scene.time, scene.action, ...(scene.weather ? [scene.weather] : [])] : [],
     shot.characterLooks?.map(look => [look.characterId, look.characterVersion, look.lookId]) ?? [],
   ]);
+  return bytesToHex(sha256(utf8ToBytes(input)));
 }
 
 export function visualNeedsReview(shot: DramaShot, episode: ComicDramaEpisode, style: string, kind: "IMAGE" | "VIDEO") {
@@ -65,6 +71,24 @@ export function visualNeedsReview(shot: DramaShot, episode: ComicDramaEpisode, s
   return kind === "IMAGE"
     ? !!shot.imageVersionId && shot.appearanceBasis !== basis
     : !!shot.videoVersionId && (shot.videoAppearanceBasis !== basis || generatedVideoDialogueChanged(shot, episode));
+}
+
+/** Re-approve only the visible take. A video with spoken lines needs a separate native-audio
+ * decision. Keeping the picture never silently confirms the soundtrack. */
+export function keepVisual(
+  shot: DramaShot,
+  episode: ComicDramaEpisode,
+  style: string,
+  kind: "IMAGE" | "VIDEO",
+): Partial<DramaShot> {
+  const current = appearanceBasis(shot, episode, style);
+  if (kind === "IMAGE") return { appearanceBasis: current };
+  return {
+    videoAppearanceBasis: current,
+    ...(generatedVideoDialogueChanged(shot, episode)
+      ? { generatedVideoDialogueBasis: videoDialogueBasis(shot, episode) }
+      : {}),
+  };
 }
 
 export function videoDialogueBasis(shot: DramaShot, episode: ComicDramaEpisode) {
@@ -133,80 +157,6 @@ function CharacterLooks({
   );
 }
 
-function ImportStoryboard({
-  projectId,
-  episodeId,
-  expectedVersion,
-  onImport,
-  onClose,
-}: {
-  projectId: string;
-  episodeId: string;
-  expectedVersion: number;
-  onImport: (workspace: ComicDramaWorkspace) => void;
-  onClose: () => void;
-}) {
-  const board = useQuery({
-    queryKey: ["storyboard", projectId],
-    queryFn: () => getStoryboard(projectId),
-    retry: false,
-  });
-  const intent = useRef<{ key: string; expectedVersion: number; storyboardVersion: number } | undefined>(undefined);
-  const importBoard = useMutation({
-    mutationFn: ({ key, expectedVersion, storyboardVersion }: NonNullable<typeof intent.current>) =>
-      importComicDramaStoryboard(projectId, episodeId, { expectedVersion, storyboardVersion }, key),
-    onSuccess: workspace => {
-      onImport(workspace);
-      onClose();
-    },
-  });
-  return (
-    <Dialog
-      open
-      onOpenChange={open => {
-        if (!open && !importBoard.isPending) onClose();
-      }}
-    >
-      <DialogContent className="app-page comic-drama-dialog" aria-describedby={undefined}>
-        <DialogHeader>
-          <DialogTitle>{t("comicDrama.importStoryboard")}</DialogTitle>
-        </DialogHeader>
-        {board.isPending ? <LoadingState compact label={t("common.loading")} /> : null}
-        {board.error ? (
-          <Notice tone="danger">
-            <p>{board.error.message}</p>
-            <Button variant="outline" size="sm" onClick={() => void board.refetch()}>
-              {t("common.retryRead")}
-            </Button>
-          </Notice>
-        ) : null}
-        {importBoard.error ? <Notice tone="danger">{importBoard.error.message}</Notice> : null}
-        {board.data?.shots.length === 0 ? <EmptyState title={t("comicDrama.noShots")} /> : null}
-        <ol className="comic-drama-resources">
-          {board.data?.shots.map(shot => (
-            <li key={shot.id}>
-              {shot.code} · {shot.title || shot.description}
-            </li>
-          ))}
-        </ol>
-        <DialogFooter>
-          <Button
-            type="button"
-            disabled={!board.data?.shots.length || importBoard.isPending}
-            onClick={() => {
-              if (!board.data) return;
-              intent.current ??= { key: createClientId(), expectedVersion, storyboardVersion: board.data.version };
-              importBoard.mutate(intent.current);
-            }}
-          >
-            {t(importBoard.error ? "common.retry" : "comicDrama.copyShots")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 export function ComicDramaShots({
   projectId,
   episode,
@@ -217,15 +167,12 @@ export function ComicDramaShots({
   filters,
   onFilter,
   sourceAction,
-  savedVersion,
-  unsaved,
   onShot,
   onUpdate,
   onPick,
   resolve,
   onOpenEdit,
   onOpenReferences,
-  onImported,
   renderMedia,
 }: {
   projectId: string;
@@ -237,20 +184,16 @@ export function ComicDramaShots({
   filters: ShotFilters;
   onFilter: (filters: ShotFilters) => void;
   sourceAction?: ReactNode;
-  savedVersion: number;
-  unsaved: boolean;
   onShot: (id: string | null, sceneId?: string | null) => void;
   onUpdate: (update: (episode: ComicDramaEpisode) => ComicDramaEpisode) => void;
   onPick: PickDramaResource;
   resolve: ResolveDramaResource;
   onOpenReferences?: () => void;
   onOpenEdit: (shotId: string) => void;
-  onImported: (workspace: ComicDramaWorkspace) => void;
   renderMedia: (shotId?: string) => ReactNode;
 }) {
   const readOnly = useContext(ComicDramaReadOnly);
   const { status: filter, scene: sceneFilter } = filters;
-  const [importing, setImporting] = useState(false);
   const characters = useQuery(characterQueryOptions(projectId));
   const byTask = filter === "FAILED" || filter === "UNKNOWN";
   const operations = useMediaHistory(projectId, episode.id, { enabled: byTask, loadAll: byTask });
@@ -398,14 +341,6 @@ export function ComicDramaShots({
           >
             <Plus data-icon="inline-start" aria-hidden />
             {t("comicDrama.newShot")}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={readOnly || unsaved || savedVersion === 0}
-            onClick={() => setImporting(true)}
-          >
-            {t("comicDrama.importStoryboard")}
           </Button>
         </div>
       </Panel>
@@ -702,14 +637,7 @@ export function ComicDramaShots({
                         variant="outline"
                         size="sm"
                         disabled={readOnly}
-                        onClick={() =>
-                          patchShot({
-                            [approval]: appearanceBasis(shot, episode, style),
-                            ...(changedDialogue
-                              ? { generatedVideoDialogueBasis: videoDialogueBasis(shot, episode) }
-                              : {}),
-                          })
-                        }
+                        onClick={() => patchShot(keepVisual(shot, episode, style, kind))}
                       >
                         {t(kind === "IMAGE" ? "comicDrama.keepKeyframe" : "comicDrama.keepVideo")}
                       </Button>
@@ -751,18 +679,6 @@ export function ComicDramaShots({
           }
         />
       )}
-      {importing && !readOnly ? (
-        <ImportStoryboard
-          projectId={projectId}
-          episodeId={episode.id}
-          expectedVersion={savedVersion}
-          onClose={() => setImporting(false)}
-          onImport={result => {
-            onImported(result);
-            onFilter(ALL_SHOTS);
-          }}
-        />
-      ) : null}
     </div>
   );
   return (

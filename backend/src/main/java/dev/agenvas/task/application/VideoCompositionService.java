@@ -15,6 +15,7 @@ import dev.agenvas.shared.crypto.Sha256;
 import dev.agenvas.shared.error.ApiProblemException;
 import dev.agenvas.shared.i18n.ApiMessage;
 import dev.agenvas.task.domain.Task;
+import dev.agenvas.task.domain.MediaExecutionSurface;
 import dev.agenvas.usage.application.UsageService;
 import java.time.Clock;
 import java.util.HashSet;
@@ -74,7 +75,7 @@ public class VideoCompositionService {
     public record DialogueCaption(int shotIndex, int lineIndex, String text) {
     }
 
-    public record DialogueCaptions(boolean burn, List<DialogueCaption> cues) {
+    public record DialogueCaptions(boolean burn, List<DialogueCaption> cues, boolean smartMix) {
         public DialogueCaptions {
             cues = List.copyOf(cues);
         }
@@ -108,6 +109,10 @@ public class VideoCompositionService {
         if (captions != null) {
             bindDialogueCaptions(raw, request, captions.cues());
             request.put("burnCaptions", captions.burn());
+            request.put("reviewPictures", true);
+            // Only the verified edit may opt into dialogue-aware music. Raw composition inputs remain unchanged.
+            if (captions.smartMix() && request.has("music"))
+                request.withObject("music").put("smartMix", true);
         }
         ObjectNode origin = mapper.createObjectNode().put("runId", run == null ? null : run.toString())
                 .put("tokenId", token == null ? null : token.toString())
@@ -135,15 +140,22 @@ public class VideoCompositionService {
             frozen.putObject("parameters").set("videoComposition", composition.deepCopy());
             var target = artifacts.createTaskMediaIdentityWithinChange(owner, project, Artifact.Kind.VIDEO,
                     request.path("title").asText());
-            var item = canvas.placeGeneratedArtifactWithinChange(owner, project, target.id(), null);
+            // Only the checked episode exporter supplies dialogue captions, including the empty cue list.
+            boolean drama = captions != null;
+            if (drama)
+                projects.requireComicDramaProject(owner, project);
+            var item = drama ? null : canvas.placeGeneratedArtifactWithinChange(owner, project, target.id(), null);
             ObjectNode input = mapper.createObjectNode().put("schemaVersion", 7)
-                    .put("artifactId", target.id().toString()).put("canvasItemId", item.id().toString())
-                    .put("canvasItemVersion", item.version()).putNull("parentVersionId")
-                    .put("resultSelectionEpoch", canvas.mediaSelectionEpoch(owner, project, item.id()))
-                    .put("resultDraftVersion", drafts.get(owner, project, item.id()).version())
+                    .put("artifactId", target.id().toString()).putNull("parentVersionId")
                     .put("prompt", request.path("rationale").asText()).put("durationSeconds", (duration + 999) / 1000)
                     .put("sourceDurationMs", duration)
                     .put("workflowVersion", binding.adapterId() + ":" + binding.mappingSha256());
+            if (item == null)
+                input.put(MediaExecutionSurface.PROPERTY, MediaExecutionSurface.COMIC_DRAMA.name());
+            else
+                input.put("canvasItemId", item.id().toString()).put("canvasItemVersion", item.version())
+                        .put("resultSelectionEpoch", canvas.mediaSelectionEpoch(owner, project, item.id()))
+                        .put("resultDraftVersion", drafts.get(owner, project, item.id()).version());
             input.set("videoCompositionRequest", request);
             input.set("videoComposition", composition);
             input.set("compositionOrigin", origin);
@@ -163,11 +175,13 @@ public class VideoCompositionService {
             tasks.create(task);
             tasks.bindMediaTask(task.id(), binding);
             tasks.createArtifactTarget(new TaskRepository.ArtifactTarget(task.id(), project, target.id(), null,
-                    target.version(), item.id()));
+                    target.version(), item == null ? null : item.id()));
             usage.reserveMediaTask(owner, task, "LOCAL_NO_COST", binding.connectionVersion());
             var payload = mapper.createObjectNode().put("taskId", task.id().toString())
                     .put("artifactId", target.id().toString())
-                    .put("canvasItemId", item.id().toString()).put("status", task.status().name());
+                    .put("status", task.status().name());
+            if (item != null)
+                payload.put("canvasItemId", item.id().toString());
             events.append(owner, project,
                     new ProjectEventService.EventDraft("task.status.changed", 1, task.id(), task.version(), payload));
             return ProjectEventService.Change.unchanged(task);

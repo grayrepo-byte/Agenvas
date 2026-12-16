@@ -17,6 +17,9 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -587,6 +590,18 @@ public class AssetService {
     public Asset metadata(UUID ownerId, UUID projectId, UUID assetId) {
         projects.get(ownerId, projectId);
         return assets.findAvailable(projectId, assetId).orElseThrow(this::assetNotFound);
+    }
+
+    /** Read exact measured durations for editing without touching local or remote media bytes. */
+    public Map<UUID, Integer> durations(UUID ownerId, UUID projectId, Set<UUID> ids) {
+        if (ids.isEmpty())
+            return Map.of();
+        projects.get(ownerId, projectId);
+        var selected = assets.availableById(projectId, ids);
+        if (selected.size() != ids.size() || selected.stream()
+                .anyMatch(asset -> asset.durationMs() == null || asset.durationMs() < 1))
+            throw assetNotFound();
+        return selected.stream().collect(Collectors.toUnmodifiableMap(Asset::id, Asset::durationMs));
     }
 
     private ApiProblemException assetNotFound() {

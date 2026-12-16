@@ -34,11 +34,13 @@
 
 本地 Testcontainers PostgreSQL 仅用于测试且不启用 TLS；Maven Surefire/Failsafe 的测试进程固定 JDBC `sslmode=disable`，避免驱动在 Docker Desktop 端口代理上进行不必要的 SSL 协商。此设置不进入 Spring Boot 生产运行配置，也不改变部署数据库的 TLS 策略。
 
-jOOQ 生成源码（157 个文件，包 `dev.agenvas.db`）提交在 `backend/src/jooq/java`，由 `build-helper-maven-plugin` 加为源码根，因此普通构建、CI 与部署镜像都不需要数据库。重新生成走 `jooq-codegen` profile：先对一次性 PostgreSQL 17 执行 Flyway，再反向生成；该 profile 不是默认构建的一部分（原因为何不采用构建期 codegen，见 [ADR 0012](adr/0012-jooq-persistence.md)）。CI 的独立 jooq-codegen job 对同一一次性数据库重跑该 profile 并断言生成结果与提交内容一致。
+jOOQ 生成源码（包 `dev.agenvas.db`）提交在 `backend/src/jooq/java`，由 `build-helper-maven-plugin` 加为源码根，因此普通构建、CI 与部署镜像都不需要数据库。重新生成走 `jooq-codegen` profile：先对一次性 PostgreSQL 17 执行 Flyway，再反向生成；该 profile 不是默认构建的一部分（原因为何不采用构建期 codegen，见 [ADR 0012](adr/0012-jooq-persistence.md)）。CI 的独立 jooq-codegen job 对同一一次性数据库重跑该 profile 并断言生成结果与提交内容一致。
 
 Spring AI 2.0 不再提供旧教程常见的 `spring-ai-core` 直接模块名；本项目使用 BOM 管理的 `spring-ai-client-chat` 与 OpenAI 兼容模型 starter，避免混入 1.x API。默认禁用 Spring AI 的所有外部模型自动配置；独立 JVM 的默认 Mock 与开发 Compose 的显式 Mock 加载应用自有确定性 `ChatGateway` 和 `GenerationGateway`。默认部署 Compose 使用 `configured`，管理员配置数据库模型或部署者配置候选聊天适配器的端点、模型与 Key 后才会创建真实聊天客户端。两种模式仍经过同一持久化 Runtime/Task 路径。
 
 ## 前端直接依赖
+
+2026-12-15 独立漫剧增加 [`@noble/hashes` 2.5.0](https://github.com/paulmillr/noble-hashes)（MIT），精确固定正式版。画面依据需要在编辑时同步计算 SHA-256，避免每个镜头重复保存全剧设定。前后端用同一组含中文、表情、换行及引号的输入校验摘要。验证范围含 TypeScript、定向单元测试、本地浏览器和 Vite 构建。
 
 2026-12-13 漫剧整季交付增加 [`client-zip` 2.6.0](https://github.com/Touffy/client-zip)（MIT），固定正式版本，无传递运行依赖。使用浏览器原生 Streams 与 ZIP64 按集打包，支持文件选择器的浏览器可直接写盘，其他浏览器以 Blob 下载，受浏览器可用存储与内存限制。验证范围为定向 Mock HTTP 交付测试、TypeScript、lint 与构建，实际结果见开发清单。未引入外部打包服务。
 

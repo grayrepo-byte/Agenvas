@@ -50,6 +50,8 @@ class ComicDramaMigrationPostgresIT {
         }
 
         assertThat(flyway("73").migrate().migrationsExecuted).isEqualTo(4);
+        assertThat(flyway("74").migrate().migrationsExecuted).isEqualTo(1);
+        assertThat(flyway("75").migrate().migrationsExecuted).isEqualTo(1);
 
         try (var connection = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(),
                 POSTGRES.getPassword()); var query = connection.createStatement()) {
@@ -70,8 +72,8 @@ class ComicDramaMigrationPostgresIT {
             try (var comments = query.executeQuery("""
                     SELECT count(*) FROM pg_constraint
                     WHERE conrelid IN ('comic_drama_workbench'::regclass, 'comic_drama_revision'::regclass,
-                        'comic_drama_chapter_revision'::regclass, 'comic_drama_storyboard_import'::regclass,
-                        'comic_drama_sample'::regclass)
+                        'comic_drama_chapter_revision'::regclass, 'comic_drama_production'::regclass,
+                        'comic_drama_sample'::regclass, 'comic_drama_media_page'::regclass)
                     AND obj_description(oid, 'pg_constraint') IS NULL
                     """)) {
                 assertThat(comments.next()).isTrue();

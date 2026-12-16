@@ -460,7 +460,7 @@ public class JooqArtifactRepository implements ArtifactRepository {
     /** One owner-scoped query exposes historical results without loading each project's canvas. */
     @Override
     public List<ResourceResult> listResources(UUID ownerId, UUID projectId, Artifact.Kind kind, String query,
-            Instant beforeCreatedAt, UUID beforeId, int limit) {
+            Instant beforeCreatedAt, UUID beforeId, int limit, Set<UUID> versionIds) {
         var sourceType = DSL.jsonbGetAttributeAsText(ARTIFACT_VERSION.CONTENT_JSON, "sourceType");
         var media = ARTIFACT.KIND.in(Artifact.Kind.IMAGE.name(), Artifact.Kind.VIDEO.name(),
                 Artifact.Kind.AUDIO.name());
@@ -474,6 +474,8 @@ public class JooqArtifactRepository implements ArtifactRepository {
                 .and(sourceType.isNull().or(sourceType.ne(ArtifactVersion.MediaSourceType.SKILL_IMPORT.name())));
         if (projectId != null)
             condition = condition.and(PROJECT.ID.eq(projectId));
+        if (versionIds != null)
+            condition = condition.and(ARTIFACT_VERSION.ID.in(versionIds));
         if (kind != null)
             condition = condition.and(ARTIFACT.KIND.eq(kind.name()));
         if (!query.isBlank())

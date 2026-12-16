@@ -19,7 +19,7 @@ import { Dialog } from "../../shared/ui/Dialog";
 import { Button } from "../../shared/ui/primitives/button";
 import { Textarea } from "../../shared/ui/primitives/textarea";
 import { Select } from "../../shared/ui/Select";
-import { readContentText } from "./artifactContent";
+import { readContentText } from "@/shared/media/artifactContent";
 import "./AudioPromptTools.css";
 import { MEDIA_TASK_REFRESH_INTERVAL_MS, isMediaTaskRunning } from "./mediaTaskState";
 import { taskErrorDetail } from "./taskErrorMessages";

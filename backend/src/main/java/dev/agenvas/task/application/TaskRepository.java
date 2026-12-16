@@ -261,7 +261,8 @@ public interface TaskRepository {
     boolean finishProviderResult(Task lease, String workerId, JsonNode output, Instant now);
 
     /** 只有 Provider 明确拒绝时，才以当前租约写入提交终态失败。 */
-    boolean rejectSubmission(Task lease, String workerId, String errorCode, Instant now);
+    boolean rejectSubmission(Task lease, String workerId, String errorCode, Instant now,
+            JsonNode compositionDiagnostic);
 
     /**
      * 无法确认外部是否受理或完成时，以当前租约立即写入 UNKNOWN 与具体原因码。

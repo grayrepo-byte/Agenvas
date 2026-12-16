@@ -8,7 +8,12 @@ import { Empty, EmptyDescription, EmptyHeader } from "../../shared/ui/primitives
 import { Input } from "../../shared/ui/primitives/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../shared/ui/primitives/tabs";
 import { Select } from "../../shared/ui/Select";
-import { getVoiceDisplayName, VOICES, VOICE_LANGUAGE_LABEL_KEYS, VOICE_SCENE_LABEL_KEYS } from "./voiceCatalog";
+import {
+  getVoiceDisplayName,
+  VOICES,
+  VOICE_LANGUAGE_LABEL_KEYS,
+  VOICE_SCENE_LABEL_KEYS,
+} from "@/shared/media/voiceCatalog";
 import "./VoiceLibrary.css";
 const PREFERENCE_KEY = "agenvas.voice-preferences.v1";
 const RECENT_LIMIT = 8;

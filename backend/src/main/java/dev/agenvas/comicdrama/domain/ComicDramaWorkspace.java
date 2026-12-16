@@ -20,10 +20,17 @@ public record ComicDramaWorkspace(long version, Document document) {
 
     public record Document(String style, String narrationVoice, List<Chapter> chapters,
             List<Episode> episodes, List<Reference> references, String narrativePreference,
-            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<Budget> budgets) {
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<Budget> budgets,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) String continuity) {
         public Document {
             narrativePreference = Objects.requireNonNullElse(narrativePreference, "");
             budgets = Objects.requireNonNullElse(budgets, List.of());
+            continuity = Objects.requireNonNullElse(continuity, "");
+        }
+
+        public Document(String style, String narrationVoice, List<Chapter> chapters,
+                List<Episode> episodes, List<Reference> references, String narrativePreference, List<Budget> budgets) {
+            this(style, narrationVoice, chapters, episodes, references, narrativePreference, budgets, "");
         }
 
         public Document(String style, String narrationVoice, List<Chapter> chapters,
@@ -36,12 +43,19 @@ public record ComicDramaWorkspace(long version, Document document) {
             this(style, narrationVoice, chapters, episodes, references, "");
         }
 
+        public Document withContinuity(String guide) {
+            return new Document(style, narrationVoice, chapters, episodes, references, narrativePreference, budgets,
+                    guide);
+        }
+
         public Document withChapters(List<Chapter> chapters) {
-            return new Document(style, narrationVoice, chapters, episodes, references, narrativePreference, budgets);
+            return new Document(style, narrationVoice, chapters, episodes, references, narrativePreference, budgets,
+                    continuity);
         }
 
         public Document withEpisodes(List<Episode> episodes) {
-            return new Document(style, narrationVoice, chapters, episodes, references, narrativePreference, budgets);
+            return new Document(style, narrationVoice, chapters, episodes, references, narrativePreference, budgets,
+                    continuity);
         }
     }
 
@@ -128,8 +142,21 @@ public record ComicDramaWorkspace(long version, Document document) {
         DIALOGUE, NARRATION
     }
 
+    /** An optional performance direction, never a provider speaker ID or authorization. */
+    public enum VoiceTone {
+        FEMININE_BRIGHT, FEMININE_WARM, MASCULINE_CLEAR, MASCULINE_DEEP
+    }
+
     public record Line(UUID id, String text, String speaker, String voice, LineKind kind, UUID audioVersionId,
-            String audioBasis) {
+            String audioBasis, @JsonInclude(JsonInclude.Include.NON_NULL) VoiceTone voiceTone) {
+        public Line(UUID id, String text, String speaker, String voice, LineKind kind, UUID audioVersionId,
+                String audioBasis) {
+            this(id, text, speaker, voice, kind, audioVersionId, audioBasis, null);
+        }
+
+        public Line withTake(String assignedVoice, UUID version, String basis) {
+            return new Line(id, text, speaker, assignedVoice, kind, version, basis, voiceTone);
+        }
     }
 
     public record Shot(UUID id, UUID sceneId, String title, String description, String framing, int durationMs,
@@ -138,6 +165,15 @@ public record ComicDramaWorkspace(long version, Document document) {
             List<CharacterLook> characterLooks, String generatedVideoDialogueBasis) {
         public Shot {
             characterLooks = Objects.requireNonNullElse(characterLooks, List.of());
+        }
+
+        /** Keep the previous take available for comparison. Its original approval fingerprint
+         * lets the producer request a new quote only if the visible directions changed. */
+        public Shot withDirection(String nextTitle, String nextDescription, String nextFraming) {
+            return new Shot(id, sceneId, nextTitle, nextDescription, nextFraming, durationMs,
+                    lineIds, imageVersionId, videoVersionId, referenceVersionIds,
+                    appearanceBasis, sourceVersionId, videoDialogueBasis, videoAppearanceBasis,
+                    characterLooks, generatedVideoDialogueBasis);
         }
 
         public Shot(UUID id, UUID sceneId, String title, String description, String framing, int durationMs,
@@ -180,13 +216,35 @@ public record ComicDramaWorkspace(long version, Document document) {
         IMAGE, VIDEO
     }
 
-    public record Clip(UUID shotId, VisualKind kind, UUID versionId, int startMs, int durationMs, boolean keepAudio) {
+    /** durationMs measures the selected source interval. Playback is quantized once, at 30 fps. */
+    public record Clip(UUID shotId, VisualKind kind, UUID versionId, int startMs, int durationMs, boolean keepAudio,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Double speed) {
+        public Clip(UUID shotId, VisualKind kind, UUID versionId, int startMs, int durationMs, boolean keepAudio) {
+            this(shotId, kind, versionId, startMs, durationMs, keepAudio, null);
+        }
+
+        public double rate() {
+            return speed == null ? 1 : speed;
+        }
+
+        public int frames() {
+            return (int) Math.floor(durationMs * 30.0 / (1000 * rate()));
+        }
     }
 
     public record Caption(UUID id, String text, int startMs, int endMs) {
     }
 
-    public record Edit(List<Clip> clips, UUID musicVersionId, BigDecimal musicVolume, List<Caption> captions) {
+    public record Edit(List<Clip> clips, UUID musicVersionId, BigDecimal musicVolume, List<Caption> captions,
+            @JsonInclude(JsonInclude.Include.NON_DEFAULT) Boolean smartMix) {
+        public Edit {
+            smartMix = Boolean.TRUE.equals(smartMix);
+        }
+
+        /** A user-supplied cue may have an intentional ending. Only the automatic score opts in by default. */
+        public Edit(List<Clip> clips, UUID musicVersionId, BigDecimal musicVolume, List<Caption> captions) {
+            this(clips, musicVersionId, musicVolume, captions, false);
+        }
     }
 
     public enum ReferenceKind {

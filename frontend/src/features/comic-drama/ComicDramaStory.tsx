@@ -23,7 +23,7 @@ import {
 } from "@/shared/ui/primitives/dialog";
 import { FieldGroup } from "@/shared/ui/primitives/field";
 import { Textarea } from "@/shared/ui/primitives/textarea";
-import { readContentText } from "../canvas/artifactContent";
+import { readContentText } from "@/shared/media/artifactContent";
 import { CollectionActions, DramaField, NumberField, TextField } from "./ComicDramaControls";
 import { ComicDramaChapterProgressBadge, type ChapterProgressById } from "./ComicDramaChapterProgressBadge";
 import { ComicDramaResourcePicker } from "./ComicDramaResourcePicker";
@@ -36,13 +36,15 @@ import {
   replaceById,
   sourceScopeKey,
   splitImportedStory,
+  MAX_CHAPTER_COUNT,
+  MAX_CHAPTER_LENGTH,
+  MAX_MANUSCRIPT_LENGTH,
+  MAX_IMPORT_BYTES,
   type DramaSource,
   type DramaUpdate,
 } from "./comicDramaDraft";
 
-const CHAPTER_MAX = 100_000;
 const TITLE_MAX = 240;
-const INPUT_MAX_BYTES = 4 * 1024 * 1024;
 
 type ChapterRange = Pick<DramaSource, "start" | "end">;
 type SourceUpgrade = { episodeId: string; index: number; source: DramaSource; latest: ComicDramaChapter };
@@ -342,7 +344,13 @@ export function ComicDramaStory({
   }
   function appendStory(text: string, title: string, sourceId?: string) {
     const chapters = splitImportedStory(text, title, sourceId);
-    if (!chapters[0] || chapters.some(item => item.text.length > CHAPTER_MAX || item.title.length > TITLE_MAX)) {
+    if (
+      !chapters[0] ||
+      chapters.length + document.chapters.length > MAX_CHAPTER_COUNT ||
+      text.includes("\0") ||
+      [...document.chapters, ...chapters].reduce((sum, item) => sum + item.text.length, 0) > MAX_MANUSCRIPT_LENGTH ||
+      chapters.some(item => item.title.length > TITLE_MAX)
+    ) {
       setImportError(true);
       return;
     }
@@ -353,7 +361,7 @@ export function ComicDramaStory({
     setPaste("");
   }
   function openFile(selected: File) {
-    if (selected.size > INPUT_MAX_BYTES) {
+    if (selected.size > MAX_IMPORT_BYTES) {
       setImportError(true);
       return;
     }
@@ -535,7 +543,7 @@ export function ComicDramaStory({
                 value={paste}
                 onChange={setPaste}
                 multiline
-                maxLength={1_048_576}
+                maxLength={MAX_MANUSCRIPT_LENGTH}
               />
               <div className="comic-drama-actions">
                 <Button
@@ -585,7 +593,7 @@ export function ComicDramaStory({
                     id={id}
                     className="comic-drama-source-editor"
                     rows={8}
-                    maxLength={CHAPTER_MAX}
+                    maxLength={MAX_CHAPTER_LENGTH}
                     value={chapter.text}
                     readOnly={readOnly}
                     onChange={event => {
@@ -661,7 +669,7 @@ export function ComicDramaStory({
               <Button
                 type="button"
                 variant="outline"
-                disabled={readOnly || !previous || previous.text.length + chapter.text.length + 2 > CHAPTER_MAX}
+                disabled={readOnly || !previous || previous.text.length + chapter.text.length + 2 > MAX_CHAPTER_LENGTH}
                 onClick={() => {
                   if (!previous) return;
                   changeChapters(items =>

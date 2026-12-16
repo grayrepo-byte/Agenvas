@@ -8,7 +8,6 @@ import dev.agenvas.db.Keys;
 import dev.agenvas.db.Public;
 import dev.agenvas.db.tables.ComicDramaOperation.ComicDramaOperationPath;
 import dev.agenvas.db.tables.ComicDramaSample.ComicDramaSamplePath;
-import dev.agenvas.db.tables.ComicDramaStoryboardImport.ComicDramaStoryboardImportPath;
 import dev.agenvas.db.tables.ComicDramaWorkbench.ComicDramaWorkbenchPath;
 import dev.agenvas.db.tables.records.ComicDramaRevisionRecord;
 
@@ -202,36 +201,6 @@ public class ComicDramaRevision extends TableImpl<ComicDramaRevisionRecord> {
             _comicDramaSample = new ComicDramaSamplePath(this, null, Keys.COMIC_DRAMA_SAMPLE__COMIC_DRAMA_SAMPLE_RESULT_FK.getInverseKey());
 
         return _comicDramaSample;
-    }
-
-    private transient ComicDramaStoryboardImportPath _comicDramaStoryboardImportProjectIdExpectedVersionFkey;
-
-    /**
-     * Get the implicit to-many join path to the
-     * <code>public.comic_drama_storyboard_import</code> table, via the
-     * <code>comic_drama_storyboard_import_project_id_expected_version_fkey</code>
-     * key
-     */
-    public ComicDramaStoryboardImportPath comicDramaStoryboardImportProjectIdExpectedVersionFkey() {
-        if (_comicDramaStoryboardImportProjectIdExpectedVersionFkey == null)
-            _comicDramaStoryboardImportProjectIdExpectedVersionFkey = new ComicDramaStoryboardImportPath(this, null, Keys.COMIC_DRAMA_STORYBOARD_IMPORT__COMIC_DRAMA_STORYBOARD_IMPORT_PROJECT_ID_EXPECTED_VERSION_FKEY.getInverseKey());
-
-        return _comicDramaStoryboardImportProjectIdExpectedVersionFkey;
-    }
-
-    private transient ComicDramaStoryboardImportPath _comicDramaStoryboardImportProjectIdResultVersionFkey;
-
-    /**
-     * Get the implicit to-many join path to the
-     * <code>public.comic_drama_storyboard_import</code> table, via the
-     * <code>comic_drama_storyboard_import_project_id_result_version_fkey</code>
-     * key
-     */
-    public ComicDramaStoryboardImportPath comicDramaStoryboardImportProjectIdResultVersionFkey() {
-        if (_comicDramaStoryboardImportProjectIdResultVersionFkey == null)
-            _comicDramaStoryboardImportProjectIdResultVersionFkey = new ComicDramaStoryboardImportPath(this, null, Keys.COMIC_DRAMA_STORYBOARD_IMPORT__COMIC_DRAMA_STORYBOARD_IMPORT_PROJECT_ID_RESULT_VERSION_FKEY.getInverseKey());
-
-        return _comicDramaStoryboardImportProjectIdResultVersionFkey;
     }
 
     @Override

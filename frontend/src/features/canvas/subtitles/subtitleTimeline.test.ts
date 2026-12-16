@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { mapSubtitleTrack, mapSubtitleTrackToAudio, type SubtitleTrack, type SubtitleClip } from "./subtitleTimeline";
+import {
+  mapSubtitleTrack,
+  mapSubtitleTrackToAudio,
+  type SubtitleTrack,
+  type SubtitleClip,
+} from "@/shared/media/subtitleTimeline";
 
 const track: SubtitleTrack = {
   sourceVersionId: "fixed-video-a",

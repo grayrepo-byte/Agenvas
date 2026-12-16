@@ -8,7 +8,6 @@ import dev.agenvas.artifact.domain.MediaDraft;
 import dev.agenvas.artifact.domain.MediaDraft.InputRole;
 import dev.agenvas.artifact.domain.MediaDraft.VideoInputMode;
 import dev.agenvas.artifact.domain.VideoGenerationParameters;
-import dev.agenvas.canvas.application.CanvasService;
 import dev.agenvas.comicdrama.application.ComicDramaOperations.Kind;
 import dev.agenvas.comicdrama.domain.ComicDramaWorkspace;
 import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.Episode;
@@ -32,8 +31,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -47,7 +44,7 @@ import tools.jackson.databind.node.ObjectNode;
 @Service
 public class ComicDramaMediaPreparation {
     private static final String DEFAULT_REFERENCE_COLOR = "#7C3AED";
-    private static final String PORTRAIT = "9:16";
+    static final String ORIGINAL_AUDIO = "dramaOriginalAudio";
     private static final int REQUEST_PARAMETER_LIMIT = 40_000;
 
     public record Quote(String title, String prompt, UUID capabilityId, int capabilityVersion, int connectionVersion,
@@ -55,12 +52,10 @@ public class ComicDramaMediaPreparation {
             boolean priceUnknown) {
     }
 
-    private record Prepared(Quote quote, Artifact.Kind kind, MediaCapabilityBinding binding, MediaDraft draft,
-            List<MediaDraftService.SaveMediaInput> inputs) {
+    private record Prepared(Quote quote, Artifact.Kind kind, MediaCapabilityBinding binding, MediaDraft draft) {
     }
 
     private final ArtifactService artifacts;
-    private final CanvasService canvas;
     private final MediaDraftService drafts;
     private final MediaCapabilityService capabilities;
     private final DirectMediaTaskService tasks;
@@ -68,11 +63,10 @@ public class ComicDramaMediaPreparation {
     private final ComicDramaCharacterLooks characterLooks;
     private final ObjectMapper mapper;
 
-    public ComicDramaMediaPreparation(ArtifactService artifacts, CanvasService canvas, MediaDraftService drafts,
+    public ComicDramaMediaPreparation(ArtifactService artifacts, MediaDraftService drafts,
             MediaCapabilityService capabilities, DirectMediaTaskService tasks, ProjectService projects,
             ComicDramaCharacterLooks characterLooks, ObjectMapper mapper) {
         this.artifacts = artifacts;
-        this.canvas = canvas;
         this.drafts = drafts;
         this.capabilities = capabilities;
         this.tasks = tasks;
@@ -88,7 +82,7 @@ public class ComicDramaMediaPreparation {
                 parameters).quote();
     }
 
-    /** The outer comic operation owns the project lock and receipt. Draft, canvas and Task commit with it. */
+    /** The outer comic operation owns the project lock and receipt. The immutable output identity, usage and Task commit together. */
     @Transactional(propagation = Propagation.MANDATORY)
     public Task accept(UUID owner, UUID project, ComicDramaWorkspace snapshot, UUID episodeId, Kind kind,
             UUID targetId, UUID capabilityId, int expectedCapabilityVersion, JsonNode parameters, String commandKey,
@@ -103,12 +97,7 @@ public class ComicDramaMediaPreparation {
             throw capabilityChanged();
         var artifact = artifacts.createTaskMediaIdentityWithinChange(owner, project, prepared.kind(),
                 prepared.quote().title());
-        var card = canvas.placeGeneratedArtifactWithinChange(owner, project, artifact.id(), null);
-        var previous = drafts.get(owner, project, card.id());
-        var draft = prepared.draft();
-        var saved = drafts.save(owner, project, card.id(), previous.version(), draft.prompt(), draft.parameters(),
-                draft.durationSeconds(), capabilityId, draft.videoInputMode(), prepared.inputs(), List.of(), null);
-        return tasks.run(owner, project, artifact.id(), card.id(), saved.version(), commandKey);
+        return tasks.runComicDrama(owner, project, artifact, prepared.draft(), prepared.binding(), commandKey);
     }
 
     private Prepared resolve(UUID owner, UUID project, ComicDramaWorkspace snapshot, UUID episodeId, Kind kind,
@@ -117,7 +106,10 @@ public class ComicDramaMediaPreparation {
                 || kind == null || parameters != null && !parameters.isNull()
                         && (!parameters.isObject() || parameters.toString().length() > REQUEST_PARAMETER_LIMIT))
             throw invalid("generation inputs");
-        projects.requireCanvasProject(owner, project);
+        String ratio = projects.requireComicDramaProject(owner, project)
+                .aspectRatio() == dev.agenvas.project.domain.Project.AspectRatio.PORTRAIT_9_16
+                        ? VideoGenerationParameters.PORTRAIT_ASPECT_RATIO
+                        : VideoGenerationParameters.LANDSCAPE_ASPECT_RATIO;
         var outputKind = switch (kind) {
             case KEYFRAME -> Artifact.Kind.IMAGE;
             case VIDEO -> Artifact.Kind.VIDEO;
@@ -173,14 +165,36 @@ public class ComicDramaMediaPreparation {
             targetTitle = shot.title();
             var looks = shot.characterLooks().stream().map(look -> characterLooks.resolve(owner, project, look))
                     .toList();
-            prompt = visualPrompt(snapshot, episode, shot, looks, kind == Kind.VIDEO);
+            boolean directed = kind == Kind.VIDEO && controls.has(ORIGINAL_AUDIO);
+            boolean original = directed && controls.path(ORIGINAL_AUDIO).asBoolean(false);
+            if (kind == Kind.VIDEO)
+                controls.remove(ORIGINAL_AUDIO);
+            prompt = DramaVisualPrompt.compose(snapshot.document(), episode, shot, looks, kind == Kind.VIDEO,
+                    ratio, original, DramaVisualPrompt.limit(capabilities, binding));
             var references = new LinkedHashMap<UUID, Artifact.Kind>();
             for (UUID id : shot.referenceVersionIds())
                 references.put(id, referenceKind(owner, project, id));
             looks.forEach(look -> look.versionIds().forEach(id -> references.putIfAbsent(id, Artifact.Kind.IMAGE)));
             if (kind == Kind.VIDEO) {
+                var profile = DramaVideoModels.profile(capabilities, binding, ratio);
+                if (profile.audio() > 0 && !references.containsValue(Artifact.Kind.AUDIO)) {
+                    var voice = referenceVoice(episode, shot);
+                    if (voice == null)
+                        throw invalid("shot.voiceReference");
+                    references.put(voice, Artifact.Kind.AUDIO);
+                }
                 mode = videoMode(policy, shot, references, controls.remove("videoInputMode"));
-                duration = videoDuration(policy, shot, controls.remove("durationSeconds"));
+                var durationChoice = controls.remove("durationSeconds");
+                if (!profile.timed() && durationChoice != null)
+                    throw invalid("durationSeconds");
+                duration = profile.timed() ? videoDuration(policy, shot, durationChoice) : null;
+                var take = DramaVideoTake.forModel(binding.adapterId(), capabilities.klingProfile(binding));
+                if (durationChoice == null)
+                    duration = take.cover(duration);
+                if (directed)
+                    take.direct(controls, original);
+                if (named)
+                    DramaVideoModels.frame(capabilities, binding, ratio, controls);
                 if (mode == VideoInputMode.START_END) {
                     if (shot.imageVersionId() == null)
                         throw invalid("shot.imageVersionId");
@@ -203,7 +217,7 @@ public class ComicDramaMediaPreparation {
                         throw invalid("aspectRatio");
                     controls.put("aspectRatio", VideoGenerationParameters.AUTO_ASPECT_RATIO);
                 } else if ((!named || comfy != null) && !controls.has("aspectRatio")) {
-                    controls.put("aspectRatio", defaultVideoAspectRatio(binding, controls));
+                    controls.put("aspectRatio", defaultVideoAspectRatio(binding, controls, ratio));
                 }
             } else {
                 references.forEach((id, type) -> {
@@ -213,8 +227,8 @@ public class ComicDramaMediaPreparation {
                 if (!named || comfy != null) {
                     // One independent Task per selected panel, even if the global image preset asks for a batch.
                     controls.put("generationCount", 1);
-                    if (!controls.has("aspectRatio") && policy.supportedImageAspectRatios().contains(PORTRAIT))
-                        controls.put("aspectRatio", PORTRAIT);
+                    if (!controls.has("aspectRatio") && policy.supportedImageAspectRatios().contains(ratio))
+                        controls.put("aspectRatio", ratio);
                 }
             }
         }
@@ -252,7 +266,7 @@ public class ComicDramaMediaPreparation {
         var quote = new Quote(title(episode.title(), targetTitle), prompt, capabilityId, expectedCapabilityVersion,
                 binding.connectionVersion(), List.copyOf(selected.keySet()), checked.durationSeconds(),
                 checked.estimatedCost(), checked.currency(), checked.estimatedCost() == null);
-        return new Prepared(quote, outputKind, binding, draft, List.copyOf(inputs));
+        return new Prepared(quote, outputKind, binding, draft);
     }
 
     private Artifact.Kind referenceKind(UUID owner, UUID project, UUID id) {
@@ -260,24 +274,13 @@ public class ComicDramaMediaPreparation {
         return artifacts.get(owner, project, reference.artifactId()).artifact().kind();
     }
 
-    private static String visualPrompt(ComicDramaWorkspace snapshot, Episode episode, Shot shot,
-            List<ComicDramaCharacterLooks.PinnedLook> looks, boolean video) {
-        var scene = episode.scenes().stream().filter(entry -> entry.id().equals(shot.sceneId())).findFirst()
-                .orElse(null);
-        var sceneContext = scene == null
-                ? Stream.<String>empty()
-                : Stream.of(scene.title(), scene.location(), scene.time(), scene.weather(), scene.action());
-        Stream<String> dialogue = Stream.empty();
-        if (video && !shot.lineIds().isEmpty()) {
-            var lines = episode.scenes().stream().flatMap(item -> item.lines().stream())
-                    .collect(Collectors.toMap(Line::id, Function.identity()));
-            dialogue = shot.lineIds().stream().map(lines::get).filter(Objects::nonNull)
-                    .map(line -> line.speaker().isBlank() ? line.text() : line.speaker() + " · " + line.text());
-        }
-        return Stream.of(Stream.of(snapshot.document().style(), shot.title(), shot.description(), shot.framing()),
-                sceneContext, looks.stream().flatMap(look -> look.description().stream()), dialogue)
-                .flatMap(stream -> stream).filter(value -> value != null && !value.isBlank())
-                .distinct().collect(Collectors.joining("\n"));
+    /** A sound-conditioned video workflow must receive a pinned take of this performance.
+     * Silent reaction shots can share the scene's voice for identity. Never borrow another scene. */
+    static UUID referenceVoice(Episode episode, Shot shot) {
+        var lines = episode.scenes().stream().filter(scene -> scene.id().equals(shot.sceneId()))
+                .flatMap(scene -> scene.lines().stream()).filter(line -> !line.text().isBlank()).toList();
+        return lines.stream().filter(line -> shot.lineIds().isEmpty() || shot.lineIds().contains(line.id()))
+                .map(Line::audioVersionId).filter(Objects::nonNull).findFirst().orElse(null);
     }
 
     private static VideoInputMode videoMode(MediaAdapterRegistry.Declaration policy, Shot shot,
@@ -308,22 +311,25 @@ public class ComicDramaMediaPreparation {
         if (policy.maximumSeconds() <= 0)
             return null;
         int maximum = Math.min(policy.maximumSeconds(), MediaAdapterRegistry.RUNNINGHUB_MAX_VIDEO_SECONDS);
-        return Math.clamp((shot.durationMs() + 999) / 1000, Math.max(policy.minimumSeconds(), 1), maximum);
+        int requested = (shot.durationMs() + 999) / 1000;
+        if (requested > maximum)
+            throw invalid("shot.durationMs");
+        return Math.max(requested, Math.max(policy.minimumSeconds(), 1));
     }
 
-    private String defaultVideoAspectRatio(MediaCapabilityBinding binding, ObjectNode controls) {
+    private String defaultVideoAspectRatio(MediaCapabilityBinding binding, ObjectNode controls, String ratio) {
         if (!AutoDlWorkflows.ADAPTER_ID.equals(binding.adapterId()))
-            return PORTRAIT;
+            return ratio;
         var settings = capabilities.settings(binding);
         var workflow = AutoDlWorkflows.require(settings);
         String tier = AutoDlWorkflows.selectedResolution(settings, VideoGenerationParameters.parse(controls)
                 .videoResolution());
         String published = settings.path("defaultParameters").path("aspectRatio")
                 .asText(VideoGenerationParameters.AUTO_ASPECT_RATIO);
-        return Stream.of(PORTRAIT, published, VideoGenerationParameters.LANDSCAPE_ASPECT_RATIO,
+        return Stream.of(ratio, published, VideoGenerationParameters.LANDSCAPE_ASPECT_RATIO,
                 VideoGenerationParameters.SQUARE_ASPECT_RATIO)
-                .filter(ratio -> !VideoGenerationParameters.AUTO_ASPECT_RATIO.equals(ratio))
-                .filter(ratio -> workflow.supportsAspectRatio(tier, ratio))
+                .filter(candidate -> !VideoGenerationParameters.AUTO_ASPECT_RATIO.equals(candidate))
+                .filter(candidate -> workflow.supportsAspectRatio(tier, candidate))
                 .findFirst().orElseThrow(() -> invalid("aspectRatio"));
     }
 

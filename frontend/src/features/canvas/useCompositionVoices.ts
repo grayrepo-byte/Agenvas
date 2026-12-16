@@ -6,8 +6,8 @@ import {
   type CanvasItem,
   type VideoCompositionRequest,
 } from "../../shared/api/client";
-import { readContentText } from "./artifactContent";
-import { COMPOSITION_MIN_SOURCE_MS, type CompositionVoice } from "./compositionTimeline";
+import { readContentText } from "@/shared/media/artifactContent";
+import { COMPOSITION_MIN_SOURCE_MS, type CompositionVoice } from "@/shared/media/compositionTimeline";
 
 /** Voice edits require analysis. Without voices, a fixed pinned prefix reads the configured font
  * without decoding audio or refetching on every trim, caption, volume or framing change. */

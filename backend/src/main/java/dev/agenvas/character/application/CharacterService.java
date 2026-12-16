@@ -39,7 +39,7 @@ import tools.jackson.databind.node.ObjectNode;
 /** Stable characters are applied to a shot only through a fresh, explicitly confirmed draft plan. */
 @Service
 public class CharacterService {
-    private static final int MAX_CHARACTERS = 200;
+    public static final int MAX_CHARACTERS = 200;
     private static final int MAX_SHOT_CHARACTERS = 20;
     private final CharacterRepository repository;
     private final ProjectService projects;

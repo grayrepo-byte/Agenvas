@@ -20,7 +20,7 @@ import { EmptyState, Notice } from "@/shared/ui/PagePrimitives";
 import { LoadingState } from "@/shared/ui/LoadingState";
 import { MediaThumbnail } from "@/shared/ui/MediaThumbnail";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/ui/primitives/dialog";
-import { readContentText } from "../canvas/artifactContent";
+import { readContentText } from "@/shared/media/artifactContent";
 import "./ComicDramaLibrary.css";
 
 type MediaKind = Exclude<ResourceResult["kind"], "TEXT">;
@@ -28,8 +28,32 @@ const UPLOAD = { IMAGE: uploadImageAsset, AUDIO: uploadAudioAsset, VIDEO: upload
   MediaKind,
   typeof uploadImageAsset
 >;
-type UploadIntent = { file: File; kind: MediaKind; key: string; assetId?: string };
+export type UploadIntent = { file: File; kind: MediaKind; key: string; assetId?: string };
 export type ChosenResource = Pick<ResourceResult, "versionId" | "kind" | "content" | "title" | "versionNo">;
+
+export async function uploadDramaResource(projectId: string, intent: UploadIntent): Promise<ChosenResource> {
+  // Keep the acknowledged asset and creation command when a later stage needs an explicit retry.
+  intent.assetId ??= (await UPLOAD[intent.kind](projectId, intent.file)).id;
+  const title = intent.file.name.slice(0, 120);
+  const artifact = await createArtifact(
+    projectId,
+    {
+      title,
+      kind: intent.kind,
+      content: { sourceType: "UPLOAD", assetId: intent.assetId },
+    },
+    intent.key,
+  );
+  const version = artifact.resourceDefaultVersion;
+  if (!version) throw new Error(t("comicDrama.mediaUnavailable"));
+  return {
+    title,
+    kind: intent.kind,
+    versionId: version.id,
+    content: version.content,
+    versionNo: version.versionNo,
+  };
+}
 
 export function resourceContentUrl(projectId: string, resource: ChosenResource) {
   const assetId = readContentText(resource.content, "assetId");
@@ -84,29 +108,7 @@ export function ComicDramaResourcePicker({
     onClose();
   };
   const upload = useMutation({
-    mutationFn: async (intent: UploadIntent) => {
-      // Keep the acknowledged asset and creation command when a later stage needs an explicit retry.
-      intent.assetId ??= (await UPLOAD[intent.kind](projectId, intent.file)).id;
-      const title = intent.file.name.slice(0, 120);
-      const artifact = await createArtifact(
-        projectId,
-        {
-          title,
-          kind: intent.kind,
-          content: { sourceType: "UPLOAD", assetId: intent.assetId },
-        },
-        intent.key,
-      );
-      const version = artifact.resourceDefaultVersion;
-      if (!version) throw new Error(t("comicDrama.mediaUnavailable"));
-      return {
-        title,
-        kind: intent.kind,
-        versionId: version.id,
-        content: version.content,
-        versionNo: version.versionNo,
-      };
-    },
+    mutationFn: (intent: UploadIntent) => uploadDramaResource(projectId, intent),
     onSuccess: resource => {
       void queryClient.invalidateQueries({ queryKey: ["comic-drama-resources", projectId] });
       void queryClient.invalidateQueries({ queryKey: ["artifacts", projectId] });

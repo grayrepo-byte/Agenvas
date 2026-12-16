@@ -17,8 +17,8 @@ import { ComicDramaReadOnly } from "./comicDramaReadOnly";
 import { assembleDramaClips } from "./comicDramaTimeline";
 
 const { download } = vi.hoisted(() => ({ download: vi.fn() }));
-vi.mock("../canvas/subtitles/subtitleExchange", async original => ({
-  ...(await original<typeof import("../canvas/subtitles/subtitleExchange")>()),
+vi.mock("@/shared/media/subtitleExchange", async original => ({
+  ...(await original<typeof import("@/shared/media/subtitleExchange")>()),
   downloadSubtitleFile: download,
 }));
 
@@ -52,19 +52,19 @@ function openDelivery({ readOnly = false, captionEnd = 0, withVoice = false } = 
   const line = { ...newLine(), text: "到了", audioVersionId: "voice-v1" };
   const scene = { ...newScene("车站"), lines: [{ ...line, audioBasis: audioBasis(line, "") }] };
   const base = { ...newEpisode("测试集"), scenes: withVoice ? [scene] : [] };
-  const still = { ...newShot(null), durationMs: 166, imageVersionId: "still-v1", lineIds: withVoice ? [line.id] : [] };
-  const opening = { ...newShot(null), durationMs: 167, imageVersionId: "opening" };
+  const still = { ...newShot(null), durationMs: 166, videoVersionId: "still-v1", lineIds: withVoice ? [line.id] : [] };
+  const opening = { ...newShot(null), durationMs: 167, videoVersionId: "opening" };
   const episode = {
     ...base,
     shots: (withVoice ? [opening, still] : [still]).map(shot => ({
       ...shot,
-      appearanceBasis: appearanceBasis(shot, base, ""),
+      videoAppearanceBasis: appearanceBasis(shot, base, ""),
     })),
   };
   const previews: VideoCompositionRequest[] = [];
   const requests: { key: string | null; input: ComicDramaExportRequest }[] = [];
   server.use(
-    http.get(`${PROJECT}/comic-drama/operations`, () => HttpResponse.json([])),
+    http.get("/api/v1/drama-studio/project/operations", () => HttpResponse.json([])),
     http.get("/api/v1/auth/csrf", () => HttpResponse.json({ headerName: "X-XSRF-TOKEN", token: "test" })),
     http.post(`${PROJECT}/video-compositions/preview`, async ({ request }) => {
       previews.push((await request.json()) as VideoCompositionRequest);
@@ -74,9 +74,9 @@ function openDelivery({ readOnly = false, captionEnd = 0, withVoice = false } = 
           frames: 9,
           fontFamily: "Sans",
           shots: [
-            { imageVersionId: opening.imageVersionId, timelineStartMs: 0, durationMs: 166, lines: [] },
+            { videoVersionId: opening.videoVersionId, timelineStartMs: 0, durationMs: 166, lines: [] },
             {
-              imageVersionId: still.imageVersionId,
+              videoVersionId: still.videoVersionId,
               timelineStartMs: 166,
               durationMs: 133,
               lines: [
@@ -97,10 +97,10 @@ function openDelivery({ readOnly = false, captionEnd = 0, withVoice = false } = 
         durationMs: 133,
         frames: 4,
         fontFamily: "Sans",
-        shots: [{ imageVersionId: still.imageVersionId, timelineStartMs: 0, durationMs: 133, lines: [] }],
+        shots: [{ videoVersionId: still.videoVersionId, timelineStartMs: 0, durationMs: 133, lines: [] }],
       });
     }),
-    http.post(`${PROJECT}/comic-drama/exports`, async ({ request }) => {
+    http.post("/api/v1/drama-studio/project/exports", async ({ request }) => {
       requests.push({
         key: request.headers.get("Idempotency-Key"),
         input: (await request.json()) as ComicDramaExportRequest,
@@ -123,6 +123,7 @@ function openDelivery({ readOnly = false, captionEnd = 0, withVoice = false } = 
     <QueryClientProvider client={queryClient}>
       <ComicDramaReadOnly.Provider value={readOnly}>
         <ComicDramaEdit
+          aspectRatio="9:16"
           projectId="project"
           ownerId="owner"
           episode={{
@@ -236,14 +237,14 @@ describe("ComicDramaEdit delivery settings", () => {
 });
 
 it("shows the storyboard order change and moves the chosen clip on demand", async () => {
-  const early = { ...newShot(null), title: "近景", imageVersionId: "still-v1" };
+  const early = { ...newShot(null), title: "近景", videoVersionId: "still-v1" };
   const moved = { ...newShot(null), title: "远景", videoVersionId: "video-v1" };
   const initial: ComicDramaEpisode = {
     ...newEpisode("第一集"),
     shots: [moved, early],
     edit: {
       clips: [
-        { shotId: early.id, kind: "IMAGE", versionId: "still-v1", startMs: 0, durationMs: 4000, keepAudio: false },
+        { shotId: early.id, kind: "VIDEO", versionId: "still-v1", startMs: 0, durationMs: 4000, keepAudio: false },
         { shotId: moved.id, kind: "VIDEO", versionId: "video-v1", startMs: 750, durationMs: 3000, keepAudio: false },
       ],
       musicVersionId: null,
@@ -252,7 +253,7 @@ it("shows the storyboard order change and moves the chosen clip on demand", asyn
     },
   };
   server.use(
-    http.get(`${PROJECT}/comic-drama/operations`, () => HttpResponse.json([])),
+    http.get("/api/v1/drama-studio/project/operations", () => HttpResponse.json([])),
     http.get("/api/v1/auth/csrf", () => HttpResponse.json({ headerName: "X-XSRF-TOKEN", token: "test" })),
     http.post(`${PROJECT}/video-compositions/preview`, () =>
       HttpResponse.json({ durationMs: 7000, frames: 210, fontFamily: "Sans", shots: [] }),
@@ -333,7 +334,7 @@ function openHistory(
   };
   const taskRead = vi.fn();
   server.use(
-    http.get(`${PROJECT}/comic-drama/operations`, ({ request }) =>
+    http.get("/api/v1/drama-studio/project/operations", ({ request }) =>
       readOperations(new URL(request.url).searchParams, operation),
     ),
     http.get(`${PROJECT}/tasks/${TASK}`, () => {

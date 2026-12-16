@@ -2,6 +2,7 @@ import {
   BookOpen,
   Cube,
   FilmStrip,
+  FilmSlate,
   FolderSimple,
   GearSix,
   HardDrives,
@@ -17,6 +18,7 @@ import {
 } from "@/shared/ui/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, type ReactNode } from "react";
+import { useDramaComposerStore } from "../../features/comic-drama/dramaComposerDraft";
 import { useImageStudioDraftStore } from "../../features/image-studio/imageStudioDraft";
 import { useVideoStudioDraftStore } from "../../features/video-studio/videoStudioDraft";
 import { useCanvasStore } from "../../features/canvas/canvasStore";
@@ -42,6 +44,13 @@ const NAVIGATION = [
       return t("common.project");
     },
     icon: FolderSimple,
+  },
+  {
+    to: "/drama-studio",
+    get label() {
+      return t("comicDrama.menu");
+    },
+    icon: FilmSlate,
   },
   {
     to: "/image-studio",
@@ -131,7 +140,10 @@ const NAVIGATION = [
 
 /** Settings retain the same destinations and collapse state as the workspace. */
 const SETTINGS_GROUPS = [
-  { label: "ui.pageShell.workspace", paths: ["/projects", "/image-studio", "/video-studio", "/library", "/skills"] },
+  {
+    label: "ui.pageShell.workspace",
+    paths: ["/projects", "/drama-studio", "/image-studio", "/video-studio", "/library", "/skills"],
+  },
   {
     label: "settings.workspace.configuration",
     paths: ["/settings/director", "/settings/providers", "/settings/media", "/settings/functions", "/settings/storage"],
@@ -159,11 +171,12 @@ export function PageShell({
   const navigation = useRef<HTMLElement>(null);
   const isImageStudio = !!useMatch("/image-studio");
   const isVideoStudio = !!useMatch("/video-studio");
-  const isComicDrama = !!useMatch("/projects/:projectId/comic-drama");
+  const isComicEditor = !!useMatch("/drama-studio/:projectId");
+  const isComicDrama = !!useMatch("/drama-studio");
   const path = location.pathname.replace(/\/+$/, "");
   const activePath = path === "/settings/llm" ? "/settings/providers" : path;
   const isSettings = activePath.startsWith("/settings/");
-  const navigationPath = isComicDrama ? "/projects" : activePath;
+  const navigationPath = activePath;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const session = useQuery({ queryKey: ["auth", "me"], queryFn: getCurrentUser, retry: false });
@@ -172,6 +185,7 @@ export function PageShell({
     onSuccess: () => {
       useCanvasStore.getState().clearTextGenerationDrafts();
       useCanvasStore.getState().clearMediaRunIntents();
+      useDramaComposerStore.getState().clear();
       useImageStudioDraftStore.getState().clear();
       useVideoStudioDraftStore.getState().clear();
       queryClient.clear();
@@ -209,9 +223,18 @@ export function PageShell({
   // A failed background refresh must not unmount forms and discard their drafts.
   if (!session.data) return <main className="app-page app-page-loading">{sessionError}</main>;
 
-  if (isImageStudio || isVideoStudio) {
+  if (isImageStudio || isVideoStudio || isComicEditor) {
     return (
-      <div className={cn("app-page app-shell", isVideoStudio ? "app-shell--video-studio" : "app-shell--image-studio")}>
+      <div
+        className={cn(
+          "app-page app-shell",
+          isComicEditor
+            ? "app-shell--drama-editor"
+            : isVideoStudio
+              ? "app-shell--video-studio"
+              : "app-shell--image-studio",
+        )}
+      >
         <a className="app-skip-link" href="#page-content">
           {t("ui.pageShell.skipToContent")}
         </a>
@@ -224,7 +247,7 @@ export function PageShell({
   }
 
   const activeItem = NAVIGATION.find(item => item.to === activePath);
-  const PageIcon = isComicDrama ? FilmStrip : (activeItem?.icon ?? GearSix);
+  const PageIcon = activeItem?.icon ?? GearSix;
   const toggleLabel = collapsed ? t("ui.pageShell.expandNavigation") : t("ui.pageShell.collapseNavigation");
   const signOutLabel = signOut.isPending ? t("ui.pageShell.signingOut") : t("ui.pageShell.signOut");
   const navigationItem = ({ to, label, icon: Icon }: (typeof NAVIGATION)[number]) => {

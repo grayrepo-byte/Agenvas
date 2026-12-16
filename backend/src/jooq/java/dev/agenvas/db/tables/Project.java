@@ -18,6 +18,7 @@ import dev.agenvas.db.tables.CanvasEditCommand.CanvasEditCommandPath;
 import dev.agenvas.db.tables.CanvasEditReceipt.CanvasEditReceiptPath;
 import dev.agenvas.db.tables.CanvasGroup.CanvasGroupPath;
 import dev.agenvas.db.tables.CanvasItem.CanvasItemPath;
+import dev.agenvas.db.tables.ComicDramaProduction.ComicDramaProductionPath;
 import dev.agenvas.db.tables.ComicDramaWorkbench.ComicDramaWorkbenchPath;
 import dev.agenvas.db.tables.ImageStudioBatch.ImageStudioBatchPath;
 import dev.agenvas.db.tables.McpOperation.McpOperationPath;
@@ -144,10 +145,10 @@ public class Project extends TableImpl<ProjectRecord> {
     public final TableField<ProjectRecord, OffsetDateTime> ARCHIVED_AT = createField(DSL.name("archived_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6), this, "归档时间；未归档时为空");
 
     /**
-     * The column <code>public.project.purpose</code>. 权限与存储作用域用途：CANVAS
-     * 为用户项目，IMAGE_STUDIO 和 VIDEO_STUDIO 为独立工作台内部作用域
+     * The column <code>public.project.purpose</code>. 授权与存储用途。每部漫剧有独立的
+     * COMIC_DRAMA 作用域，普通项目使用 CANVAS
      */
-    public final TableField<ProjectRecord, String> PURPOSE = createField(DSL.name("purpose"), SQLDataType.VARCHAR(32).nullable(false).defaultValue(DSL.field(DSL.raw("'CANVAS'::character varying"), SQLDataType.VARCHAR)), this, "权限与存储作用域用途：CANVAS 为用户项目，IMAGE_STUDIO 和 VIDEO_STUDIO 为独立工作台内部作用域");
+    public final TableField<ProjectRecord, String> PURPOSE = createField(DSL.name("purpose"), SQLDataType.VARCHAR(32).nullable(false).defaultValue(DSL.field(DSL.raw("'CANVAS'::character varying"), SQLDataType.VARCHAR)), this, "授权与存储用途。每部漫剧有独立的 COMIC_DRAMA 作用域，普通项目使用 CANVAS");
 
     private Project(Name alias, Table<ProjectRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
@@ -259,6 +260,19 @@ public class Project extends TableImpl<ProjectRecord> {
             _assetStorageRoute = new AssetStorageRoutePath(this, null, Keys.ASSET_STORAGE_ROUTE__ASSET_STORAGE_ROUTE_PROJECT_ID_FKEY.getInverseKey());
 
         return _assetStorageRoute;
+    }
+
+    private transient ComicDramaProductionPath _comicDramaProduction;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.comic_drama_production</code> table
+     */
+    public ComicDramaProductionPath comicDramaProduction() {
+        if (_comicDramaProduction == null)
+            _comicDramaProduction = new ComicDramaProductionPath(this, null, Keys.COMIC_DRAMA_PRODUCTION__COMIC_DRAMA_PRODUCTION_SCOPE_FK.getInverseKey());
+
+        return _comicDramaProduction;
     }
 
     private transient ComicDramaWorkbenchPath _comicDramaWorkbench;
@@ -577,7 +591,7 @@ public class Project extends TableImpl<ProjectRecord> {
             Internal.createCheck(this, DSL.name("ck_project_archive_time"), "(((((status)::text = 'ACTIVE'::text) AND (archived_at IS NULL)) OR (((status)::text = ANY ((ARRAY['ARCHIVED'::character varying, 'DELETED'::character varying])::text[])) AND (archived_at IS NOT NULL))))", true),
             Internal.createCheck(this, DSL.name("ck_project_aspect_ratio"), "(((aspect_ratio)::text = ANY ((ARRAY['LANDSCAPE_16_9'::character varying, 'PORTRAIT_9_16'::character varying, 'SQUARE_1_1'::character varying])::text[])))", true),
             Internal.createCheck(this, DSL.name("ck_project_name_non_blank"), "((btrim((name)::text) <> ''::text))", true),
-            Internal.createCheck(this, DSL.name("ck_project_purpose"), "(((purpose)::text = ANY ((ARRAY['CANVAS'::character varying, 'IMAGE_STUDIO'::character varying, 'VIDEO_STUDIO'::character varying])::text[])))", true),
+            Internal.createCheck(this, DSL.name("ck_project_purpose"), "(((purpose)::text = ANY ((ARRAY['CANVAS'::character varying, 'IMAGE_STUDIO'::character varying, 'VIDEO_STUDIO'::character varying, 'COMIC_DRAMA'::character varying])::text[])))", true),
             Internal.createCheck(this, DSL.name("ck_project_status"), "(((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'ARCHIVED'::character varying, 'DELETED'::character varying])::text[])))", true)
         );
     }

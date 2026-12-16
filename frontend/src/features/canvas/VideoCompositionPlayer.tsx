@@ -17,7 +17,7 @@ import {
   frameTimeMs,
   visibleCompositionCaptions,
   type CompositionCaption,
-} from "./compositionTimeline";
+} from "@/shared/media/compositionTimeline";
 import { videoTimeLabel } from "./VideoReviewControls";
 import "./VideoCompositionPlayer.css";
 

@@ -1,10 +1,11 @@
+import type { SubtitleFormat } from "@/shared/media/subtitleExchange";
 import { ApiError, getTask, readJson, readText, writeJson, type Task } from "../../../shared/api/client";
 import type { components } from "../../../shared/api/schema";
 import { t } from "../../../shared/i18n";
 
 export type SubtitleDraft = components["schemas"]["SubtitleDraft"];
 export type SubtitleCapabilities = components["schemas"]["SubtitleCapabilities"];
-export type SubtitleFormat = "SRT" | "VTT";
+export type { SubtitleFormat };
 const base = (project: string) => `/api/v1/projects/${encodeURIComponent(project)}/subtitles`;
 // A whole legal source (5,000 × 500 UTF-16 characters) fits; multi-source lists
 // have a separate aggregate memory budget. Never publish a partial timeline.

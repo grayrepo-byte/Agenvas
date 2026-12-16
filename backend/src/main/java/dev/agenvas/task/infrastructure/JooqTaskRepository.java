@@ -1472,8 +1472,14 @@ public class JooqTaskRepository
 
     /** Provider 明确拒绝时终结任务并标记尝试 REJECTED；超时不得调用此转换。 */
     @Override
-    public boolean rejectSubmission(Task lease, String workerId, String errorCode, Instant now) {
+    public boolean rejectSubmission(Task lease, String workerId, String errorCode, Instant now,
+            JsonNode compositionDiagnostic) {
+        var output = compositionDiagnostic == null
+                ? TASK.OUTPUT_JSON
+                : DSL.when(TASK.CANCEL_REQUESTED, TASK.OUTPUT_JSON)
+                        .otherwise(JSONB.valueOf(compositionDiagnostic.toString()));
         int changed = dsl.update(TASK)
+                .set(TASK.OUTPUT_JSON, output)
                 .set(TASK.STATUS, DSL.when(TASK.CANCEL_REQUESTED,
                         Task.Status.CANCELED.name())
                         .otherwise(Task.Status.FAILED.name()))

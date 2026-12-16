@@ -3,7 +3,7 @@ import type { ComicDramaDocument, ComicDramaEpisode } from "@/shared/api/comicDr
 import { t } from "@/shared/i18n";
 import { pendingReviewShots } from "./comicDramaScreening";
 import { audioBasis } from "./ComicDramaScript";
-import { visualNeedsReview } from "./ComicDramaShots";
+import { visualDirection, visualNeedsReview } from "./ComicDramaShots";
 import { analyzeDramaComposition, clipOrderChanges, dramaDeliveryBudget } from "./comicDramaTimeline";
 
 export type ProductionTarget = {
@@ -17,10 +17,11 @@ type ProductionIssue = { reason: string; label: string; target: ProductionTarget
 /** Inspect the draft without submitting preview or generation requests for every episode. */
 export function episodeProduction(
   episode: ComicDramaEpisode,
-  document: Pick<ComicDramaDocument, "style" | "narrationVoice">,
+  document: Pick<ComicDramaDocument, "style" | "narrationVoice" | "continuity">,
   limits?: VideoCompositionCapabilities,
 ) {
-  const { style, narrationVoice } = document;
+  const { narrationVoice } = document;
+  const style = visualDirection(document);
   const plan = analyzeDramaComposition(episode, narrationVoice, style);
   const budget = limits && dramaDeliveryBudget(episode, plan, limits);
   const issues: ProductionIssue[] = [];
@@ -44,10 +45,10 @@ export function episodeProduction(
   episode.shots.forEach((shot, index) => {
     const label = `${index + 1}. ${shot.title || t("comicDrama.shot")}`;
     const clip = clips.get(shot.id);
-    const kind = clip?.kind === "IMAGE" && shot.imageVersionId ? "IMAGE" : shot.videoVersionId ? "VIDEO" : "IMAGE";
+    const kind = "VIDEO";
     const target = { view: "shots", shot: shot.id, scene: shot.sceneId } as const;
     if (rework.has(shot.id)) issues.push({ reason: t("comicDrama.screenRework"), label, target });
-    if (!shot.imageVersionId && !shot.videoVersionId) {
+    if (!shot.videoVersionId) {
       issues.push({ reason: t("comicDrama.missingVisual"), label, target });
       return;
     }

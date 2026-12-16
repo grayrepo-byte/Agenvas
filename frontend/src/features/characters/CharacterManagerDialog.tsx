@@ -33,7 +33,7 @@ import {
 import { Input } from "../../shared/ui/primitives/input";
 import { Textarea } from "../../shared/ui/primitives/textarea";
 import { VoiceLibrary } from "../canvas/VoiceLibrary";
-import { getVoiceDisplayName, VOICES } from "../canvas/voiceCatalog";
+import { getVoiceDisplayName, VOICES } from "@/shared/media/voiceCatalog";
 import { CharacterReferencePicker, CharacterReferencePreview } from "./CharacterReferencePicker";
 import { getLibraryCharacter, type LibraryCharacter } from "../../shared/api/characterLibrary";
 import { CharacterLibraryImportDialog } from "../character-library/CharacterLibraryImportDialog";

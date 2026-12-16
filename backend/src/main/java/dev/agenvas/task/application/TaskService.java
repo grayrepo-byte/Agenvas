@@ -822,7 +822,8 @@ public class TaskService {
             TaskRepository.ArtifactTarget target = tasks.findArtifactTarget(lease.id())
                     .orElseThrow(() -> validation(
                             ApiMessage.of("api.task-service.the-media-task-is-missing-a-snapshot-of-the-production")));
-            if ((isVideoStudioTask(lease) || isVideoStudioTask(current)) && !sameVideoStudioInput(lease, current))
+            if ((isVideoStudioTask(lease) || isVideoStudioTask(current) || isDramaTask(lease) || isDramaTask(current))
+                    && !sameStudioInput(lease, current))
                 throw staleMediaInput();
             validateStudioSurface(ownerId, lease, target);
             AgentRun run = lease.runId() == null
@@ -978,12 +979,17 @@ public class TaskService {
         return new ArtifactService.TaskVersionResult(result.versionId(), cardSelected);
     }
 
+    private static boolean isDramaTask(Task task) {
+        return MediaExecutionSurface.isComicDrama(task)
+                || task.stepKey() != null && task.stepKey().startsWith("comic-drama:");
+    }
+
     private static boolean isVideoStudioTask(Task task) {
         return MediaExecutionSurface.isVideoStudio(task) || task.input().has("studioGenerationId")
                 || task.stepKey() != null && task.stepKey().startsWith("video-studio:");
     }
 
-    private static boolean sameVideoStudioInput(Task lease, Task current) {
+    private static boolean sameStudioInput(Task lease, Task current) {
         return lease.input().equals(current.input()) && lease.kind() == current.kind()
                 && lease.projectId().equals(current.projectId())
                 && java.util.Objects.equals(lease.runId(), current.runId())
@@ -994,7 +1000,16 @@ public class TaskService {
     private void validateStudioSurface(UUID ownerId, Task task, TaskRepository.ArtifactTarget target) {
         JsonNode input = task.input();
         boolean hasNode = target.canvasItemId() != null || input.has("canvasItemId") || input.has("sourceCanvasItemId");
-        if (isVideoStudioTask(task)) {
+        if (isDramaTask(task)) {
+            if (!MediaExecutionSurface.isComicDrama(task) || task.stepKey() == null
+                    || !task.stepKey().startsWith("comic-drama:")
+                    || hasNode || task.runId() != null || isVideoStudioTask(task)
+                    || !target.projectId().equals(task.projectId()) || !target.taskId().equals(task.id())
+                    || !target.artifactId().toString().equals(input.path("artifactId").asText())
+                    || target.expectedCurrentVersionId() != null || target.expectedArtifactVersion() != 0)
+                throw staleMediaInput();
+            projects.requireComicDramaProject(ownerId, task.projectId());
+        } else if (isVideoStudioTask(task)) {
             try {
                 UUID generation = UUID.fromString(input.path("studioGenerationId").asText());
                 if (!MediaExecutionSurface.isVideoStudio(task) || task.kind() != Task.Kind.VIDEO_GENERATION
@@ -1123,18 +1138,21 @@ public class TaskService {
     private ArrayNode archiveStudioAdditionalResults(UUID ownerId, Task lease,
             TaskRepository.ArtifactTarget target, List<ArchivedProviderResult> results) {
         ArrayNode output = objectMapper.createArrayNode();
-        boolean videoStudio = MediaExecutionSurface.isVideoStudio(lease);
+        boolean drama = MediaExecutionSurface.isComicDrama(lease);
+        boolean mixed = MediaExecutionSurface.isVideoStudio(lease) || drama;
+        var primaryKind = Artifact.Kind.valueOf(lease.kind().name().replace("_GENERATION", ""));
         for (ArchivedProviderResult extra : results) {
             if (extra.primary())
                 continue;
-            if (!videoStudio && extra.kind() != Artifact.Kind.IMAGE
+            if (!mixed && extra.kind() != Artifact.Kind.IMAGE
                     || !lease.id().toString().equals(extra.content().path("sourceTaskId").asText())) {
                 throw validation(ApiMessage.of("api.task-service.extra-results-sourcetaskid-is-invalid"));
             }
             // A workflow can return companion audio/images; archive them privately without making canvas nodes.
-            var companion = videoStudio && extra.kind() != Artifact.Kind.VIDEO
+            var companion = mixed && extra.kind() != primaryKind
                     ? artifacts.createTaskMediaIdentityWithinChange(ownerId, lease.projectId(), extra.kind(),
-                            "Video Studio " + extra.kind().name().toLowerCase(java.util.Locale.ROOT) + " output")
+                            (drama ? "Comic drama " : "Video Studio ")
+                                    + extra.kind().name().toLowerCase(java.util.Locale.ROOT) + " output")
                     : null;
             UUID artifactId = companion == null ? target.artifactId() : companion.id();
             var version = artifacts.appendTaskVersionWithinChange(ownerId, lease.projectId(), artifactId,
@@ -1323,11 +1341,31 @@ public class TaskService {
     /** Provider 明确拒绝或本地编辑已确定停止时记为失败；不确定的外部超时/断线仍须核对。 */
     @Transactional
     public void rejectSubmission(Task lease, String workerId, String errorCode) {
+        finishRejection(lease, workerId, errorCode, null);
+    }
+
+    /** Persist a bounded, local-only diagnosis atomically with failure under the active lease.
+     * Never accept model prose, URLs or arbitrary output from an external rejection. */
+    @Transactional
+    public void rejectSilentComposition(Task lease, String workerId, List<Integer> silentClips) {
+        var shots = lease.input().path("videoComposition").path("shots");
+        if (!lease.isVideoComposition() || !shots.isArray() || silentClips.isEmpty()
+                || silentClips.size() > shots.size() || Set.copyOf(silentClips).size() != silentClips.size()
+                || silentClips.stream().anyMatch(index -> index < 0 || index >= shots.size()
+                        || !shots.path(index).path("requireOriginalAudio").asBoolean(false)))
+            throw new IllegalArgumentException("Invalid local composition diagnosis");
+        var diagnostic = objectMapper.createObjectNode();
+        diagnostic.set("silentClips", objectMapper.valueToTree(silentClips));
+        finishRejection(lease, workerId, "VIDEO_COMPOSITION_ORIGINAL_AUDIO_MISSING", diagnostic);
+    }
+
+    private void finishRejection(Task lease, String workerId, String errorCode, JsonNode compositionDiagnostic) {
         String normalizedCode = validateErrorCode(errorCode);
         Instant now = clock.instant();
         UUID ownerId = tasks.ownerId(lease.id()).orElseThrow(this::notFound);
         events.recordChange(ownerId, lease.projectId(), () -> {
-            if (!tasks.rejectSubmission(lease, validateWorkerId(workerId), normalizedCode, now)) {
+            if (!tasks.rejectSubmission(lease, validateWorkerId(workerId), normalizedCode, now,
+                    compositionDiagnostic)) {
                 throw leaseLost();
             }
             Task updated = tasks.findById(lease.id()).orElseThrow(this::notFound);
@@ -1559,15 +1597,17 @@ public class TaskService {
         UUID requestKey = UUID.randomUUID();
         UUID ownerId = tasks.ownerId(lease.id()).orElseThrow(this::notFound);
         return events.recordChange(ownerId, lease.projectId(), () -> {
-            if (isVideoStudioTask(lease) || MediaExecutionSurface.isImageStudio(lease)) {
+            if (isVideoStudioTask(lease) || isDramaTask(lease) || MediaExecutionSurface.isImageStudio(lease)) {
                 var target = tasks.findArtifactTarget(lease.id()).orElseThrow(() -> isVideoStudioTask(lease)
                         ? staleMediaInput()
                         : validation(ApiMessage.of(
                                 "api.task-service.the-media-task-is-missing-a-snapshot-of-the-production")));
                 validateStudioSurface(ownerId, lease, target);
             }
+            if (isDramaTask(lease) && !sameStudioInput(lease, tasks.findById(lease.id()).orElseThrow(this::notFound)))
+                throw staleMediaInput();
             if (isVideoStudioTask(lease)) {
-                if (!sameVideoStudioInput(lease, tasks.findById(lease.id()).orElseThrow(this::notFound)))
+                if (!sameStudioInput(lease, tasks.findById(lease.id()).orElseThrow(this::notFound)))
                     throw staleMediaInput();
                 JsonNode media = lease.input().path("mediaInput");
                 if (binding == null || !tasks.mediaBinding(lease.id()).filter(binding::equals).isPresent()
@@ -1800,11 +1840,11 @@ public class TaskService {
      */
     private boolean pinnedMediaInputsCurrent(UUID ownerId, Task task) {
         JsonNode input = task.input();
-        if (MediaExecutionSurface.isStudio(task)) {
-            boolean video = MediaExecutionSurface.isVideoStudio(task);
+        if (MediaExecutionSurface.isStudio(task) && !task.isVideoComposition()) {
+            boolean mixed = MediaExecutionSurface.isVideoStudio(task) || MediaExecutionSurface.isComicDrama(task);
             try {
                 JsonNode frozen = input.path("mediaInput");
-                if (video)
+                if (mixed)
                     return studioVersionsCurrent(ownerId, task.projectId(), frozen.path("images"), Artifact.Kind.IMAGE)
                             && studioVersionsCurrent(ownerId, task.projectId(), frozen.path("videos"),
                                     Artifact.Kind.VIDEO)

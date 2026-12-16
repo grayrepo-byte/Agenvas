@@ -15,7 +15,7 @@ import { newEpisode, newLine, newScene, newShot } from "./comicDramaDraft";
 import { mediaHistoryKey, useMediaHistory } from "./comicDramaOperationHistory";
 
 const PROJECT = "/api/v1/projects/history";
-const ADDRESS = `${PROJECT}/comic-drama`;
+const ADDRESS = "/api/v1/drama-studio/history";
 const line = { ...newLine(), text: "等你。" };
 const scene = { ...newScene("车站"), lines: [line] };
 const otherScene = newScene("站外");
@@ -55,13 +55,10 @@ function Shots() {
       references={[]}
       style=""
       filters={filters}
-      savedVersion={1}
-      unsaved={false}
       onFilter={setFilters}
       onShot={vi.fn()}
       onUpdate={vi.fn()}
       onPick={vi.fn()}
-      onImported={vi.fn()}
       onOpenEdit={vi.fn()}
       renderMedia={() => null}
       resolve={() => undefined}

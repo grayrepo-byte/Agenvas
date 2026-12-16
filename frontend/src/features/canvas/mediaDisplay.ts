@@ -7,7 +7,7 @@ import {
   type CanvasItem,
   type MediaDraft,
 } from "../../shared/api/client";
-import { readContentText } from "./artifactContent";
+import { readContentText } from "@/shared/media/artifactContent";
 
 export function mediaSettingsQueryOptions() {
   return queryOptions({ queryKey: ["media-settings"], queryFn: getMediaSettings });

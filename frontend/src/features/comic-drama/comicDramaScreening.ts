@@ -8,9 +8,9 @@ import {
 } from "@/shared/api/comicDrama";
 import { t } from "@/shared/i18n";
 import { createClientId } from "@/shared/lib/clientId";
-import { readContentText } from "../canvas/artifactContent";
+import { readContentText } from "@/shared/media/artifactContent";
 import { audioBasis, LINE_LABELS, type ResolveDramaResource } from "./ComicDramaScript";
-import { appearanceBasis, videoDialogueBasis, visualNeedsReview } from "./ComicDramaShots";
+import { visualDirection, appearanceBasis, videoDialogueBasis, visualNeedsReview } from "./ComicDramaShots";
 import { replaceById, type DramaShot } from "./comicDramaDraft";
 
 export type Review = NonNullable<ComicDramaEpisode["reviews"]>[number];
@@ -153,7 +153,8 @@ export function isCurrentInput(
   return (
     original &&
     live &&
-    appearanceBasis(original, before, basis.style) === appearanceBasis(live, after, current.style) &&
+    appearanceBasis(original, before, visualDirection(basis)) ===
+      appearanceBasis(live, after, visualDirection(current)) &&
     (operation.kind !== "VIDEO" ||
       (original.imageVersionId === live.imageVersionId &&
         original.durationMs === live.durationMs &&
@@ -251,10 +252,10 @@ export function applyReview(
       if (!basis || !isCurrentInput(document, basis, episodeId, operation)) {
         throw new Error(`${shot.title} · ${t("comicDrama.mediaOldInput")}`);
       }
-    } else if (visualNeedsReview(shot, episode, document.style, kind === "KEYFRAME" ? "IMAGE" : "VIDEO")) {
+    } else if (visualNeedsReview(shot, episode, visualDirection(document), kind === "KEYFRAME" ? "IMAGE" : "VIDEO")) {
       throw new Error(`${shot.title} · ${t("comicDrama.mediaOldInput")}`);
     }
-    return selectShot(shot, episode, document.style, kind, versionId);
+    return selectShot(shot, episode, visualDirection(document), kind, versionId);
   });
   if (changes.size) throw new Error(t("comicDrama.reviewChanged"));
   const createdAt = new Date().toISOString();

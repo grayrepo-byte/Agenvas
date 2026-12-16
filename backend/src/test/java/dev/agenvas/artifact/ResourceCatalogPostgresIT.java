@@ -25,6 +25,7 @@ import dev.agenvas.testing.AudioAssetFixture;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -99,6 +100,18 @@ class ResourceCatalogPostgresIT {
         UUID audioAssetId = AudioAssetFixture.archive(assets, mediaTools, owner.userId(), secondProject.id());
         var audio = artifacts.create(owner.userId(), secondProject.id(), Artifact.Kind.AUDIO, "Sample audio",
                 mapper.createObjectNode().put("sourceType", "UPLOAD").put("assetId", audioAssetId.toString()));
+        var covers = Map.of(secondProject.id(), image.resourceDefaultVersion().id());
+        assertThat(resources.coverThumbnails(owner.userId(), covers))
+                .containsExactlyEntriesOf(Map.of(secondProject.id(), assetId));
+        assertThat(resources.coverThumbnails(UUID.randomUUID(), covers)).isEmpty();
+        assertThat(
+                resources.coverThumbnails(owner.userId(),
+                        Map.of(firstProject.id(), image.resourceDefaultVersion().id())))
+                .isEmpty();
+        assertThat(
+                resources.coverThumbnails(owner.userId(),
+                        Map.of(secondProject.id(), audio.resourceDefaultVersion().id())))
+                .isEmpty();
         artifacts.createSkillImport(owner.userId(), secondProject.id(), "Internal Skill material", assetId);
         artifacts.create(owner.userId(), firstProject.id(), Artifact.Kind.IMAGE, "Empty draft", null);
         artifacts.create(owner.userId(), firstProject.id(), Artifact.Kind.AUDIO, "Empty audio", null);
@@ -164,9 +177,26 @@ class ResourceCatalogPostgresIT {
                 .andExpect(status().isOk());
         assertThat(canvas.list(owner.userId(), secondProject.id())).isEmpty();
         // Removed and unselected results survive, with a precise project scope and no empty identities.
-        assertThat(resources.listProject(owner.userId(), secondProject.id(), null, "", null, null).items())
+        assertThat(resources.listProject(owner.userId(), secondProject.id(), null, "", null, null, null).items())
                 .extracting(row -> row.versionId()).containsExactlyInAnyOrder(oldImage.resourceDefaultVersion().id(),
                         image.resourceDefaultVersion().id(), audio.resourceDefaultVersion().id());
+        String catalog = "/api/v1/projects/" + secondProject.id() + "/resources";
+        String original = image.resourceDefaultVersion().id().toString();
+        String offProject = text.resourceDefaultVersion().id().toString();
+        var scoped = mvc.perform(get(catalog).with(auth)
+                .param("versionIds", original + "," + offProject + "," + UUID.randomUUID()))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        var selected = mapper.readTree(scoped.getContentAsString());
+        assertThat(selected.path("items")).hasSize(1);
+        assertThat(selected.at("/items/0/versionId").asText()).isEqualTo(original);
+        mvc.perform(get(catalog).with(auth).param("versionIds", original + "," + original))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(catalog).with(auth).param("versionIds", "invalid"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(catalog).with(auth).param("versionIds", ""))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(catalog).param("versionIds", original))
+                .andExpect(status().isUnauthorized());
         var projectResponse = mvc.perform(get("/api/v1/projects/" + firstProject.id() + "/resources").with(auth))
                 .andExpect(status().isOk()).andReturn().getResponse();
         var projectJson = mapper.readTree(projectResponse.getContentAsString());
@@ -174,14 +204,16 @@ class ResourceCatalogPostgresIT {
         assertThat(projectJson.path("items").get(0).path("content").path("text").asText()).isEqualTo("Revised text");
         mvc.perform(get("/api/v1/projects/" + firstProject.id() + "/resources")).andExpect(status().isUnauthorized());
         assertThat(
-                resources.listProject(owner.userId(), secondProject.id(), Artifact.Kind.IMAGE, "Sample image", null, 1)
+                resources
+                        .listProject(owner.userId(), secondProject.id(), Artifact.Kind.IMAGE, "Sample image", null, 1,
+                                null)
                         .nextCursor())
                 .isNotNull();
         mvc.perform(get("/api/v1/projects/" + UUID.randomUUID() + "/resources").with(auth))
                 .andExpect(status().isNotFound());
         org.assertj.core.api.Assertions
                 .assertThatThrownBy(
-                        () -> resources.listProject(UUID.randomUUID(), firstProject.id(), null, "", null, null))
+                        () -> resources.listProject(UUID.randomUUID(), firstProject.id(), null, "", null, null, null))
                 .isInstanceOf(dev.agenvas.shared.error.ApiProblemException.class);
         projects.archive(owner.userId(), secondProject.id(), secondProject.version());
         var page = resources.list(owner.userId(), null, "", null, 1);

@@ -1,6 +1,6 @@
 import type { CanvasConnection, CanvasItem } from "../../shared/api/client";
 import type { components } from "../../shared/api/schema";
-import { readContentText } from "./artifactContent";
+import { readContentText } from "@/shared/media/artifactContent";
 
 export type CanvasPromptInput = components["schemas"]["FrozenPromptInput"];
 

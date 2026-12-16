@@ -1,27 +1,43 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ComicDramaDocument } from "@/shared/api/comicDrama";
+import { DramaMasterDownload } from "./DramaMasterDownload";
+import type { ComicDramaDocument, DramaProduction } from "@/shared/api/comicDrama";
 import { t } from "@/shared/i18n";
 import { Button } from "@/shared/ui/primitives/button";
 import { Notice } from "@/shared/ui/PagePrimitives";
+import { CheckCircle, DownloadSimple, WarningCircle } from "@/shared/ui/icons";
 import { LoadingState } from "@/shared/ui/LoadingState";
-import { deliveryEntries, deliveryPending, loadDeliverySnapshots } from "./comicDramaDeliveryStatus";
+import {
+  deliveryEntries,
+  deliveryPending,
+  loadDeliverySnapshots,
+  type DeliveryFormat,
+} from "./comicDramaDeliveryStatus";
 import { downloadSeason } from "./comicDramaDeliveryPackage";
 
 export { deliveryLabel } from "./comicDramaDeliveryStatus";
 
-export function useDramaDelivery(projectId: string, document: ComicDramaDocument) {
+export function useDramaDelivery(
+  projectId: string,
+  document: ComicDramaDocument,
+  format?: DeliveryFormat,
+  enabled = true,
+) {
   const client = useQueryClient();
   const ids = document.episodes.map(item => item.id).sort();
   const queryKey = ["comic-drama-operations", projectId, "delivery", ids];
   const query = useQuery({
     queryKey,
+    enabled,
     queryFn: ({ signal }) => loadDeliverySnapshots(projectId, ids, signal, client.getQueryData(queryKey)),
     staleTime: 0,
     retry: false,
     refetchInterval: query => (query.state.data && deliveryPending(query.state.data) ? 3000 : false),
   });
-  const data = useMemo(() => query.data && deliveryEntries(document, query.data), [document, query.data]);
+  const data = useMemo(
+    () => (enabled && query.data ? deliveryEntries(document, query.data, format) : undefined),
+    [enabled, document, query.data, format],
+  );
   return {
     data: query.error ? undefined : data,
     error: query.error,
@@ -36,12 +52,18 @@ export function ComicDramaDelivery({
   projectName,
   document,
   unsaved,
+  primary = false,
+  production,
+  onReview,
   delivery,
 }: {
   projectId: string;
   projectName?: string;
   document: ComicDramaDocument;
   unsaved: boolean;
+  primary?: boolean;
+  production?: DramaProduction;
+  onReview?: (episodeId: string) => void;
   delivery: ReturnType<typeof useDramaDelivery>;
 }) {
   const active = useRef<AbortController | null>(null);
@@ -96,6 +118,46 @@ export function ComicDramaDelivery({
       active.current = null;
       setProgress(undefined);
     }
+  }
+  // Once the current cut for every episode is ready, Next becomes a real download.
+  // It must never submit another render when all files already exist.
+  if (primary) {
+    const failed = feedback?.kind === "failure";
+    return (
+      <>
+        <div className="drama-footer-summary" role={failed ? "alert" : "status"}>
+          {busy ? (
+            <LoadingState compact label={t("comicDrama.seasonPacking", { 0: progress })} />
+          ) : (
+            <>
+              {failed ? <WarningCircle aria-hidden /> : <CheckCircle aria-hidden />}
+              <span>{feedback?.text ?? t("drama.zipReady", { count: ready })}</span>
+            </>
+          )}
+        </div>
+        <div className="drama-downloads">
+          <Button
+            type="button"
+            className={production ? "drama-zip" : "drama-next"}
+            size="lg"
+            variant={busy || production ? "outline" : "default"}
+            disabled={!busy && disabled}
+            onClick={() => (busy ? active.current?.abort() : void save())}
+          >
+            {!busy ? <DownloadSimple aria-hidden weight="bold" /> : null}
+            {busy ? t("common.cancel") : failed ? t("common.retry") : t("comicDrama.seasonZip")}
+          </Button>
+          {production ? (
+            <DramaMasterDownload
+              projectId={projectId}
+              production={production}
+              disabled={disabled || busy}
+              onReview={onReview}
+            />
+          ) : null}
+        </div>
+      </>
+    );
   }
   return (
     <div className="grid min-w-0 gap-2">

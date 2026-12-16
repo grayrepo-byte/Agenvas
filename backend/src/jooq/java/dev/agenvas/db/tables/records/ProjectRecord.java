@@ -178,16 +178,16 @@ public class ProjectRecord extends UpdatableRecordImpl<ProjectRecord> {
     }
 
     /**
-     * Setter for <code>public.project.purpose</code>. 权限与存储作用域用途：CANVAS
-     * 为用户项目，IMAGE_STUDIO 和 VIDEO_STUDIO 为独立工作台内部作用域
+     * Setter for <code>public.project.purpose</code>. 授权与存储用途。每部漫剧有独立的
+     * COMIC_DRAMA 作用域，普通项目使用 CANVAS
      */
     public void setPurpose(String value) {
         set(11, value);
     }
 
     /**
-     * Getter for <code>public.project.purpose</code>. 权限与存储作用域用途：CANVAS
-     * 为用户项目，IMAGE_STUDIO 和 VIDEO_STUDIO 为独立工作台内部作用域
+     * Getter for <code>public.project.purpose</code>. 授权与存储用途。每部漫剧有独立的
+     * COMIC_DRAMA 作用域，普通项目使用 CANVAS
      */
     public String getPurpose() {
         return (String) get(11);

@@ -191,6 +191,12 @@ export function newLine(): DramaLine {
   };
 }
 
+/** A role change should release hidden per-line casting. Keep the old take and its
+ * basis so it remains reviewable and is never mistaken for the new speaker. */
+export function withLineKind(line: DramaLine, kind: DramaLine["kind"]): DramaLine {
+  return kind === line.kind ? line : { ...line, kind, speaker: "", voice: "", voiceTone: undefined };
+}
+
 export function newShot(sceneId: string | null): DramaShot {
   return {
     id: createClientId(),
@@ -206,6 +212,11 @@ export function newShot(sceneId: string | null): DramaShot {
   };
 }
 
+export const MAX_CHAPTER_LENGTH = 100_000;
+export const MAX_CHAPTER_COUNT = 500;
+export const MAX_MANUSCRIPT_LENGTH = 1_048_576;
+export const MAX_IMPORT_BYTES = 4 * 1024 * 1024;
+
 const CHAPTER_HEADING =
   /^(?:#{1,6}\s+.+|(?:第[\d零〇一二三四五六七八九十百千两]+[章节卷回部集])(?:[\s：:、.].*|\s*\p{Script=Han}.*)?|(?:chapter|глава)\s+\S.*)$/iu;
 
@@ -217,13 +228,29 @@ export function splitImportedStory(text: string, fallbackTitle: string, sourceVe
   let title = fallbackTitle;
   let hasHeading = false;
   function append() {
-    if (hasHeading || body.some(line => line.trim()))
-      chapters.push(newChapter(title, body.join("\n"), sourceVersionId));
+    if (hasHeading || body.some(line => line.trim())) {
+      const text = body.join("\n");
+      // Keep paragraph endings with the preceding part and never bisect a surrogate pair.
+      let offset = 0;
+      let part = 1;
+      do {
+        let end = Math.min(offset + MAX_CHAPTER_LENGTH, text.length);
+        if (end < text.length) {
+          const newline = text.lastIndexOf("\n", end - 1);
+          if (newline > offset + MAX_CHAPTER_LENGTH / 2) end = newline + 1;
+          else if (/[\uD800-\uDBFF]/u.test(text.charAt(end - 1))) end -= 1;
+        }
+        const name = part === 1 ? title : `${title.slice(0, 230).replace(/[\uD800-\uDBFF]$/u, "")} · ${part}`;
+        chapters.push(newChapter(name, text.slice(offset, end), sourceVersionId));
+        offset = end;
+        part += 1;
+      } while (offset < text.length);
+    }
     body.length = 0;
   }
   for (const line of lines) {
     const clean = line.trim();
-    if (CHAPTER_HEADING.test(clean)) {
+    if (clean.length <= 240 && CHAPTER_HEADING.test(clean)) {
       append();
       title = clean.replace(/^#{1,6}\s+/, "");
       hasHeading = true;
@@ -276,9 +303,21 @@ export function withScriptScenes(episode: ComicDramaEpisode, scenes: DramaScene[
   // A correction shares the line's ID. Keeping it after deletion would turn it into a standalone subtitle.
   let edit = episode.edit;
   if (edit?.captions.length) {
-    const previousLines = new Set(episode.scenes.flatMap(scene => scene.lines.map(line => line.id)));
-    const captions = edit.captions.filter(cue => !previousLines.has(cue.id) || validLines.has(cue.id));
-    if (captions.length !== edit.captions.length) edit = { ...edit, captions };
+    const previousLines = new Map(
+      episode.scenes.flatMap(scene => scene.lines.map(line => [line.id, line.text] as const)),
+    );
+    const nextLines = new Map(scenes.flatMap(scene => scene.lines.map(line => [line.id, line.text] as const)));
+    const captions = edit.captions.flatMap(cue => {
+      if (!previousLines.has(cue.id)) return [cue];
+      const text = nextLines.get(cue.id);
+      if (text === undefined) return [];
+      // Keep authored translations intact. A verbatim cue follows its corrected dialogue.
+      if (cue.text !== previousLines.get(cue.id) || cue.text === text) return [cue];
+      return text.trim() ? [{ ...cue, text }] : [];
+    });
+    const existing = edit.captions;
+    if (captions.length !== existing.length || captions.some((cue, index) => cue !== existing[index]))
+      edit = { ...edit, captions };
   }
   return {
     ...episode,

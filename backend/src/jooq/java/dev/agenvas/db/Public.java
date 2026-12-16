@@ -38,10 +38,11 @@ import dev.agenvas.db.tables.CharacterLibraryMedia;
 import dev.agenvas.db.tables.CharacterLibraryProfile;
 import dev.agenvas.db.tables.CharacterLibraryRevision;
 import dev.agenvas.db.tables.ComicDramaChapterRevision;
+import dev.agenvas.db.tables.ComicDramaMediaPage;
 import dev.agenvas.db.tables.ComicDramaOperation;
+import dev.agenvas.db.tables.ComicDramaProduction;
 import dev.agenvas.db.tables.ComicDramaRevision;
 import dev.agenvas.db.tables.ComicDramaSample;
-import dev.agenvas.db.tables.ComicDramaStoryboardImport;
 import dev.agenvas.db.tables.ComicDramaWorkbench;
 import dev.agenvas.db.tables.CreativeSkill;
 import dev.agenvas.db.tables.CustomCostumeReference;
@@ -319,9 +320,19 @@ public class Public extends SchemaImpl {
     public final ComicDramaChapterRevision COMIC_DRAMA_CHAPTER_REVISION = ComicDramaChapterRevision.COMIC_DRAMA_CHAPTER_REVISION;
 
     /**
+     * 短剧整批媒体授权的有序分页。未批准的试算不能调度
+     */
+    public final ComicDramaMediaPage COMIC_DRAMA_MEDIA_PAGE = ComicDramaMediaPage.COMIC_DRAMA_MEDIA_PAGE;
+
+    /**
      * 漫剧工作台的命令回执：把已受理的现有 Task 关联到固定创作修订。
      */
     public final ComicDramaOperation COMIC_DRAMA_OPERATION = ComicDramaOperation.COMIC_DRAMA_OPERATION;
+
+    /**
+     * 每部独立漫剧的制作设置、当前阶段和可恢复的编排位置，任务状态仍以 Task 为准
+     */
+    public final ComicDramaProduction COMIC_DRAMA_PRODUCTION = ComicDramaProduction.COMIC_DRAMA_PRODUCTION;
 
     /**
      * 追加式工作台修订，记录分集、场次、镜头、台词和剪辑草稿
@@ -332,11 +343,6 @@ public class Public extends SchemaImpl {
      * 示例漫剧安装回执，固定同项目的本地合成素材和创作修订
      */
     public final ComicDramaSample COMIC_DRAMA_SAMPLE = ComicDramaSample.COMIC_DRAMA_SAMPLE;
-
-    /**
-     * 复制已有项目分镜的持久回执，允许断线后核对此次复制
-     */
-    public final ComicDramaStoryboardImport COMIC_DRAMA_STORYBOARD_IMPORT = ComicDramaStoryboardImport.COMIC_DRAMA_STORYBOARD_IMPORT;
 
     /**
      * 项目漫剧工作台及当前修订指针
@@ -803,10 +809,11 @@ public class Public extends SchemaImpl {
             CharacterLibraryProfile.CHARACTER_LIBRARY_PROFILE,
             CharacterLibraryRevision.CHARACTER_LIBRARY_REVISION,
             ComicDramaChapterRevision.COMIC_DRAMA_CHAPTER_REVISION,
+            ComicDramaMediaPage.COMIC_DRAMA_MEDIA_PAGE,
             ComicDramaOperation.COMIC_DRAMA_OPERATION,
+            ComicDramaProduction.COMIC_DRAMA_PRODUCTION,
             ComicDramaRevision.COMIC_DRAMA_REVISION,
             ComicDramaSample.COMIC_DRAMA_SAMPLE,
-            ComicDramaStoryboardImport.COMIC_DRAMA_STORYBOARD_IMPORT,
             ComicDramaWorkbench.COMIC_DRAMA_WORKBENCH,
             CreativeSkill.CREATIVE_SKILL,
             CustomCostumeReference.CUSTOM_COSTUME_REFERENCE,

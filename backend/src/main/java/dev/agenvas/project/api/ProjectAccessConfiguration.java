@@ -6,6 +6,7 @@ import dev.agenvas.project.application.ProjectService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.core.Authentication;
@@ -15,11 +16,20 @@ import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-/** Public project routes require a canvas; private media reads also serve owned Studio archives.
+/** Canvas and series share a narrow set of media, event, cast and read endpoints.
  * Execution services retain their separate access for already accepted work and audit.
  */
 @Configuration(proxyBeanMethods = false)
 public class ProjectAccessConfiguration implements WebMvcConfigurer {
+    // Match the resolved MVC route, never a raw path or user-provided prefix. All other routes stay canvas-only.
+    private static final String PROJECT_ROOT = "/api/v1/projects/{projectId}";
+    private static final Set<String> SHARED_ROUTES = Set.of(
+            "GET /events", "GET /resources", "GET /usage", "GET /tasks/{taskId}",
+            "POST /tasks/{taskId}/cancel-queued", "POST /artifacts", "GET /artifacts/{artifactId}/versions",
+            "POST /assets", "POST /assets/audio", "POST /assets/video",
+            "GET /characters", "GET /characters/{characterId}/revisions/{version}", "PUT /characters/{characterId}",
+            "POST /characters/{characterId}/preview-change", "POST /characters/{characterId}/archive",
+            "GET /video-compositions/capabilities", "POST /video-compositions/preview");
     private final ProjectService projects;
 
     public ProjectAccessConfiguration(ProjectService projects) {
@@ -46,13 +56,18 @@ public class ProjectAccessConfiguration implements WebMvcConfigurer {
                         return true;
                     } // Let MVC report path validation.
                     if (!deleteReplay) {
-                        // Only the actual immutable media-read handlers cross the technical
-                        // scope boundary. Uploads and ordinary project tools remain canvas-only.
+                        String pattern = String
+                                .valueOf(request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
+                        boolean shared = pattern.startsWith(PROJECT_ROOT)
+                                && SHARED_ROUTES
+                                        .contains(request.getMethod() + " " + pattern.substring(PROJECT_ROOT.length()));
                         boolean privateAssetRead = handler instanceof HandlerMethod mapped
                                 && mapped.getBeanType() == AssetController.class
                                 && (request.getMethod().equals("GET") || request.getMethod().equals("HEAD"));
                         if (privateAssetRead)
                             projects.get(principal.userId(), projectId);
+                        else if (shared)
+                            projects.requireCreativeProject(principal.userId(), projectId);
                         else
                             projects.requireCanvasProject(principal.userId(), projectId);
                     }

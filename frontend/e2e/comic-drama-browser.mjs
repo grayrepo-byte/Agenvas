@@ -1,3 +1,4 @@
+import { checkProduction } from "./comic-drama-production.mjs";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -19,8 +20,23 @@ const password =
   process.env.AGENVAS_COMIC_DRAMA_E2E_PASSWORD ??
   (setup.setupRequired ? `Agenvas-${randomBytes(24).toString("hex")}` : "");
 assert.ok(password, "Supply the isolated administrator password through AGENVAS_COMIC_DRAMA_E2E_PASSWORD");
-const browser = await createBrowserSession({ timeoutMs: 90_000 });
+const browser = await createBrowserSession({ timeoutMs: 150_000 });
 const { cdp, page, waitFor } = browser;
+
+// A successful Page.reload reply can still expose the old DOM for one turn.
+// Wait for the document to change before testing restored state.
+async function reloadPage() {
+  const loader = async () => (await cdp("Page.getFrameTree")).frameTree.frame.loaderId;
+  const previous = await loader();
+  await cdp("Page.reload");
+  const deadline = Date.now() + 30000;
+  while (Date.now() < deadline) {
+    const current = await loader();
+    if (current && current !== previous) return;
+    await new Promise(resolve => setTimeout(resolve, 35));
+  }
+  throw new Error("The browser did not load a new document");
+}
 
 function actionPoint(selector, label) {
   const element = [...document.querySelectorAll(selector)].find(
@@ -45,8 +61,20 @@ function actionPoint(selector, label) {
 }
 
 async function click(selector, label) {
-  await waitFor(actionPoint, selector, label);
-  const point = await page(actionPoint, selector, label);
+  if (process.env.AGENVAS_DRAMA_TRACE === "1") console.log(selector, label ?? "");
+  try {
+    await waitFor(actionPoint, selector, label);
+  } catch (error) {
+    throw new Error(`Control unavailable: ${label ?? selector}`, { cause: error });
+  }
+  // Wait for a stable hit area. Episode timing and media status arrive after tab navigation.
+  let point = await page(actionPoint, selector, label);
+  for (let retries = 0; retries < 6; retries++) {
+    await new Promise(resolve => setTimeout(resolve, 85));
+    const current = await page(actionPoint, selector, label);
+    if (current && current.x === point?.x && current.y === point.y) break;
+    point = current;
+  }
   assert.ok(point, `Control moved before click: ${label ?? selector}`);
   for (const type of ["mousePressed", "mouseReleased"]) {
     await cdp("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
@@ -93,6 +121,7 @@ async function replayExport(path, key, body) {
 }
 
 async function checkSource(excerpt) {
+  await waitFor(() => !!document.querySelector(".comic-drama-content textarea"));
   await click("button", locale["comicDrama.sources"]);
   await waitFor(
     text => [...document.querySelectorAll('[role="dialog"] blockquote')].some(block => block.textContent === text),
@@ -104,10 +133,29 @@ async function checkSource(excerpt) {
 }
 
 async function checkShotPlanning(path, projectId, episodeId) {
+  // Start this test with the second episode back at its outline, exercising the same versioned
+  // save as the editor. The complete, two-episode sample was already checked before remapping.
   const before = await get(path);
-  const [first] = before.document.episodes;
+  const [first, second] = before.document.episodes;
+  assert.equal(second.id, episodeId);
+  const status = await page(
+    async (path, saved) => {
+      const csrf = await fetch("/api/v1/auth/csrf").then(response => response.json());
+      Object.assign(saved.document.episodes[1], { scenes: [], shots: [], edit: null });
+      const response = await fetch(path, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", [csrf.headerName]: csrf.token },
+        body: JSON.stringify({ expectedVersion: saved.version, document: saved.document }),
+      });
+      return response.status;
+    },
+    path,
+    before,
+  );
+  assert.equal(status, 200);
+  assert.equal((await get(path)).document.episodes[1].scenes.length, 0);
   await cdp("Page.navigate", {
-    url: new URL(`/projects/${projectId}/comic-drama?view=script&episode=${episodeId}`, origin).href,
+    url: new URL(`/drama-studio/${projectId}?advanced=1&view=script&episode=${episodeId}`, origin).href,
   });
   await waitFor(
     label => [...document.querySelectorAll("button")].some(button => button.textContent === label),
@@ -121,7 +169,7 @@ async function checkShotPlanning(path, projectId, episodeId) {
   await fill('[role="dialog"] textarea', "第一场 南站\n林汐：找到了吗？\n林汐撑开旧伞。\n林汐：再找一次。");
   await click('[role="dialog"] button', locale["storyboard.validateImport"]);
   await click('[role="dialog"] button', locale["comicDrama.appendScenes"]);
-  await click("[role=tab]", locale["comicDrama.references"]);
+  await click(".drama-bar-actions button", locale["comicDrama.references"]);
   await click(".comic-library-suggestions button", "人物 · 林汐");
   await waitFor(() => document.querySelector('.ui-dialog input[id$="-name"]')?.value === "林汐");
   await fill('.ui-dialog textarea[id$="-description"]', "车站管理员");
@@ -166,9 +214,9 @@ async function checkShotPlanning(path, projectId, episodeId) {
   await waitFor(() => document.querySelectorAll(".comic-library-item").length === 3);
   await click("button", locale["comicDrama.save"]);
   await waitFor(() => document.querySelector(".comic-drama-save-state")?.textContent === "已保存");
-  await cdp("Page.reload");
+  await reloadPage();
   await waitFor(() => document.querySelectorAll(".comic-library-item").length === 3);
-  await click("[role=tab]", locale["comicDrama.script"]);
+  await click(".drama-step-rail [role=tab]", locale["drama.stageScript"]);
   await click("button", locale["comicDrama.planShots"]);
   await waitFor(() => document.querySelectorAll(".comic-drama-review-row").length === 3);
   assert.equal(await page(() => document.querySelectorAll('.comic-drama-match [aria-checked="true"]').length), 7);
@@ -258,7 +306,7 @@ async function checkShotPlanning(path, projectId, episodeId) {
   await click(".comic-production-issues li:nth-child(3) button");
   await waitFor(id => new URLSearchParams(location.search).get("shot") === id, reply.id);
   assert.deepEqual(await get(`${path}/operations?episodeId=${episodeId}`), []);
-  await cdp("Page.reload");
+  await reloadPage();
   await waitFor(() => document.querySelectorAll(".comic-drama-reference-tags li").length === 2);
 }
 
@@ -317,7 +365,7 @@ async function checkStudio(path) {
   await waitFor(() => document.querySelector(".comic-drama-save-state")?.textContent === "已保存");
   const budget = await get(path);
   assert.equal(budget.document.budgets[0].amount, "126.50");
-  await click("[role=tab]", locale["comicDrama.shots"]);
+  await click(".drama-step-rail [role=tab]", locale["drama.stageBoard"]);
   await click("button", locale["comicDrama.screenTitle"]);
   await waitFor(() => document.querySelectorAll(".comic-screening-wall li").length === 3);
   await click(".comic-screening-wall li:nth-child(3) [role=checkbox]");
@@ -325,7 +373,7 @@ async function checkStudio(path) {
   await click(".comic-screening button", locale["comicDrama.screenMark"]);
   await waitFor(() => document.querySelector(".comic-screening input[maxlength='500']")?.value === "");
   await closeDialog();
-  await click("[role=tab]", locale["comicDrama.edit"]);
+  await click(".drama-step-rail [role=tab]", locale["drama.stageEdit"]);
   await click("button", locale["comicDrama.splitTitle"]);
   await setNumericControl("[role=dialog] input[type=number]", 2);
   await click("[role=dialog] button", locale["comicDrama.splitApply"]);
@@ -344,7 +392,7 @@ async function checkStudio(path) {
     return copies.some(copy => copy.document.episodes.length === 3);
   });
   assert.equal((await get(path)).document.episodes.length, 2);
-  const reloading = cdp("Page.reload");
+  const reloading = reloadPage();
   await new Promise(resolve => setTimeout(resolve, 120));
   await cdp("Page.handleJavaScriptDialog", { accept: true }).catch(error => {
     if (!String(error).includes("No dialog")) throw error;
@@ -365,7 +413,7 @@ async function checkStudio(path) {
     [[episode.shots[2].id, "伞的位置需要复核"]],
   );
   assert.deepEqual(await get(`${path}/operations?episodeId=${pieces[1].id}`), []);
-  await cdp("Page.reload");
+  await reloadPage();
   await waitFor(() => !!document.querySelector(".comic-drama-edit"));
   assert.ok(!(await page(label => document.body.innerText.includes(label), locale["comicDrama.backupFound"])));
 }
@@ -375,7 +423,7 @@ async function checkEpisodeMerge(path) {
   const [first, second] = before.document.episodes;
   const outline = "旅人发现了夹在车票里的信。";
   const handoff = "信上的日期正好是明天。";
-  await click("[role=tab]", locale["comicDrama.story"]);
+  await click(".drama-step-rail [role=tab]", locale["drama.stageStory"]);
   await waitFor(id => new URLSearchParams(location.search).get("episode") === id, second.id);
   await fill(".comic-drama-episode-fields textarea", outline);
   await waitFor(
@@ -417,8 +465,8 @@ async function checkEpisodeMerge(path) {
 }
 
 async function checkReadOnlyProject(projectId, episodeId, excerpt, originalCaptions) {
-  const projectPath = `/api/v1/projects/${projectId}`;
-  const project = await get(projectPath);
+  const projectPath = `/api/v1/drama-studio/${projectId}`;
+  const project = await get(`${projectPath}/info`);
   const result = await page(
     async (path, expectedVersion) => {
       const csrf = await fetch("/api/v1/auth/csrf").then(response => response.json());
@@ -435,11 +483,11 @@ async function checkReadOnlyProject(projectId, episodeId, excerpt, originalCapti
   assert.equal(result.status, 200);
   assert.equal(result.project.status, "ARCHIVED");
 
-  const route = new URL(`/projects/${projectId}/comic-drama`, origin);
-  route.search = new URLSearchParams({ view: "script", episode: episodeId }).toString();
+  const route = new URL(`/drama-studio/${projectId}`, origin);
+  route.search = new URLSearchParams({ view: "script", episode: episodeId, advanced: "1" }).toString();
   await cdp("Page.navigate", { url: route.href });
   await waitFor(text => document.body?.innerText.includes(text), locale["comicDrama.archived"]);
-  await click("[role=tab]", locale["comicDrama.script"]);
+  await click(".drama-step-rail [role=tab]", locale["drama.stageScript"]);
   await checkSource(excerpt);
   await page(() => {
     const native = window.fetch;
@@ -451,7 +499,7 @@ async function checkReadOnlyProject(projectId, episodeId, excerpt, originalCapti
       return response;
     };
   });
-  await click("[role=tab]", locale["comicDrama.edit"]);
+  await click(".drama-step-rail [role=tab]", locale["drama.stageEdit"]);
   await waitFor(() => window.comicDramaArchivedPreviewStatus !== undefined);
   assert.equal(await page(() => window.comicDramaArchivedPreviewStatus), 200);
   await click("button", locale["video.edit.playComposition"]);
@@ -480,16 +528,20 @@ async function checkReadOnlyProject(projectId, episodeId, excerpt, originalCapti
   );
 }
 
-function findControl(panel, label) {
+function findControl(panel, label, rowText) {
   const sections = [...document.querySelectorAll(".comic-drama-edit .ui-panel")];
   const section = sections.find(element => element.querySelector(":scope > header h2")?.textContent === panel);
-  const fieldLabel = [...(section?.querySelectorAll("label") ?? [])].find(element => element.textContent === label);
+  const fieldLabel = [...(section?.querySelectorAll("label") ?? [])].find(
+    element =>
+      element.textContent === label &&
+      (!rowText || [...element.closest("li").querySelectorAll("input")].some(field => field.value === rowText)),
+  );
   return fieldLabel?.htmlFor || null;
 }
 
-async function control(panel, label) {
-  await waitFor(findControl, panel, label);
-  const id = await page(findControl, panel, label);
+async function control(panel, label, rowText) {
+  await waitFor(findControl, panel, label, rowText);
+  const id = await page(findControl, panel, label, rowText);
   return `[id=${JSON.stringify(id)}]`;
 }
 
@@ -512,7 +564,7 @@ async function checkEditContinuity(path, projectId, episode, exportVersionId) {
   const editPanel = locale["video.edit.clipSettings"];
   const captionPanel = locale["video.edit.captionsTab"];
   const musicPanel = locale["video.edit.music"];
-  const manualText = "车站的灯还亮着。";
+  const manualText = "中继站的灯还亮着。";
   const resources = `/api/v1/projects/${projectId}/resources`;
 
   async function chooseExact(kind, versionId) {
@@ -541,7 +593,7 @@ async function checkEditContinuity(path, projectId, episode, exportVersionId) {
     await waitFor(() => !document.querySelector('[role="dialog"]'));
   }
 
-  const shotsUrl = new URL(`/projects/${projectId}/comic-drama?view=shots&episode=${episode.id}`, origin);
+  const shotsUrl = new URL(`/drama-studio/${projectId}?advanced=1&view=shots&episode=${episode.id}`, origin);
   await cdp("Page.navigate", { url: shotsUrl.href });
   const selectedShotLabel = `${episode.shots.length}. ${lastShot.title}`;
   await click(".comic-drama-index ol button[aria-pressed]", selectedShotLabel);
@@ -561,15 +613,17 @@ async function checkEditContinuity(path, projectId, episode, exportVersionId) {
       document.getElementById(`comic-clip-title-${id}`)?.getAttribute("aria-pressed") === "true",
     lastShot.id,
   );
-  await click(`[id="comic-source-${lastShot.id}"]`);
-  await click('[role="option"]', locale["comicDrama.mediaVideo"]);
+  await click(".comic-drama-edit-list button", locale["comicDrama.syncClip"]);
+  const originalToggle = `[id="comic-original-${lastShot.id}"]`;
+  if (await page(s => document.querySelector(s)?.getAttribute("aria-checked") === "true", originalToggle))
+    await click(originalToggle);
   await setNumericControl(await control(editPanel, locale["comicDrama.clipStart"]), 1300);
   await setNumericControl(await control(editPanel, locale["comicDrama.durationMs"]), 4200);
   await click(".comic-drama-edit-list button", locale["comicDrama.moveUp"].replace("{0}", lastShot.title));
   await click(`[id="comic-clip-title-${firstShot.id}"]`);
-  await setNumericControl(await control(editPanel, locale["comicDrama.durationMs"]), 5700);
+  await setNumericControl(await control(editPanel, locale["comicDrama.durationMs"]), 4700);
 
-  const musicVersionId = episode.scenes[0].lines[0].audioVersionId;
+  const musicVersionId = (await get(path)).document.episodes[1].edit.musicVersionId;
   await click("button", locale["comicDrama.chooseMusic"]);
   await chooseExact("AUDIO", musicVersionId);
   await setNumericControl(await control(musicPanel, locale["comicDrama.musicVolume"]), 0.4);
@@ -580,8 +634,8 @@ async function checkEditContinuity(path, projectId, episode, exportVersionId) {
     return `[id=${JSON.stringify(row.querySelector('input[type="text"], input:not([type])').id)}]`;
   }, manualEnd);
   await fill(manualTextField, manualText);
-  await setNumericControl(manualEnd, 2600);
-  await setNumericControl(await control(captionPanel, locale["comicDrama.clipStart"]), 1600);
+  await setNumericControl(manualEnd, 6900);
+  await setNumericControl(await control(captionPanel, locale["comicDrama.clipStart"], manualText), 6100);
   await click("button", locale["comicDrama.save"]);
   await waitFor(() => document.querySelector(".comic-drama-save-state")?.textContent === "已保存");
 
@@ -594,7 +648,7 @@ async function checkEditContinuity(path, projectId, episode, exportVersionId) {
     edit.clips.map(clip => clip.shotId),
     swappedOrder,
   );
-  assert.equal(edit.clips[0].durationMs, 5700);
+  assert.equal(edit.clips[0].durationMs, 4700);
   const video = edit.clips.find(clip => clip.shotId === lastShot.id);
   assert.deepEqual(video, {
     shotId: lastShot.id,
@@ -603,16 +657,17 @@ async function checkEditContinuity(path, projectId, episode, exportVersionId) {
     startMs: 1300,
     durationMs: 4200,
     keepAudio: false,
+    speed: 1,
   });
   assert.equal(edit.musicVersionId, musicVersionId);
   assert.equal(edit.musicVolume, 0.4);
   const manual = edit.captions.find(caption => caption.text === manualText);
   assert.ok(manual);
-  assert.equal(manual.startMs, 1600);
-  assert.equal(manual.endMs, 2600);
+  assert.equal(manual.startMs, 6100);
+  assert.equal(manual.endMs, 6900);
 
   const editUrl = new URL(
-    `/projects/${projectId}/comic-drama?view=edit&episode=${episode.id}&shot=${firstShot.id}`,
+    `/drama-studio/${projectId}?advanced=1&view=edit&episode=${episode.id}&shot=${firstShot.id}`,
     origin,
   );
   await cdp("Page.navigate", { url: editUrl.href });
@@ -620,7 +675,7 @@ async function checkEditContinuity(path, projectId, episode, exportVersionId) {
     id =>
       new URLSearchParams(location.search).get("shot") === id &&
       document.getElementById(`comic-clip-title-${id}`)?.getAttribute("aria-pressed") === "true" &&
-      document.querySelector(".comic-drama-monitor img")?.naturalWidth > 0,
+      document.querySelector(".comic-drama-monitor video")?.videoWidth > 0,
     firstShot.id,
   );
   const restored = await get(path);
@@ -638,7 +693,7 @@ async function checkEditContinuity(path, projectId, episode, exportVersionId) {
       selector => document.querySelector(selector).valueAsNumber,
       await control(editPanel, locale["comicDrama.durationMs"]),
     ),
-    5700,
+    4700,
   );
   assert.equal(
     await page(
@@ -650,16 +705,16 @@ async function checkEditContinuity(path, projectId, episode, exportVersionId) {
   assert.equal(
     await page(
       selector => document.querySelector(selector).valueAsNumber,
-      await control(captionPanel, locale["comicDrama.captionEnd"]),
+      await control(captionPanel, locale["comicDrama.captionEnd"], manualText),
     ),
-    2600,
+    6900,
   );
   assert.equal(
     await page(
       selector => document.querySelector(selector).valueAsNumber,
-      await control(captionPanel, locale["comicDrama.clipStart"]),
+      await control(captionPanel, locale["comicDrama.clipStart"], manualText),
     ),
-    1600,
+    6100,
   );
   assert.ok(
     await page(
@@ -672,8 +727,9 @@ async function checkEditContinuity(path, projectId, episode, exportVersionId) {
   const timelineStart = edit.clips
     .slice(0, swappedOrder.indexOf(lastShot.id))
     .reduce((sum, clip) => sum + clip.durationMs, 0);
-  assert.equal(await page(() => document.querySelector(".comic-drama-monitor video").getAttribute("src")), null);
+  const firstSrc = await page(() => document.querySelector(".comic-drama-monitor video").currentSrc);
   await setNumericControl(scrubber, timelineStart + 700);
+  await waitFor(src => document.querySelector(".comic-drama-monitor video")?.currentSrc !== src, firstSrc);
   await waitFor(
     (selector, value) => document.querySelector(selector)?.valueAsNumber === value,
     scrubber,
@@ -753,36 +809,58 @@ try {
   await fill('input[autocomplete="current-password"]', password);
   await click("form button[type=submit]");
   await waitFor(() => location.pathname === "/projects");
-  await click(".projects-create-actions button", locale["comicDrama.newProject"]);
-  await fill('.projects-create input[data-slot="input"]', `漫剧浏览器验收 ${Date.now()}`);
-  await click('.projects-create button[type="submit"]', locale["comicDrama.newProject"]);
-  await waitFor(() => /\/projects\/[^/]+\/comic-drama$/.test(location.pathname));
-  const projectId = await page(() => location.pathname.split("/")[2]);
+  const twoHours = process.argv.includes("--two-hours");
+  const seasonOnly = twoHours || process.argv.includes("--season-only");
+  const reviewOnly = process.argv.includes("--review-only");
+  if (seasonOnly || !process.argv.includes("--editing-only"))
+    await checkProduction({ browser, locale, click, fill, get, reloadPage, seasonOnly, reviewOnly, twoHours });
+  if (!seasonOnly && !reviewOnly && !process.argv.includes("--production-only")) await checkDetailedEditing();
+  assert.deepEqual(browser.exceptions, []);
+} finally {
+  await browser.close();
+}
+
+async function checkDetailedEditing() {
+  await click('a[href="/drama-studio"]');
   const sampleStart = performance.now();
-  await click("button", locale["comicDrama.openExample"]);
-  await waitFor(() => document.querySelector(".comic-drama-episode-list")?.children.length === 2);
-  const path = `/api/v1/projects/${projectId}/comic-drama`;
+  await click(".drama-demo", locale["drama.sampleOpen"]);
+  await waitFor(() => document.querySelector(".drama-screen video")?.videoWidth > 0);
+  const projectId = await page(() => location.pathname.split("/")[2]);
+  const path = `/api/v1/drama-studio/${projectId}`;
+  await click(".drama-stage-header button", locale["drama.advanced"]);
+  await waitFor(() => Boolean(document.querySelector(".comic-drama-index")));
   const original = await get(path);
   const first = original.document.episodes[0];
-  assert.equal(first.shots.length, 6);
-  assert.equal(first.edit.clips.length, 6);
-  assert.ok(first.shots.every(shot => shot.imageVersionId));
-  assert.ok(first.scenes[0].lines.every(line => line.audioVersionId));
-  assert.equal(original.document.episodes[1].shots.length, 0);
-  await click("[role=tab]", locale["comicDrama.edit"]);
-  await waitFor(() => document.querySelector(".comic-drama-monitor img")?.naturalWidth > 0);
+  assert.equal(original.document.episodes.length, 2);
+  for (const episode of original.document.episodes) {
+    assert.equal(episode.shots.length, 6);
+    assert.equal(episode.edit.clips.length, 6);
+    assert.ok(episode.shots.every(shot => shot.videoVersionId && !shot.imageVersionId));
+    assert.ok(episode.edit.clips.every(clip => clip.kind === "VIDEO" && clip.keepAudio));
+    assert.equal(episode.edit.captions.length, 2);
+    assert.ok(episode.scenes[0].lines.every(line => !line.audioVersionId));
+    assert.ok(episode.edit.musicVersionId);
+  }
+  await click(".drama-step-rail [role=tab]", locale["drama.stageEdit"]);
+  await waitFor(() => document.querySelector(".comic-drama-monitor video")?.videoWidth > 0);
   await click("button", locale["video.edit.playComposition"]);
   await waitFor(() => Number(document.querySelector('.comic-drama-preview-controls input[type="range"]').value) > 150);
   const previewMs = Math.round(performance.now() - sampleStart);
   await click("button", locale["video.edit.pauseComposition"]);
   await click(await control(locale["video.edit.outputSettings"], locale["video.edit.resolution"]));
   await click('[role="option"][data-value="1080P"]');
-  await click("#comic-burn-captions");
+  // Unburned translations remain a separate track by default.
+
   assert.equal(await page(() => document.querySelector("#comic-burn-captions").getAttribute("aria-checked")), "false");
   await page(() => {
     const native = window.fetch;
     window.fetch = (input, init) => {
-      if (typeof input === "string" && input.endsWith("/comic-drama/exports") && init?.method === "POST") {
+      if (
+        typeof input === "string" &&
+        input.includes("/drama-studio/") &&
+        input.endsWith("/exports") &&
+        init?.method === "POST"
+      ) {
         window.comicDramaExportBody = init.body;
       }
       return native(input, init);
@@ -797,7 +875,7 @@ try {
   assert.equal(originalExports[0].status, "SUCCEEDED");
   const exportBody = await page(() => window.comicDramaExportBody);
   assert.equal(typeof exportBody, "string");
-  assert.deepEqual(JSON.parse(exportBody).composition.output, { resolution: "1080P", aspectRatio: "9:16" });
+  assert.deepEqual(JSON.parse(exportBody).composition.output, { resolution: "1080P", aspectRatio: "16:9" });
   const duplicateCommand = randomUUID();
   const coalesced = await replayExport(`${path}/exports`, duplicateCommand, exportBody);
   assert.ok(coalesced.status >= 200 && coalesced.status < 300);
@@ -827,26 +905,26 @@ try {
       preview.src = result.href;
     });
   });
-  assert.equal(video.width, 1080);
-  assert.equal(video.height, 1920);
-  assert.ok(video.duration >= 30 && video.duration <= 60, `Unexpected sample duration: ${video.duration}`);
+  assert.equal(video.width, 1920);
+  assert.equal(video.height, 1080);
+  assert.ok(Math.abs(video.duration - 30) < 0.08, `Unexpected sample duration: ${video.duration}`);
 
-  await cdp("Page.reload");
+  await reloadPage();
   await waitFor(() => Boolean(document.querySelector(".comic-drama-export a[download]")));
   await checkDelivery(originalExports[0].basisVersion);
   const source = first.sources[0];
   const excerpt = original.document.chapters
     .find(chapter => chapter.id === source.chapterId)
     .text.slice(source.start, source.end);
-  await click("[role=tab]", locale["comicDrama.shots"]);
+  await click(".drama-step-rail [role=tab]", locale["drama.stageBoard"]);
   await checkSource(excerpt);
-  await click("[role=tab]", locale["comicDrama.script"]);
+  await click(".drama-step-rail [role=tab]", locale["drama.stageScript"]);
   await checkSource(excerpt);
-  await fill(".comic-drama-edit-list textarea", "这把伞怎么会滴水？", 1);
+  await fill(".comic-drama-edit-list textarea", "十三号，能看见我的信标吗？", 1);
   await click("button", locale["comicDrama.save"]);
   await waitFor(() => document.querySelector(".comic-drama-save-state")?.textContent === "已保存");
   const edited = await get(path);
-  assert.equal(edited.document.episodes[0].scenes[0].lines[1].text, "这把伞怎么会滴水？");
+  assert.equal(edited.document.episodes[0].scenes[0].lines[1].text, "十三号，能看见我的信标吗？");
   assert.deepEqual(edited.document.episodes[0].shots, first.shots);
   assert.deepEqual(edited.document.episodes[1], original.document.episodes[1]);
   assert.equal((await get(`${path}/operations/${duplicateCommand}`)).taskId, originalExports[0].taskId);
@@ -858,8 +936,8 @@ try {
     operationsAfterEdit.map(item => item.taskId),
     originalExports.map(item => item.taskId),
   );
-  await click("[role=tab]", locale["comicDrama.edit"]);
-  await waitFor(() => document.body.innerText.includes("台词需要配音或关联镜头"));
+  await click(".drama-step-rail [role=tab]", locale["drama.stageEdit"]);
+  await waitFor(label => document.body.innerText.includes(label), locale["comicDrama.reviewNativeAudio"]);
   assert.ok(await page(() => Boolean(document.querySelector(".comic-drama-export a[download]"))));
   assert.deepEqual(await readArchivedSrt(), archive.subtitles);
   assert.ok(
@@ -870,7 +948,7 @@ try {
   );
 
   // Move the last sentence across the boundary and update each episode's exact citation separately.
-  await click("[role=tab]", locale["comicDrama.story"]);
+  await click(".drama-step-rail [role=tab]", locale["drama.stageStory"]);
   // Progress badges arrive separately and change the chapter buttons' positions.
   await waitFor(label => {
     const chapters = document.querySelectorAll(".comic-drama-index ol button[aria-pressed]");
@@ -932,8 +1010,9 @@ try {
       { chapterId: chapter.id, chapterVersion: chapter.version, start: 0, end: boundaryTexts[index].length },
     ]);
   }
-  assert.equal(remapped.document.episodes[1].scenes.length, 0);
-  await click("[role=tab]", locale["comicDrama.script"]);
+  assert.deepEqual(remapped.document.episodes[1].scenes, original.document.episodes[1].scenes);
+  assert.deepEqual(remapped.document.episodes[1].shots, original.document.episodes[1].shots);
+  await click(".drama-step-rail [role=tab]", locale["drama.stageScript"]);
   await checkSource(boundaryTexts[1]);
   await checkEditContinuity(path, projectId, remapped.document.episodes[0], originalExports[0].resultVersionId);
 
@@ -950,11 +1029,9 @@ try {
   await checkReadOnlyProject(projectId, first.id, boundaryTexts[0], archive.subtitles);
   assert.deepEqual(browser.exceptions, []);
   console.log(
-    "Comic drama browser smoke passed: two-chapter remapping, pinned sources, 1080 × 1920 export and SRT, receipt replay, restored clip order and settings, cold paused trim seek, mobile layout, shared assets, screenplay order, timing edits, incremental storyboarding, batch reference matching, untried selection, production overview navigation, independent episode merge, budget, screening, autosave, recovery, episode split, ZIP, archived preview and downloads.",
+    "Short drama browser smoke passed: two-chapter remapping, pinned sources, 1920 × 1080 export and SRT, receipt replay, restored clip order and settings, cold paused trim seek, mobile layout, shared assets, screenplay order, timing edits, incremental storyboarding, batch reference matching, untried selection, production overview navigation, independent episode merge, budget, screening, autosave, recovery, episode split, ZIP, archived preview and downloads.",
   );
   console.log(
     `Sample preview ${previewMs} ms, local export ${exportMs} ms, zero manual media transfers and zero automatic generation tasks after edit.`,
   );
-} finally {
-  await browser.close();
 }

@@ -132,14 +132,16 @@ export function listResources(filters: ResourceFilters): Promise<components["sch
 export function listProjectResources(
   projectId: string,
   filters: NonNullable<paths["/api/v1/projects/{projectId}/resources"]["get"]["parameters"]["query"]>,
+  signal?: AbortSignal,
 ): Promise<components["schemas"]["ResourcePage"]> {
   const query = new URLSearchParams();
   Object.entries(filters).forEach(([key, value]) => {
-    if (value !== undefined) query.set(key, String(value));
+    if (value !== undefined) query.set(key, Array.isArray(value) ? value.join(",") : String(value));
   });
   return readJson(
     `/api/v1/projects/${encodeURIComponent(projectId)}/resources?${query}`,
     t("api.errors.projectResourcesUnavailable"),
+    signal,
   );
 }
 export type Storyboard = components["schemas"]["Storyboard"];

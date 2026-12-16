@@ -1,21 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useBeforeUnload, useLocation, useParams, useSearchParams } from "react-router";
+import { ArrowLeft, ArrowRight, FilmSlate, SlidersHorizontal } from "@/shared/ui/icons";
+import { ApiError, getCurrentUser } from "@/shared/api/client";
 import {
-  ArrowLeft,
-  BookOpen,
-  CheckCircle,
-  ClockCounterClockwise,
-  Cube,
-  FileText,
-  FilmStrip,
-  FloppyDisk,
-  PencilSimple,
-  SquaresFour,
-  Stack,
-} from "@/shared/ui/icons";
-import { ApiError, getCurrentUser, getProject, listProjectResources } from "@/shared/api/client";
-import {
+  getDramaSeries,
+  getDramaProduction,
+  type DramaSeries,
+  type DramaProduction,
   getComicDrama,
   getComicDramaAnalysisProgress,
   getComicDramaRevision,
@@ -30,16 +22,14 @@ import { formatDate, t, useLocale } from "@/shared/i18n";
 import { createClientId } from "@/shared/lib/clientId";
 import { PageShell } from "@/shared/ui/PageShell";
 import { EmptyState, Notice } from "@/shared/ui/PagePrimitives";
-import { ActivityIndicator } from "@/shared/ui/ActivityIndicator";
 import { LoadingState } from "@/shared/ui/LoadingState";
 import { Button } from "@/shared/ui/primitives/button";
-import { Select } from "@/shared/ui/Select";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/primitives/dialog";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/primitives/tabs";
+import { Tabs, TabsContent } from "@/shared/ui/primitives/tabs";
 import { characterQueryOptions } from "../characters/characterQueries";
 import { ComicDramaEpisodeSources, ComicDramaStory } from "./ComicDramaStory";
 import { ComicDramaScript, type PickDramaResource } from "./ComicDramaScript";
-import { ALL_SHOTS, ComicDramaShots } from "./ComicDramaShots";
+import { visualDirection, ALL_SHOTS, ComicDramaShots } from "./ComicDramaShots";
 import { ComicDramaReferences } from "./ComicDramaReferences";
 import { ComicDramaEdit } from "./ComicDramaEdit";
 import { ComicDramaResourcePicker, type ChosenResource } from "./ComicDramaResourcePicker";
@@ -49,17 +39,14 @@ import { ComicDramaRecovery, DRAMA_AUTOSAVE_MS } from "./ComicDramaRecovery";
 import { backupDraft, removeBackup } from "./comicDramaBackup";
 import { ComicDramaSplit } from "./ComicDramaSplit";
 import { ComicDramaProduction } from "./ComicDramaProduction";
+import type { ProductionTarget } from "./comicDramaProgress";
 import { ComicDramaMediaPanel } from "./ComicDramaMediaPanel";
 import { ComicDramaReadOnly } from "./comicDramaReadOnly";
 import { useComicDramaEvents } from "./useComicDramaEvents";
 import { useDramaDeliveryLimits } from "./useDramaDeliveryLimits";
+import { ComicDramaDelivery, useDramaDelivery } from "./ComicDramaDelivery";
 import {
   compareEpisodeDraft,
-  newChapter,
-  newEpisode,
-  newLine,
-  newScene,
-  newShot,
   parseAnalysisScope,
   replaceById,
   useComicDramaDrafts,
@@ -67,17 +54,36 @@ import {
   type DramaSource,
   type DramaUpdate,
 } from "./comicDramaDraft";
+import { moveNativeCaptions } from "./comicDramaTimeline";
+import { batchCasting, DramaApproval, useDramaQuote } from "./DramaApproval";
+import { DramaBoard } from "./DramaBoard";
+import { DramaLiveBatch } from "./DramaLiveBatch";
+import { DramaCasting } from "./DramaCasting";
+import { DramaCut, DramaDeliveries } from "./DramaCut";
+import { DramaMusic } from "./DramaMusic";
+import { DramaGuide } from "./DramaGuide";
+import { DramaRewrite } from "./DramaRewrite";
+import { DramaFooter } from "./DramaFooter";
+import { EditorBar, EpisodeRail, Steps } from "./DramaNavigation";
+import { EpisodeOutline, Manuscript, PreparingText, Screenplay } from "./DramaWriting";
+import {
+  currentSection,
+  productionEpisode,
+  hasStageContent,
+  isDeliveryLimit,
+  deliveryLimitHint,
+  productionProblem,
+  stageFor,
+  targetStage,
+  STAGE_VIEWS,
+  type Section,
+} from "./dramaFlow";
+import { STAGES, STAGE_LABELS, sampleStory } from "./dramaStudio";
+import { episodeCover, readDramaResources } from "./dramaResources";
+import { useDramaCommands } from "./useDramaCommands";
 import "./ComicDramaPage.css";
-
-const SECTIONS = ["story", "script", "shots", "edit", "references"] as const;
-type Section = (typeof SECTIONS)[number];
-const PAGE_TABS = {
-  story: { label: "comicDrama.story", icon: BookOpen },
-  script: { label: "comicDrama.script", icon: FileText },
-  shots: { label: "comicDrama.shots", icon: SquaresFour },
-  edit: { label: "comicDrama.edit", icon: FilmStrip },
-  references: { label: "comicDrama.references", icon: Cube },
-} as const;
+import "./DramaStudio.css";
+import "./DramaEditor.css";
 
 export function ComicDramaPage() {
   useLocale();
@@ -90,10 +96,21 @@ function ComicDramaWorkspacePage({ projectId }: { projectId: string }) {
   const session = useQuery({ queryKey: ["auth", "me"], queryFn: getCurrentUser, retry: false });
   useComicDramaEvents(projectId, session.isSuccess);
   const project = useQuery({
-    queryKey: ["projects", projectId],
-    queryFn: () => getProject(projectId),
+    queryKey: ["comic-drama-series", projectId],
+    queryFn: ({ signal }) => getDramaSeries(projectId, signal),
     enabled: session.isSuccess,
     retry: false,
+  });
+  const progress = useQuery({
+    queryKey: ["comic-drama-production", projectId],
+    queryFn: async ({ signal }) => {
+      const result = await getDramaProduction(projectId, signal);
+      const current = client.getQueryData<DramaProduction>(["comic-drama-production", projectId]);
+      return current && current.version > result.version ? current : result;
+    },
+    enabled: session.isSuccess,
+    retry: false,
+    refetchInterval: query => (query.state.data?.status === "RUNNING" ? 1400 : false),
   });
   const workspace = useQuery({
     queryKey: ["comic-drama", projectId],
@@ -106,22 +123,31 @@ function ComicDramaWorkspacePage({ projectId }: { projectId: string }) {
     enabled: session.isSuccess,
     retry: false,
   });
-  const error = project.error ?? workspace.error;
+  const basis = progress.data?.basisVersion;
+  useEffect(() => {
+    // A newer checkpoint may overtake a large document in transit. Let the read finish and
+    // compare its version before requesting another one. A failed read waits for an explicit retry.
+    if (
+      basis !== undefined &&
+      workspace.data &&
+      workspace.data.version < basis &&
+      !workspace.isFetching &&
+      !workspace.isError
+    )
+      void client.invalidateQueries({ queryKey: ["comic-drama", projectId], exact: true }, { cancelRefetch: false });
+  }, [basis, client, projectId, workspace.data, workspace.isError, workspace.isFetching]);
+  useEffect(() => {
+    if (progress.data?.status !== "RUNNING") {
+      void client.invalidateQueries({ queryKey: ["comic-drama-operations", projectId] });
+      void client.invalidateQueries({ queryKey: ["drama-library"] });
+    }
+  }, [client, projectId, progress.data?.status]);
+  const error = project.error ?? workspace.error ?? progress.error;
+  const ready = workspace.data && session.data && project.data && progress.data;
   return (
-    <PageShell
-      title={t("comicDrama.title")}
-      description={project.data?.name}
-      actions={
-        <Button asChild variant="outline">
-          <Link to={`/projects/${projectId}`}>
-            <ArrowLeft data-icon="inline-start" aria-hidden />
-            {t("canvas.workspace.canvasTitle")}
-          </Link>
-        </Button>
-      }
-    >
+    <PageShell title={t("comicDrama.title")}>
       <div className="comic-drama-page">
-        {!error && (workspace.isPending || project.isPending) ? <LoadingState label={t("common.loading")} /> : null}
+        {!error && !ready ? <LoadingState label={t("common.loading")} /> : null}
         {error ? (
           <Notice tone="danger" title={t("comicDrama.loadFailed")}>
             <p>{error.message}</p>
@@ -129,19 +155,24 @@ function ComicDramaWorkspacePage({ projectId }: { projectId: string }) {
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => void Promise.all([workspace.refetch(), project.refetch()])}
+              onClick={() => void Promise.all([workspace.refetch(), project.refetch(), progress.refetch()])}
             >
               {t("common.retryRead")}
             </Button>
+            <Button asChild variant="ghost">
+              <Link to="/drama-studio">
+                <ArrowLeft aria-hidden />
+                {t("drama.back")}
+              </Link>
+            </Button>
           </Notice>
         ) : null}
-        {workspace.data && session.data && project.data ? (
+        {workspace.data && session.data && project.data && progress.data ? (
           <ComicDramaEditor
-            projectId={projectId}
+            series={project.data}
             ownerId={session.data.id}
-            projectName={project.data.name}
             saved={workspace.data}
-            archived={project.data.status === "ARCHIVED"}
+            flow={progress.data}
           />
         ) : null}
       </div>
@@ -149,25 +180,41 @@ function ComicDramaWorkspacePage({ projectId }: { projectId: string }) {
   );
 }
 
+function targetControl(target: ProductionTarget) {
+  if (target.view === "script" && target.line)
+    return document.getElementById(`comic-script-line-${target.line}`)?.querySelector("textarea");
+  if (target.view === "shots" && target.line) return document.getElementById(`comic-line-${target.line}`);
+  if (target.view === "shots" && target.shot) return document.getElementById(`comic-shot-${target.shot}`);
+  if (target.view === "edit" && target.shot)
+    return (
+      document.getElementById(`comic-clip-title-${target.shot}`) ??
+      document.getElementById(`comic-clip-sync-${target.shot}`)
+    );
+}
+
 function ComicDramaEditor({
-  projectId,
+  series,
   ownerId,
-  projectName,
   saved,
-  archived,
+  flow,
 }: {
-  projectId: string;
+  series: DramaSeries;
   ownerId: string;
-  projectName: string;
   saved: ComicDramaWorkspace;
-  archived: boolean;
+  flow: DramaProduction;
 }) {
+  const projectId = series.id;
+  const projectName = series.name;
+  const archived = series.status === "ARCHIVED";
+  const running = flow.status === "RUNNING";
+  const syncing = flow.basisVersion > saved.version;
   const queryClient = useQueryClient();
   const key = `${ownerId}/${projectId}`;
-  const locationKey = `agenvas.comic-drama.location.v1/${key}`;
+  const locationKey = `agenvas.drama-studio.location.v1/${key}`;
   const [initialLocation] = useState(() => {
     try {
-      return localStorage.getItem(locationKey) ?? "";
+      const last = new URLSearchParams(localStorage.getItem(locationKey) ?? "");
+      return !running && last.get("revision") === String(flow.version) ? last.toString() : "";
     } catch {
       return "";
     }
@@ -176,6 +223,7 @@ function ComicDramaEditor({
   const [shotFilters, setShotFilters] = useState(ALL_SHOTS);
   const [history, setHistory] = useState(false);
   const [production, setProduction] = useState(false);
+  const destination = useRef<{ id: string; target: ProductionTarget } | undefined>(undefined);
   const [analysisSource, setAnalysisSource] = useState<DramaSource>();
   const location = useLocation();
   const linkedSource = useMemo(
@@ -190,12 +238,25 @@ function ComicDramaEditor({
   const draft = archived ? undefined : localDraft;
   const workspace = draft?.base ?? saved;
   const current = draft?.document ?? saved.document;
-  const section = SECTIONS.find(item => item === params.get("view")) ?? "story";
-  const episode = current.episodes.find(item => item.id === params.get("episode")) ?? current.episodes[0];
+  const section = currentSection(params.get("view"), flow, current);
+  const advanced = params.get("advanced") === "1" || Boolean(linkedSource);
+  const detailSection =
+    section === "media" ? "shots" : section === "outline" ? "story" : section === "export" ? "edit" : section;
+  const showDetails = advanced || section === "references";
+  const scroll = useRef<HTMLDivElement>(null);
+  const activeEpisode = productionEpisode(section, current, flow);
+  const episode =
+    current.episodes.find(item => item.id === params.get("episode")) ?? activeEpisode ?? current.episodes[0];
   const sceneId = params.get("scene") ?? undefined;
   const shotId = params.get("shot") ?? undefined;
+  const limitIndex =
+    flow.status === "BLOCKED" && isDeliveryLimit(flow.problem)
+      ? current.episodes.findIndex(ep => ep.id === flow.episodeId)
+      : -1;
   const { data: limits } = useDramaDeliveryLimits(projectId, {
-    enabled: (section === "shots" || section === "edit") && !!episode?.shots.length,
+    enabled:
+      limitIndex >= 0 ||
+      (showDetails && (detailSection === "shots" || detailSection === "edit") && !!episode?.shots.length),
   });
 
   // An episode may have been open as an unsaved split. Its old targets only become
@@ -210,7 +271,7 @@ function ComicDramaEditor({
       event.returnValue = "";
     }
   });
-  const readAnalysisProgress = section === "story" && saved.document.chapters.length > 0;
+  const readAnalysisProgress = showDetails && detailSection === "story" && saved.document.chapters.length > 0;
   const chapterProgress = useQuery({
     queryKey: ["comic-drama-operations", projectId, "ANALYSIS", "progress", saved.version],
     queryFn: ({ signal }) => getComicDramaAnalysisProgress(projectId, signal),
@@ -222,8 +283,20 @@ function ComicDramaEditor({
     () => new Map(chapterProgress.data?.map(progress => [progress.chapterId, progress])),
     [chapterProgress.data],
   );
-  const includeLooks = section === "references" || section === "script" || section === "shots";
+  const includeLooks =
+    (showDetails && (detailSection === "references" || detailSection === "script" || detailSection === "shots")) ||
+    (section === "media" &&
+      flow.status === "AWAITING_APPROVAL" &&
+      current.episodes.some(ep => ep.shots.some(shot => !!shot.characterLooks?.length)));
   const characters = useQuery({ ...characterQueryOptions(projectId), enabled: includeLooks });
+  const live =
+    running &&
+    flow.stage === "MEDIA" &&
+    section === "media" &&
+    !showDetails &&
+    flow.basisVersion === saved.version &&
+    !draft &&
+    flow.mediaProgress.length > 0;
   const coverIds = includeLooks
     ? (characters.data?.characters.flatMap(profile =>
         profile.archived ? [] : profile.content.looks.flatMap(look => look.views[0]?.versionId ?? []),
@@ -236,6 +309,8 @@ function ComicDramaEditor({
       [
         ...current.references.map(item => item.versionId),
         ...coverIds,
+        ...current.episodes.map(episodeCover),
+        flow.trial?.videoVersionId,
         ...(episode?.scenes.flatMap(scene => scene.lines.map(line => line.audioVersionId)) ?? []),
         ...(episode?.shots.flatMap(shot => [shot.imageVersionId, shot.videoVersionId, ...shot.referenceVersionIds]) ??
           []),
@@ -244,23 +319,12 @@ function ComicDramaEditor({
       ].filter((id): id is string => !!id && !picked[id]),
     ),
   ].sort();
-  const resources = useQuery({
-    queryKey: ["comic-drama-resource-index", projectId, resourceIds],
+  const batchVersion = live ? flow.basisVersion : undefined;
+  const resources = useQuery<Record<string, ChosenResource>>({
+    queryKey: ["comic-drama-resource-index", projectId, resourceIds, batchVersion],
+    placeholderData: previous => previous,
     enabled: section !== "story" && resourceIds.length > 0,
-    queryFn: async ({ signal }) => {
-      const needed = new Set(resourceIds);
-      const result: Record<string, ChosenResource> = {};
-      let cursor: string | undefined;
-      while (needed.size > 0 && !signal.aborted) {
-        const page = await listProjectResources(projectId, { cursor, limit: 100 });
-        for (const item of page.items) {
-          if (needed.delete(item.versionId)) result[item.versionId] = item;
-        }
-        cursor = page.nextCursor ?? undefined;
-        if (!cursor) break;
-      }
-      return result;
-    },
+    queryFn: ({ signal }) => readDramaResources(queryClient, projectId, resourceIds, batchVersion, signal),
   });
   const resolve = (id: string | null) => (id ? (picked[id] ?? resources.data?.[id]) : undefined);
   function recordWorkspace(result: ComicDramaWorkspace) {
@@ -306,7 +370,73 @@ function ComicDramaEditor({
     },
   });
   const blockingSave = save.isPending && !save.variables.automatic;
-  const writable = !archived && !blockingSave && !example.isPending;
+  const pendingSave = useRef<Promise<ComicDramaWorkspace> | undefined>(undefined);
+  const { mutateAsync: saveSnapshot, isPending: saving, isError: saveFailed } = save;
+  const writeSnapshot = useCallback(
+    (input: { snapshot: DramaDraft; automatic: boolean }) => {
+      const sent = saveSnapshot(input);
+      pendingSave.current = sent;
+      const release = () => {
+        if (pendingSave.current === sent) pendingSave.current = undefined;
+      };
+      void sent.then(release, release);
+      return sent;
+    },
+    [saveSnapshot],
+  );
+  const submitSave = useCallback(
+    (input: { snapshot: DramaDraft; automatic: boolean }) => {
+      if (!pendingSave.current) void writeSnapshot(input).catch(() => undefined);
+    },
+    [writeSnapshot],
+  );
+  async function flush() {
+    const acknowledged = pendingSave.current ? await pendingSave.current : undefined;
+    const latest = useComicDramaDrafts.getState().drafts[key];
+    return latest ? await writeSnapshot({ snapshot: latest, automatic: false }) : (acknowledged ?? saved);
+  }
+  function follow(reviewStage?: DramaProduction["stage"], focus?: { episodeId: string; shotId: string }) {
+    // Stay on the shot being reviewed when moving from storyboard to media to cut.
+    // A running writer, a new approval or a manual return to progress should follow the queue.
+    const next = new URLSearchParams();
+    if (focus) {
+      next.set("episode", focus.episodeId);
+      next.set("shot", focus.shotId);
+    } else if (
+      episode &&
+      (section === "shots" || section === "media") &&
+      (reviewStage === "MEDIA" || reviewStage === "EDIT" || reviewStage === "STORYBOARD")
+    ) {
+      next.set("episode", episode.id);
+      if (shotId && episode.shots.some(shot => shot.id === shotId)) next.set("shot", shotId);
+    }
+    setParams(next, { replace: true });
+    setShotFilters(ALL_SHOTS);
+    setAnalysisSource(undefined);
+    try {
+      localStorage.removeItem(locationKey);
+    } catch {
+      /* Optional last location. */
+    }
+  }
+  const command = useDramaCommands({ projectId, flow, saved, flush, follow });
+  const busy = command.controls.isPending;
+  // Only the automated delivery has a shared season format. Manual exports can choose per-episode settings.
+  const deliveryFormat =
+    flow.stage === "EXPORT" ||
+    command.settings.resolution !== flow.settings.resolution ||
+    command.settings.burnCaptions !== flow.settings.burnCaptions
+      ? command.settings
+      : undefined;
+  const writable = !archived && !running && !syncing && !busy && !blockingSave && !example.isPending;
+  const needsApproval = section === "media" && flow.status === "AWAITING_APPROVAL" && !advanced;
+  const batch = useDramaQuote(
+    projectId,
+    saved.version,
+    flow,
+    current,
+    needsApproval && !archived && !draft && flow.basisVersion === saved.version && !command.changed,
+  );
   const patch = (update: DramaUpdate, manual = false) => {
     if (!writable) return;
     // A resource picker can retain its callback beyond the save that cleared this branch.
@@ -316,11 +446,20 @@ function ComicDramaEditor({
     useComicDramaDrafts.getState().change(key, base, update, manual);
   };
   const updateEpisode = (update: (episode: ComicDramaEpisode) => ComicDramaEpisode) => {
-    if (episode) patch(document => ({ ...document, episodes: replaceById(document.episodes, episode.id, update) }));
+    if (episode)
+      patch(document => ({
+        ...document,
+        episodes: replaceById(document.episodes, episode.id, current => moveNativeCaptions(current, update(current))),
+      }));
   };
-  const select = (view: Section, id = episode?.id, entity?: { scene?: string | null; shot?: string | null }) => {
+  const select = (
+    view: Section,
+    id = episode?.id,
+    entity?: { scene?: string | null; shot?: string | null; details?: boolean },
+  ) => {
     const next = new URLSearchParams(params);
     next.set("view", view);
+    if (entity?.details) next.set("advanced", "1");
     if (id) next.set("episode", id);
     else next.delete("episode");
     if (id !== episode?.id) {
@@ -339,8 +478,8 @@ function ComicDramaEditor({
     }
     setParams(next, { replace: true });
     // Keep this location pointer independent of the scoped IndexedDB recovery document.
-    const remembered = new URLSearchParams();
-    for (const key of ["view", "episode", "scene", "shot"]) {
+    const remembered = new URLSearchParams({ revision: String(flow.version) });
+    for (const key of ["view", "episode", "scene", "shot", "advanced"]) {
       const value = next.get(key);
       if (value) remembered.set(key, value);
     }
@@ -361,7 +500,7 @@ function ComicDramaEditor({
     if (writable) setPicker({ kind, choose });
   };
   const versionConflict = Boolean(draft && saved.version > draft.base.version);
-  const { mutate: submitSave, isPending: saving, isError: saveFailed } = save;
+
   useEffect(() => {
     if (!draft || draft.manual || !writable || saving || saveFailed || versionConflict || comparison || picker) return;
     const timer = window.setTimeout(() => submitSave({ snapshot: draft, automatic: true }), DRAMA_AUTOSAVE_MS);
@@ -379,303 +518,637 @@ function ComicDramaEditor({
       />
     ) : undefined;
 
-  const SaveIcon = draft ? PencilSimple : CheckCircle;
+  const selectedId = episode?.id;
+  useEffect(() => {
+    if (scroll.current) scroll.current.scrollTop = 0;
+  }, [section, selectedId, showDetails]);
+  // Closing the dialog and committing the router transition can be separate renders.
+  // Focusing from the dialog cleanup would target the previous stage on slower devices.
+  useEffect(() => {
+    const desired = destination.current;
+    if (
+      !desired ||
+      production ||
+      (!showDetails && section !== "script") ||
+      desired.id !== selectedId ||
+      desired.target.view !== section
+    )
+      return;
+    const { target } = desired;
+    if ((target.scene && target.scene !== sceneId) || (target.shot && target.shot !== shotId)) return;
+    const handle = requestAnimationFrame(() => {
+      destination.current = undefined;
+      const focus =
+        targetControl(target) ?? document.querySelector<HTMLElement>(".drama-step-rail [role=tab][aria-selected=true]");
+      focus?.focus({ preventScroll: true });
+      focus?.scrollIntoView({ block: "center", inline: "nearest" });
+    });
+    return () => cancelAnimationFrame(handle);
+  }, [production, section, selectedId, showDetails, sceneId, shotId]);
+  const activeStage = stageFor(section);
+  const target = targetStage(section, current, flow);
+  const title =
+    section === "references"
+      ? t("comicDrama.references")
+      : needsApproval
+        ? t("drama.quote")
+        : live
+          ? t("drama.liveBatch")
+          : t(STAGE_LABELS[activeStage]);
+  const hasContent = hasStageContent(section, current, episode?.id);
+  const fullSeries = section === "story" || section === "outline" || section === "export" || needsApproval || live;
+  const showEpisodes = !!episode && (!fullSeries || showDetails);
+  const showDelivery = section === "export" && !showDetails && hasContent && !!episode;
+  const delivery = useDramaDelivery(projectId, current, deliveryFormat, showDelivery);
+  const downloadInFooter =
+    showDelivery &&
+    flow.status === "COMPLETED" &&
+    !archived &&
+    !draft &&
+    !command.changed &&
+    flow.basisVersion === saved.version &&
+    current.episodes.every(ep => delivery.data?.get(ep.id)?.state === "CURRENT");
+
+  const changeDetails = () => {
+    const next = new URLSearchParams(params);
+    next.delete("analysis");
+    if (advanced) next.delete("advanced");
+    else next.set("advanced", "1");
+    setParams(next, { replace: true });
+  };
   const editor = (
     <Tabs
+      className="drama-editor"
+      data-aspect={command.settings.aspectRatio}
       value={section}
+      activationMode="manual"
       onValueChange={value => {
-        const section = SECTIONS.find(item => item === value);
-        if (section) select(section);
+        const stage = STAGES.find(item => STAGE_VIEWS[item] === value);
+        if (stage) select(STAGE_VIEWS[stage]);
       }}
     >
-      <div className="comic-drama-toolbar">
-        <TabsList variant="line" aria-label={t("comicDrama.title")}>
-          {SECTIONS.map(item => {
-            const { label, icon: Icon } = PAGE_TABS[item];
-            return (
-              <TabsTrigger key={item} value={item}>
-                <Icon aria-hidden />
-                {t(label)}
-              </TabsTrigger>
-            );
-          })}
-        </TabsList>
-        <div className="comic-drama-actions">
-          {current.episodes.length ? (
-            <Button type="button" variant="ghost" onClick={() => setProduction(true)}>
-              <Stack data-icon="inline-start" aria-hidden />
-              {t("comicDrama.progress")}
-            </Button>
-          ) : null}
-          {current.episodes.length ? (
-            <Select
-              aria-label={t("comicDrama.episodes")}
-              value={episode?.id ?? ""}
-              onChange={event => select(section, event.target.value)}
-            >
-              {current.episodes.map((item, index) => (
-                <option key={item.id} value={item.id}>
-                  {index + 1}. {item.title}
-                </option>
-              ))}
-            </Select>
-          ) : null}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            title={t("comicDrama.revisions")}
-            aria-label={t("comicDrama.revisions")}
-            onClick={() => setHistory(true)}
-          >
-            <ClockCounterClockwise aria-hidden />
-          </Button>
-          <span
-            className="comic-drama-save-state"
-            role="status"
-            title={
-              archived || draft?.manual || versionConflict || saveFailed
-                ? undefined
-                : t("comicDrama.autosaveHint", { 0: DRAMA_AUTOSAVE_MS / 1000 })
-            }
-          >
-            {save.isPending ? <ActivityIndicator /> : <SaveIcon size={16} aria-hidden />}
-            {save.isPending ? t("comicDrama.saving") : draft ? t("common.unsavedChanges") : t("common.saved")}
-          </span>
-          <Button
-            type="button"
-            disabled={!draft || !writable || saving || versionConflict}
-            onClick={() => draft && submitSave({ snapshot: draft, automatic: false })}
-          >
-            <FloppyDisk data-icon="inline-start" aria-hidden />
-            {t("comicDrama.save")}
-          </Button>
-        </div>
-      </div>
-      {!archived ? (
-        <ComicDramaRecovery
-          scope={key}
-          projectId={projectId}
-          saved={saved}
-          draft={draft}
-          busy={saving || !writable}
-          onRecover={save.reset}
-        />
-      ) : null}
-      {cleanupFailed ? <Notice tone="warning">{t("comicDrama.cleanupFailed")}</Notice> : null}
-      {draft?.manual && !versionConflict ? <Notice>{t("comicDrama.manualDraft")}</Notice> : null}
-      {save.error ? (
-        <Notice tone="danger" title={t("storyboard.saveFailed")}>
-          <p>{save.error.message}</p>
-        </Notice>
-      ) : null}
-      {versionConflict ? (
-        <Notice tone="warning" title={t("common.versionConflict")}>
-          <Button type="button" variant="outline" size="sm" onClick={() => setComparison(saved)}>
-            {t("comicDrama.compareSaved")}
-          </Button>
-        </Notice>
-      ) : null}
-      {archived ? <Notice tone="warning">{t("comicDrama.archived")}</Notice> : null}
-      <ComicDramaActivity projectId={projectId} document={current} episodeId={episode?.id} view={section} />
-      {readAnalysisProgress && chapterProgress.isPending ? (
-        <LoadingState compact label={t("comicDrama.chapterProgressLoading")} />
-      ) : null}
-      {readAnalysisProgress && chapterProgress.error ? (
-        <Notice tone="danger" title={t("comicDrama.chapterProgressUnavailable")}>
-          <p>{chapterProgress.error.message}</p>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={chapterProgress.isFetching}
-            onClick={() => void chapterProgress.refetch()}
-          >
-            {t("common.retryRead")}
-          </Button>
-        </Notice>
-      ) : null}
-      {resources.error ? (
-        <Notice tone="danger">
-          <p>{resources.error.message}</p>
-          <Button type="button" variant="outline" size="sm" onClick={() => void resources.refetch()}>
-            {t("common.retryRead")}
-          </Button>
-        </Notice>
-      ) : null}
-      {!archived && episode && episode.shots.length > 1 && limits && (section === "edit" || section === "shots") ? (
-        <ComicDramaSplit
-          key={episode.id}
-          episode={episode}
-          limits={limits}
-          episodeCount={current.episodes.length}
-          narrationVoice={current.narrationVoice}
-          disabled={!writable || saving || versionConflict}
-          onApply={parts => {
-            patch(
-              document => ({
-                ...document,
-                episodes: document.episodes.flatMap(item => (item.id === episode.id ? parts : [item])),
-              }),
-              true,
-            );
-            select(section, episode.id, { shot: null, scene: null });
-            setShotFilters(ALL_SHOTS);
-          }}
-        />
-      ) : null}
-      <div inert={blockingSave || example.isPending} className="comic-drama-content">
-        {example.error ? <Notice tone="danger">{example.error.message}</Notice> : null}
-        {example.isPending ? <LoadingState compact label={t("common.loading")} /> : null}
-        <ComicDramaTextCandidates
-          projectId={projectId}
-          workspace={workspace}
-          document={current}
-          episode={episode}
-          section={section}
-          sceneId={sceneId}
-          analysisSource={linkedSource ?? analysisSource}
-          chapterProgress={progressByChapter}
-          disabled={!writable || !!draft}
-          onAdopt={patch}
-          resolve={resolve}
-          onShotsApplied={(shot, scene) => {
-            setShotFilters(ALL_SHOTS);
-            select("shots", episode?.id, { shot, scene });
-          }}
-        />
-        <TabsContent value="story">
-          <ComicDramaStory
+      <EditorBar
+        series={series}
+        archived={archived}
+        dirty={!!draft}
+        disabled={!writable || versionConflict}
+        saving={saving}
+        autoSave={!draft?.manual && !versionConflict && !saveFailed}
+        save={() => draft && submitSave({ snapshot: draft, automatic: false })}
+        history={() => setHistory(true)}
+        progress={episode ? () => setProduction(true) : undefined}
+        references={() => (section === "references" ? follow() : select("references"))}
+        active={section === "references"}
+        mock={flow.mock}
+        sample={series.sample}
+      />
+      <Steps
+        section={section}
+        doc={current}
+        flow={flow}
+        originalAudio={command.settings.originalAudio}
+        delivered={flow.status === "COMPLETED" && !draft && flow.basisVersion === saved.version && !command.changed}
+      />
+      <div className="drama-workspace">
+        {showEpisodes && episode ? (
+          <EpisodeRail
             projectId={projectId}
-            document={current}
-            savedDocument={workspace.document}
-            currentEpisode={episode}
-            chapterProgress={progressByChapter}
-            onEpisode={id => select("story", id)}
-            onOpenScript={id => select("script", id)}
-            onAnalyzeSource={source => {
-              setAnalysisSource({ ...source });
-              if (params.has("analysis")) {
-                const next = new URLSearchParams(params);
-                next.delete("analysis");
-                setParams(next, { replace: true });
-              }
-            }}
-            onUpdate={patch}
-            exampleEnabled={!draft && writable}
-            onExample={() => {
-              if (!writable || draft) return;
-              exampleIntent.current ??= {
-                request: { expectedVersion: saved.version, document: { ...saved.document, ...sampleStory() } },
-                commandKey: createClientId(),
-              };
-              example.mutate(exampleIntent.current);
-            }}
+            list={current.episodes}
+            current={episode}
+            select={id => select(section, id)}
+            resolve={resolve}
+            flow={flow}
+            activeId={activeEpisode?.id}
           />
-        </TabsContent>
-        <TabsContent value="script">
-          {episode ? (
-            <ComicDramaScript
-              key={episode.id}
-              projectId={projectId}
-              episode={episode}
-              narrationVoice={current.narrationVoice}
-              sceneId={sceneId}
-              sourceAction={sourceAction}
-              onScene={id => select("script", episode.id, { scene: id })}
-              onUpdate={updateEpisode}
-              onPick={pick}
-              resolve={resolve}
-              onOpenShots={() => select("shots")}
-            />
-          ) : (
-            <NoEpisode onBack={() => select("story")} />
-          )}
-        </TabsContent>
-        <TabsContent value="shots">
-          {episode ? (
-            <div className="comic-drama-stack">
-              {limits && episode.shots.length > limits.maxShots ? (
-                <Notice tone="warning" title={t("comicDrama.deliveryOverBudget")}>
-                  {t("comicDrama.deliveryShots", { 0: episode.shots.length, 1: limits.maxShots })} ·{" "}
-                  {t("comicDrama.deliveryReduceShots", { 0: episode.shots.length - limits.maxShots })}
-                </Notice>
-              ) : null}
-              <ComicDramaShots
-                key={episode.id}
-                projectId={projectId}
-                episode={episode}
-                style={current.style}
-                references={current.references}
-                shotId={shotId}
-                sceneId={sceneId}
-                filters={shotFilters}
-                onFilter={setShotFilters}
-                sourceAction={sourceAction}
-                savedVersion={saved.version}
-                unsaved={!!draft}
-                onShot={(shot, scene) => select("shots", episode.id, { shot, scene })}
-                onUpdate={updateEpisode}
-                onPick={pick}
-                resolve={resolve}
-                onOpenReferences={() => select("references")}
-                onOpenEdit={id => select("edit", episode.id, { shot: id })}
-                onImported={recordWorkspace}
-                renderMedia={activeShotId => (
-                  <ComicDramaMediaPanel
+        ) : null}
+        <div className="drama-stage-scroll" ref={scroll}>
+          <div className="drama-stage" data-stage={section} data-advanced={showDetails}>
+            <div className="drama-stage-header">
+              <div>
+                <h1>{title}</h1>
+                {!fullSeries && episode ? (
+                  <>
+                    <span>
+                      {t("drama.episode", { number: current.episodes.indexOf(episode) + 1 })} · {episode.title}
+                    </span>
+                    {section === "shots" && episode.shots.length ? (
+                      <span className="drama-shot-summary">
+                        {t("drama.shotCount", { count: episode.shots.length })} ·{" "}
+                        {t("drama.duration", {
+                          seconds:
+                            Math.round(episode.shots.reduce((total, shot) => total + shot.durationMs, 0) / 100) / 10,
+                        })}
+                      </span>
+                    ) : null}
+                  </>
+                ) : section === "outline" && current.episodes.length ? (
+                  <span>{t("drama.epCount", { count: current.episodes.length })}</span>
+                ) : null}
+              </div>
+              <div className="drama-stage-tools">
+                {!archived && !advanced && !live && episode && (section === "shots" || section === "media") ? (
+                  <DramaGuide document={current} disabled={!writable || versionConflict} patch={patch} />
+                ) : null}
+                {!archived && !advanced && !live && episode && section === "media" ? (
+                  <DramaMusic
+                    toolbar
                     key={episode.id}
                     projectId={projectId}
-                    ownerId={ownerId}
+                    document={current}
+                    episode={episode}
+                    patch={patch}
+                    resolve={resolve}
+                    disabled={!writable || versionConflict}
+                  />
+                ) : null}
+                {!archived && !advanced && !live && episode && (section === "script" || section === "media") ? (
+                  <DramaCasting
+                    suggestions={
+                      needsApproval && batch.request.autoCast && batch.quote.data
+                        ? batchCasting(current, batch.quote.data.items)
+                        : undefined
+                    }
+                    projectId={projectId}
+                    document={current}
+                    disabled={!writable || versionConflict}
+                    patch={patch}
+                  />
+                ) : null}
+                {!archived &&
+                !advanced &&
+                hasContent &&
+                episode &&
+                (section === "script" ||
+                  (section === "shots" && !!episode.shots.length) ||
+                  (section === "outline" && current.chapters.some(chapter => chapter.text.trim()))) ? (
+                  <DramaRewrite
+                    key={section + episode.id + (shotId ?? "")}
+                    projectId={projectId}
+                    shotId={shotId}
+                    resolve={resolve}
+                    stage={activeStage}
+                    episode={episode}
+                    disabled={!writable || versionConflict}
+                    command={command}
+                    mock={flow.mock}
+                  />
+                ) : null}
+                {section === "references" ? (
+                  <Button type="button" variant="outline" size="sm" onClick={() => follow()}>
+                    <ArrowLeft aria-hidden />
+                    {t("drama.simple")}
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    variant={advanced ? "secondary" : "ghost"}
+                    size="sm"
+                    className="drama-toggle-details"
+                    aria-label={t(advanced ? "drama.simple" : "drama.advanced")}
+                    aria-pressed={advanced}
+                    onClick={changeDetails}
+                  >
+                    <SlidersHorizontal aria-hidden />
+                    <span>{t(advanced ? "drama.simple" : "drama.advanced")}</span>
+                  </Button>
+                )}
+              </div>
+            </div>
+            {command.controls.error && !save.error ? (
+              <Notice tone="danger">{command.controls.error.message}</Notice>
+            ) : null}
+            {syncing ? <LoadingState compact label={t("drama.progressCheck")} /> : null}
+            {flow.status === "BLOCKED" ? (
+              <Notice tone="warning" title={t("drama.blocked")}>
+                <p title={flow.problem ?? undefined}>
+                  {(limitIndex >= 0 && deliveryLimitHint(flow.problem, limitIndex + 1, limits)) ||
+                    productionProblem(flow.problem)}
+                </p>
+                {limitIndex >= 0 && (!showDetails || detailSection !== "shots" || episode?.id !== flow.episodeId) ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => select("shots", current.episodes[limitIndex]?.id, { details: true })}
+                  >
+                    {t("drama.adjustEpisode", { number: limitIndex + 1 })}
+                  </Button>
+                ) : null}
+                {flow.stage === "EXPORT" && section !== "edit" && flow.problem?.startsWith("VIDEO_COMPOSITION_") ? (
+                  <Button variant="outline" size="sm" onClick={() => select("edit", flow.episodeId ?? episode?.id)}>
+                    {t("comicDrama.openEdit")}
+                  </Button>
+                ) : null}
+                {limitIndex < 0 && STAGE_VIEWS[flow.stage] !== section ? (
+                  <Button variant="outline" size="sm" onClick={() => follow()}>
+                    {t("drama.returnToStage")}
+                  </Button>
+                ) : null}
+              </Notice>
+            ) : null}
+            {flow.status === "PAUSED" ? <Notice title={t("drama.paused")}>{t("drama.pauseHint")}</Notice> : null}
+            {!archived ? (
+              <ComicDramaRecovery
+                scope={key}
+                projectId={projectId}
+                saved={saved}
+                draft={draft}
+                busy={saving || !writable}
+                onRecover={save.reset}
+              />
+            ) : null}
+            {cleanupFailed ? <Notice tone="warning">{t("comicDrama.cleanupFailed")}</Notice> : null}
+            {draft?.manual && !versionConflict ? <Notice>{t("comicDrama.manualDraft")}</Notice> : null}
+            {save.error ? (
+              <Notice tone="danger" title={t("storyboard.saveFailed")}>
+                <p>{save.error.message}</p>
+              </Notice>
+            ) : null}
+            {versionConflict ? (
+              <Notice tone="warning" title={t("common.versionConflict")}>
+                <Button type="button" variant="outline" size="sm" onClick={() => setComparison(saved)}>
+                  {t("comicDrama.compareSaved")}
+                </Button>
+              </Notice>
+            ) : null}
+            {archived ? <Notice tone="warning">{t("comicDrama.archived")}</Notice> : null}
+            {showDetails && !running ? (
+              <ComicDramaActivity
+                projectId={projectId}
+                document={current}
+                episodeId={episode?.id}
+                view={detailSection}
+              />
+            ) : null}
+            {readAnalysisProgress && chapterProgress.isPending ? (
+              <LoadingState compact label={t("comicDrama.chapterProgressLoading")} />
+            ) : null}
+            {readAnalysisProgress && chapterProgress.error ? (
+              <Notice tone="danger" title={t("comicDrama.chapterProgressUnavailable")}>
+                <p>{chapterProgress.error.message}</p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={chapterProgress.isFetching}
+                  onClick={() => void chapterProgress.refetch()}
+                >
+                  {t("common.retryRead")}
+                </Button>
+              </Notice>
+            ) : null}
+            {resources.error ? (
+              <Notice tone="danger">
+                <p>{resources.error.message}</p>
+                <Button type="button" variant="outline" size="sm" onClick={() => void resources.refetch()}>
+                  {t("common.retryRead")}
+                </Button>
+              </Notice>
+            ) : null}
+            {showDetails &&
+            !archived &&
+            episode &&
+            episode.shots.length > 1 &&
+            limits &&
+            (detailSection === "edit" || detailSection === "shots") ? (
+              <ComicDramaSplit
+                key={episode.id}
+                episode={episode}
+                limits={limits}
+                episodeCount={current.episodes.length}
+                narrationVoice={current.narrationVoice}
+                disabled={!writable || saving || versionConflict}
+                onApply={parts => {
+                  patch(
+                    document => ({
+                      ...document,
+                      episodes: document.episodes.flatMap(item => (item.id === episode.id ? parts : [item])),
+                    }),
+                    true,
+                  );
+                  select(section, episode.id, { shot: null, scene: null });
+                  setShotFilters(ALL_SHOTS);
+                }}
+              />
+            ) : null}
+            <TabsContent value={section} className="drama-stage-panel">
+              {showDetails ? (
+                <Tabs value={detailSection} inert={blockingSave || example.isPending} className="comic-drama-content">
+                  {example.error ? <Notice tone="danger">{example.error.message}</Notice> : null}
+                  {example.isPending ? <LoadingState compact label={t("common.loading")} /> : null}
+                  <ComicDramaTextCandidates
+                    projectId={projectId}
                     workspace={workspace}
                     document={current}
                     episode={episode}
-                    shotId={activeShotId}
+                    section={detailSection}
+                    sceneId={sceneId}
+                    analysisSource={linkedSource ?? analysisSource}
+                    chapterProgress={progressByChapter}
                     disabled={!writable || !!draft}
-                    resolve={resolve}
-                    saving={!writable && !archived}
                     onAdopt={patch}
+                    resolve={resolve}
+                    onShotsApplied={(shot, scene) => {
+                      setShotFilters(ALL_SHOTS);
+                      select("shots", episode?.id, { shot, scene });
+                    }}
                   />
-                )}
-              />
-            </div>
-          ) : (
-            <NoEpisode onBack={() => select("story")} />
-          )}
-        </TabsContent>
-        <TabsContent value="edit">
-          {episode ? (
-            <ComicDramaEdit
-              episodeNumber={current.episodes.indexOf(episode) + 1}
-              key={episode.id}
-              projectId={projectId}
-              ownerId={ownerId}
-              episode={episode}
-              style={current.style}
-              narrationVoice={current.narrationVoice}
-              savedVersion={saved.version}
-              unsaved={!!draft}
-              shotId={shotId}
-              onUpdate={updateEpisode}
-              onPick={pick}
-              resolve={resolve}
-              onShot={id => openShot(episode.id, id)}
-            />
-          ) : (
-            <NoEpisode onBack={() => select("story")} />
-          )}
-        </TabsContent>
-        <TabsContent value="references">
-          <ComicDramaReferences
-            projectId={projectId}
-            document={current}
-            episode={episode}
-            onOpenShot={openShot}
-            onUpdate={patch}
-            onPick={pick}
-            resolve={resolve}
-          />
-        </TabsContent>
+                  <TabsContent value="story">
+                    <ComicDramaStory
+                      projectId={projectId}
+                      document={current}
+                      savedDocument={workspace.document}
+                      currentEpisode={episode}
+                      chapterProgress={progressByChapter}
+                      onEpisode={id => select("story", id)}
+                      onOpenScript={id => select("script", id)}
+                      onAnalyzeSource={source => {
+                        setAnalysisSource({ ...source });
+                        if (params.has("analysis")) {
+                          const next = new URLSearchParams(params);
+                          next.delete("analysis");
+                          setParams(next, { replace: true });
+                        }
+                      }}
+                      onUpdate={patch}
+                      exampleEnabled={!draft && writable}
+                      onExample={() => {
+                        if (!writable || draft) return;
+                        exampleIntent.current ??= {
+                          request: {
+                            expectedVersion: saved.version,
+                            document: { ...saved.document, ...sampleStory() },
+                          },
+                          commandKey: createClientId(),
+                        };
+                        example.mutate(exampleIntent.current);
+                      }}
+                    />
+                  </TabsContent>
+                  <TabsContent value="script">
+                    {episode ? (
+                      <ComicDramaScript
+                        key={episode.id}
+                        projectId={projectId}
+                        episode={episode}
+                        narrationVoice={current.narrationVoice}
+                        sceneId={sceneId}
+                        sourceAction={sourceAction}
+                        onScene={id => select("script", episode.id, { scene: id })}
+                        onUpdate={updateEpisode}
+                        onPick={pick}
+                        resolve={resolve}
+                        onOpenShots={() => select("shots")}
+                      />
+                    ) : (
+                      <NoEpisode onBack={() => select("story")} />
+                    )}
+                  </TabsContent>
+                  <TabsContent value="shots">
+                    {episode ? (
+                      <div className="comic-drama-stack">
+                        {limits && episode.shots.length > limits.maxShots ? (
+                          <Notice tone="warning" title={t("comicDrama.deliveryOverBudget")}>
+                            {t("comicDrama.deliveryShots", { 0: episode.shots.length, 1: limits.maxShots })} ·{" "}
+                            {t("comicDrama.deliveryReduceShots", { 0: episode.shots.length - limits.maxShots })}
+                          </Notice>
+                        ) : null}
+                        <ComicDramaShots
+                          key={episode.id}
+                          projectId={projectId}
+                          episode={episode}
+                          style={visualDirection(current)}
+                          references={current.references}
+                          shotId={shotId}
+                          sceneId={sceneId}
+                          filters={shotFilters}
+                          onFilter={setShotFilters}
+                          sourceAction={sourceAction}
+                          onShot={(shot, scene) => select("shots", episode.id, { shot, scene })}
+                          onUpdate={updateEpisode}
+                          onPick={pick}
+                          resolve={resolve}
+                          onOpenReferences={() => select("references")}
+                          onOpenEdit={id => select("edit", episode.id, { shot: id })}
+                          renderMedia={activeShotId => (
+                            <ComicDramaMediaPanel
+                              key={episode.id}
+                              projectId={projectId}
+                              ownerId={ownerId}
+                              workspace={workspace}
+                              document={current}
+                              episode={episode}
+                              shotId={activeShotId}
+                              disabled={!writable || !!draft}
+                              resolve={resolve}
+                              saving={!writable && !archived}
+                              onAdopt={patch}
+                            />
+                          )}
+                        />
+                      </div>
+                    ) : (
+                      <NoEpisode onBack={() => select("story")} />
+                    )}
+                  </TabsContent>
+                  <TabsContent value="edit">
+                    {episode ? (
+                      <ComicDramaEdit
+                        aspectRatio={command.settings.aspectRatio}
+                        initialResolution={command.settings.resolution}
+                        initialBurn={command.settings.burnCaptions}
+                        episodeNumber={current.episodes.indexOf(episode) + 1}
+                        key={episode.id}
+                        projectId={projectId}
+                        ownerId={ownerId}
+                        episode={episode}
+                        style={visualDirection(current)}
+                        narrationVoice={current.narrationVoice}
+                        savedVersion={saved.version}
+                        unsaved={!!draft}
+                        shotId={shotId}
+                        onUpdate={updateEpisode}
+                        onPick={pick}
+                        resolve={resolve}
+                        onShot={id => openShot(episode.id, id)}
+                      />
+                    ) : (
+                      <NoEpisode onBack={() => select("story")} />
+                    )}
+                  </TabsContent>
+                  <TabsContent value="references">
+                    <ComicDramaReferences
+                      projectId={projectId}
+                      document={current}
+                      episode={episode}
+                      onOpenShot={openShot}
+                      onUpdate={patch}
+                      onPick={pick}
+                      resolve={resolve}
+                    />
+                  </TabsContent>
+                </Tabs>
+              ) : needsApproval ? (
+                command.changed || flow.basisVersion !== saved.version || draft ? (
+                  <Notice>{t(command.changed ? "drama.newSettings" : "drama.refreshAfterEdit")}</Notice>
+                ) : (
+                  <DramaApproval
+                    batch={batch}
+                    projectId={projectId}
+                    profiles={characters.data?.characters ?? []}
+                    resolve={resolve}
+                    patch={patch}
+                    document={current}
+                    unsaved={!!draft}
+                    disabled={!writable}
+                    open={(id, shot, review, line) => {
+                      if (line && !review) {
+                        const scene = current.episodes
+                          .find(item => item.id === id)
+                          ?.scenes.find(entry => entry.lines.some(voice => voice.id === line))?.id;
+                        destination.current = { id, target: { view: "script", scene, line } };
+                        select("script", id, { scene, shot });
+                        return;
+                      }
+                      const scene = current.episodes
+                        .find(item => item.id === id)
+                        ?.shots.find(item => item.id === shot)?.sceneId;
+                      const next = new URLSearchParams({ view: "shots", episode: id, shot });
+                      if (scene) next.set("scene", scene);
+                      if (review) {
+                        next.set("advanced", "1");
+                        destination.current = { id, target: { view: "shots", scene, shot, line } };
+                      }
+                      setShotFilters(ALL_SHOTS);
+                      setParams(next, { replace: true });
+                    }}
+                  />
+                )
+              ) : live ? (
+                <DramaLiveBatch projectId={projectId} progress={flow} document={current} />
+              ) : !hasContent &&
+                running &&
+                flow.stage === activeStage &&
+                (section === "outline" || section === "script" || section === "shots") ? (
+                <PreparingText
+                  flow={flow}
+                  document={current}
+                  episode={episode}
+                  queued={!!activeEpisode && activeEpisode.id !== episode?.id}
+                />
+              ) : !hasContent ? (
+                <div className="drama-waiting-stage">
+                  {running || syncing ? (
+                    <LoadingState label={t("drama.waiting", { stage: t(STAGE_LABELS[flow.stage]) })} />
+                  ) : (
+                    <>
+                      <FilmSlate weight="duotone" aria-hidden />
+                      <h2>{t("drama.waitingStage")}</h2>
+                    </>
+                  )}
+                  <p>{running ? t("drama.background") : t("drama.fillMissing")}</p>
+                  {!running && !syncing ? (
+                    <span>
+                      {t("drama.goToNext", { stage: t(STAGE_LABELS[target]) })}
+                      <ArrowRight aria-hidden />
+                    </span>
+                  ) : null}
+                </div>
+              ) : section === "story" ? (
+                <Manuscript document={current} patch={patch} />
+              ) : section === "outline" ? (
+                <EpisodeOutline
+                  document={current}
+                  patch={patch}
+                  duration={command.settings.targetSeconds}
+                  openScript={id => select("script", id)}
+                />
+              ) : section === "script" && episode ? (
+                <Screenplay key={episode.id} episode={episode} update={updateEpisode} />
+              ) : (section === "shots" || section === "media") && episode ? (
+                <DramaBoard
+                  key={episode.id}
+                  projectId={projectId}
+                  episode={episode}
+                  shotId={shotId}
+                  onShot={(shot, scene) => select(section, episode.id, { shot, scene })}
+                  resolve={resolve}
+                  update={updateEpisode}
+                  style={visualDirection(current)}
+                  narrationVoice={current.narrationVoice}
+                  media={section === "media"}
+                />
+              ) : section === "edit" && episode ? (
+                <DramaCut
+                  key={episode.id}
+                  projectId={projectId}
+                  document={current}
+                  episode={episode}
+                  update={updateEpisode}
+                  patchDocument={patch}
+                  resolve={resolve}
+                  shotId={shotId}
+                  onShot={shot => select("edit", episode.id, { shot })}
+                  openShot={id => openShot(episode.id, id)}
+                  aspectRatio={command.settings.aspectRatio}
+                  resolution={command.settings.resolution}
+                />
+              ) : section === "export" && episode ? (
+                <DramaDeliveries
+                  delivery={delivery}
+                  downloadInFooter={downloadInFooter}
+                  ownerId={ownerId}
+                  projectId={projectId}
+                  projectName={projectName}
+                  document={current}
+                  episode={episode}
+                  rendering={
+                    running &&
+                    flow.stage === "EXPORT" &&
+                    (flow.episodeId
+                      ? episode.id === flow.episodeId
+                      : current.episodes[flow.completed]?.id === episode.id)
+                  }
+                  unsaved={!!draft}
+                  resolve={resolve}
+                  onEdit={shot => select("edit", episode.id, { shot })}
+                  onEpisode={id => select("export", id)}
+                />
+              ) : null}
+            </TabsContent>
+          </div>
+        </div>
       </div>
+      {!archived ? (
+        <DramaFooter
+          download={
+            downloadInFooter ? (
+              <ComicDramaDelivery
+                production={flow}
+                primary
+                onReview={id => select("export", id)}
+                document={current}
+                projectId={projectId}
+                projectName={projectName}
+                delivery={delivery}
+                unsaved={false}
+              />
+            ) : null
+          }
+          command={command}
+          flow={flow}
+          document={current}
+          section={section}
+          target={target}
+          disabled={!running && (syncing || versionConflict || blockingSave || example.isPending)}
+          unsaved={!!draft}
+          basisChanged={flow.basisVersion !== saved.version}
+          follow={() => follow()}
+          batch={batch}
+          inspectingOtherEpisode={!!activeEpisode && episode?.id !== activeEpisode.id}
+          approvalVisible={needsApproval}
+        />
+      ) : null}
       {picker && writable ? (
         <ComicDramaResourcePicker
           projectId={projectId}
@@ -689,6 +1162,7 @@ function ComicDramaEditor({
       ) : null}
       {production && episode ? (
         <ComicDramaProduction
+          format={deliveryFormat}
           projectName={projectName}
           onUpdate={patch}
           projectId={projectId}
@@ -697,9 +1171,10 @@ function ComicDramaEditor({
           unsaved={!!draft}
           onClose={() => setProduction(false)}
           onOpen={(id, target) => {
+            destination.current = { id, target };
             setProduction(false);
             setShotFilters(ALL_SHOTS);
-            select(target.view, id, { scene: target.scene ?? null, shot: target.shot ?? null });
+            select(target.view, id, { scene: target.scene ?? null, shot: target.shot ?? null, details: true });
           }}
         />
       ) : null}
@@ -811,7 +1286,7 @@ function ComicDramaEditor({
       ) : null}
     </Tabs>
   );
-  return <ComicDramaReadOnly value={archived || blockingSave}>{editor}</ComicDramaReadOnly>;
+  return <ComicDramaReadOnly value={!writable}>{editor}</ComicDramaReadOnly>;
 }
 
 function NoEpisode({ onBack }: { onBack: () => void }) {
@@ -898,42 +1373,4 @@ function RevisionHistory({
       </DialogContent>
     </Dialog>
   );
-}
-
-function sampleStory() {
-  const chapterOne = newChapter(t("comicDrama.exampleOne"), t("comicDrama.exampleOneText"));
-  const chapterTwo = newChapter(t("comicDrama.exampleTwo"), t("comicDrama.exampleTwoText"));
-  const episode = newEpisode(chapterOne.title);
-  const second = newEpisode(chapterTwo.title);
-  const scene = newScene(chapterOne.title);
-  const narrator = { ...newLine(), kind: "NARRATION" as const, text: t("comicDrama.exampleNarration") };
-  const dialogue = { ...newLine(), speaker: t("comicDrama.exampleSpeaker"), text: t("comicDrama.exampleDialogue") };
-  const shots = Array.from({ length: 6 }, (_, index) => ({
-    ...newShot(scene.id),
-    durationMs: 6500,
-    title: `${t("comicDrama.shot")} ${index + 1}`,
-    description: (index < 3 ? chapterOne : chapterTwo).text,
-    lineIds: index === 0 ? [narrator.id] : index === 2 ? [dialogue.id] : [],
-  }));
-  return {
-    chapters: [chapterOne, chapterTwo],
-    episodes: [
-      {
-        ...episode,
-        outline: chapterOne.text,
-        sources: [
-          { chapterId: chapterOne.id, chapterVersion: chapterOne.version, start: 0, end: chapterOne.text.length },
-        ],
-        scenes: [{ ...scene, action: chapterOne.text, lines: [narrator, dialogue] }],
-        shots,
-      },
-      {
-        ...second,
-        outline: chapterTwo.text,
-        sources: [
-          { chapterId: chapterTwo.id, chapterVersion: chapterTwo.version, start: 0, end: chapterTwo.text.length },
-        ],
-      },
-    ],
-  };
 }

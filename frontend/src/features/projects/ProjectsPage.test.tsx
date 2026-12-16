@@ -27,7 +27,7 @@ function showPage() {
         <Routes>
           <Route path="/projects" element={<ProjectsPage />} />
           <Route path="/projects/:projectId" element={<WorkspaceStub />} />
-          <Route path="/projects/:projectId/comic-drama" element={<WorkspaceStub comicDrama />} />
+          <Route path="/drama-studio" element={<h1>AI 短剧工作台</h1>} />
           <Route path="/login" element={<p>登录页</p>} />
         </Routes>
       </MemoryRouter>
@@ -35,12 +35,10 @@ function showPage() {
   );
   return client;
 }
-function WorkspaceStub({ comicDrama = false }: { comicDrama?: boolean }) {
+function WorkspaceStub() {
   return (
     <>
-      <p>
-        {comicDrama ? "漫剧工作台" : "画布页"}：{useParams().projectId}
-      </p>
+      <p>画布页：{useParams().projectId}</p>
       <Link to="/projects">返回项目</Link>
     </>
   );
@@ -51,7 +49,7 @@ function coverScene(card: HTMLElement) {
   expect(art?.style.backgroundPosition).toBeTruthy();
   return `${art?.dataset.collection}/${art?.style.backgroundPosition}`;
 }
-async function openCreation(user: ReturnType<typeof userEvent.setup>, name: "新建项目" | "新建漫剧") {
+async function openCreation(user: ReturnType<typeof userEvent.setup>, name: "新建项目") {
   const trigger = await screen.findByRole("button", { name });
   await user.click(trigger);
   const dialog = within(await screen.findByRole("dialog", { name }));
@@ -247,22 +245,13 @@ describe("ProjectsPage", () => {
     expect(restored.dialog.getByRole("radio", { name: "方形 1:1" })).toBeChecked();
   });
 
-  it("keeps the project and comic drama drafts independent when switching between their dialogs", async () => {
+  it("separates the drama library from canvas creation", async () => {
     showPage();
     const user = userEvent.setup();
-    const canvas = await openCreation(user, "新建项目");
-    await user.type(canvas.input, "横屏短片");
-    await user.keyboard("{Escape}");
-    const comic = await openCreation(user, "新建漫剧");
-    expect(comic.input).toHaveValue("");
-    await user.type(comic.input, "竖屏连载");
-    await user.click(comic.dialog.getByRole("button", { name: "关闭窗口" }));
-    await waitFor(() => expect(comic.trigger).toHaveFocus());
-    const reopened = await openCreation(user, "新建项目");
-    expect(reopened.input).toHaveValue("横屏短片");
-    expect(reopened.dialog.getByRole("radio", { name: "横屏 16:9" })).toBeChecked();
-    await user.keyboard("{Escape}");
-    expect((await openCreation(user, "新建漫剧")).input).toHaveValue("竖屏连载");
+    expect(await screen.findByRole("button", { name: "新建项目" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "新建短剧" })).toBeNull();
+    await user.click(screen.getByRole("link", { name: "AI 短剧" }));
+    expect(await screen.findByRole("heading", { name: "AI 短剧工作台" })).toBeVisible();
   });
 
   it("preserves the create draft after failure and uses its chosen aspect on retry", async () => {
@@ -451,54 +440,6 @@ describe("ProjectsPage", () => {
     }
     expect(await screen.findByText("画布页：created-id")).toBeVisible();
     expect(submitted).toEqual([{ name: "新创作", aspectRatio: "LANDSCAPE_16_9" }]);
-  });
-
-  it("keeps comic drama creation portrait-only and enters its workbench after retry", async () => {
-    let finish: (() => void) | undefined;
-    const pending = new Promise<void>(resolve => {
-      finish = resolve;
-    });
-    const submitted: unknown[] = [];
-    server.use(
-      http.post("/api/v1/projects", async ({ request }) => {
-        submitted.push(await request.json());
-        await pending;
-        return submitted.length === 1
-          ? problem("暂时无法创建", 503)
-          : HttpResponse.json(
-              { ...project, id: "comic-id", name: "山海手记", aspectRatio: "PORTRAIT_9_16" },
-              { status: 201 },
-            );
-      }),
-    );
-    showPage();
-    const user = userEvent.setup();
-    const { dialog, input } = await openCreation(user, "新建漫剧");
-    expect(dialog.getByText("竖屏 9:16")).toBeVisible();
-    expect(dialog.queryByRole("radio")).not.toBeInTheDocument();
-    await user.type(input, "山海手记");
-    const comic = dialog.getByRole("button", { name: "新建漫剧" });
-    await user.keyboard("{Enter}");
-    try {
-      expect(comic).toHaveAccessibleName("正在创建…");
-      expect(comic).toBeDisabled();
-      expect(dialog.getByRole("button", { name: "取消" })).toBeDisabled();
-      await user.keyboard("{Escape}");
-      expect(screen.getByRole("dialog", { name: "新建漫剧" })).toBeVisible();
-    } finally {
-      finish?.();
-    }
-    expect(await dialog.findByRole("alert")).toHaveTextContent("暂时无法创建");
-    expect(submitted).toEqual([{ name: "山海手记", aspectRatio: "PORTRAIT_9_16" }]);
-    expect(input).toHaveValue("山海手记");
-    expect(comic).toHaveAccessibleName("新建漫剧");
-    expect(comic).toBeEnabled();
-    await user.click(comic);
-    expect(await screen.findByText("漫剧工作台：comic-id")).toBeVisible();
-    expect(submitted).toEqual([
-      { name: "山海手记", aspectRatio: "PORTRAIT_9_16" },
-      { name: "山海手记", aspectRatio: "PORTRAIT_9_16" },
-    ]);
   });
 
   it("disables duplicate archive commands and keeps the card on failure", async () => {

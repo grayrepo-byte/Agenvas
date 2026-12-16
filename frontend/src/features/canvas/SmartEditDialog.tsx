@@ -46,7 +46,7 @@ import { Dialog } from "../../shared/ui/Dialog";
 import { Input } from "../../shared/ui/primitives/input";
 import { Textarea } from "../../shared/ui/primitives/textarea";
 import { Select } from "../../shared/ui/Select";
-import { readContentText } from "./artifactContent";
+import { readContentText } from "@/shared/media/artifactContent";
 import { mediaModelDetails } from "./mediaModelPresentation";
 import "./SmartEditDialog.css";
 

@@ -29,7 +29,7 @@ import { ComicDramaReadOnly } from "./comicDramaReadOnly";
 
 type Usage = components["schemas"]["UsageEntry"];
 const PROJECT = "/api/v1/projects/project";
-const RECEIPTS = PROJECT + "/comic-drama/operations";
+const RECEIPTS = "/api/v1/drama-studio/project/operations";
 const USAGE = PROJECT + "/usage";
 const line = newLine();
 const scene = { ...newScene("车站"), lines: [line] };
@@ -144,7 +144,7 @@ describe("Comic drama production cost attribution", () => {
         clips: [
           {
             shotId: second.id,
-            kind: "IMAGE" as const,
+            kind: "VIDEO" as const,
             versionId: "image",
             startMs: 0,
             durationMs: 4000,

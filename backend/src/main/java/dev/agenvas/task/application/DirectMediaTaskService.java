@@ -38,6 +38,7 @@ import dev.agenvas.run.domain.AgentRun;
 import dev.agenvas.provider.domain.MediaCapabilityBinding;
 import dev.agenvas.shared.error.ApiProblemException;
 import dev.agenvas.task.domain.Task;
+import dev.agenvas.task.domain.MediaExecutionSurface;
 import dev.agenvas.settings.application.MediaStyleService;
 import dev.agenvas.settings.application.PromptService;
 import dev.agenvas.task.domain.ImageOperation;
@@ -250,15 +251,7 @@ public class DirectMediaTaskService {
             MediaDraft draft = prepared.draft();
             Task.Kind kind = prepared.kind();
             MediaCapabilityBinding binding = prepared.binding();
-            var kling = prepared.kling();
-            var nativeProfile = prepared.nativeProfile();
-            ObjectNode dynamicParameters = prepared.dynamicParameters();
             ImageGenerationParameters imageParameters = prepared.imageParameters();
-            Integer duration = prepared.duration();
-            int seconds = kind == Task.Kind.VIDEO_GENERATION && duration != null ? duration : 0;
-            JsonNode configuredSettings = prepared.configuredSettings();
-            String renderedPrompt = prepared.renderedPrompt();
-            String resolutionTier = prepared.resolutionTier();
             Instant now = clock.instant();
             int outputCount = imageParameters == null ? 1 : imageParameters.generationCount();
             List<Task> accepted = new java.util.ArrayList<>();
@@ -283,20 +276,7 @@ public class DirectMediaTaskService {
                     input.put(Task.APPROVAL_INPUT_PROPERTY, approvalId.toString());
                 if (requireExplicitSelection)
                     input.put(Task.REQUIRE_EXPLICIT_SELECTION_PROPERTY, true);
-                String providerProtocol = providerProtocol(binding.adapterId());
-                if (providerProtocol != null)
-                    input.put("providerProtocol", providerProtocol);
-                if (nativeProfile != null) {
-                    input.put("nativeBillableInputSeconds", nativeBillableInputSeconds(ownerId, projectId, prepared));
-                    if (kind == Task.Kind.IMAGE_GENERATION) {
-                        Integer count = nativeProfile
-                                .resultCount(dynamicParameters.path(NativeMediaProtocol.VALUES_PROPERTY));
-                        if (count == null)
-                            input.putNull("expectedImageCount");
-                        else
-                            input.put("expectedImageCount", count);
-                    }
-                }
+                freezeProviderTerms(ownerId, projectId, prepared, input);
                 input.put("artifactId", artifactId.toString());
                 input.put("sourceCanvasItemId", canvasItemId.toString());
                 input.put("canvasItemId", outputCard.id().toString());
@@ -310,23 +290,6 @@ public class DirectMediaTaskService {
                 input.put("draftVersion", draft.version());
                 input.put("generationIndex", outputIndex);
                 input.put("generationCount", outputCount);
-                if (kling != null && kind == Task.Kind.IMAGE_GENERATION) {
-                    Integer count = KlingModels.resultCount(kling, dynamicParameters.path(KlingModels.VALUES_PROPERTY));
-                    if (count == null)
-                        input.putNull("expectedImageCount");
-                    else
-                        input.put("expectedImageCount", count);
-                }
-                input.put("prompt", renderedPrompt);
-                JsonNode selectedPrice = dev.agenvas.provider.domain.MediaCapabilityConfiguration
-                        .price(configuredSettings, resolutionTier);
-                if (selectedPrice != null)
-                    input.set("mediaPricing", selectedPrice);
-                if (configuredSettings.has("tokenPricing"))
-                    input.set("mediaTokenPricing", configuredSettings.get("tokenPricing").deepCopy());
-                input.put("workflowVersion", binding.adapterId() + ":" + binding.mappingSha256());
-                if (kind == Task.Kind.VIDEO_GENERATION && duration != null)
-                    input.put("durationSeconds", seconds);
                 ObjectNode frozen = freezeMediaInput(ownerId, projectId, prepared, false);
                 input.set("mediaInput", frozen);
                 if (outputCard.selectedVersionId() == null)
@@ -388,6 +351,51 @@ public class DirectMediaTaskService {
             }
             return ProjectEventService.Change.unchanged(List.copyOf(accepted));
         }).value();
+    }
+
+    /** Keep billing, output counts, protocol and provider version identical on both production surfaces. */
+    private void freezeProviderTerms(UUID ownerId, UUID projectId, PreparedMedia prepared, ObjectNode input) {
+        var binding = prepared.binding();
+        var kind = prepared.kind();
+        var kling = prepared.kling();
+        var nativeProfile = prepared.nativeProfile();
+        ObjectNode dynamicParameters = prepared.dynamicParameters();
+        Integer duration = prepared.duration();
+        int seconds = kind == Task.Kind.VIDEO_GENERATION && duration != null ? duration : 0;
+        JsonNode configuredSettings = prepared.configuredSettings();
+        String renderedPrompt = prepared.renderedPrompt();
+        String resolutionTier = prepared.resolutionTier();
+        String providerProtocol = providerProtocol(binding.adapterId());
+        if (providerProtocol != null)
+            input.put("providerProtocol", providerProtocol);
+        if (nativeProfile != null) {
+            input.put("nativeBillableInputSeconds", nativeBillableInputSeconds(ownerId, projectId, prepared));
+            if (kind == Task.Kind.IMAGE_GENERATION) {
+                Integer count = nativeProfile
+                        .resultCount(dynamicParameters.path(NativeMediaProtocol.VALUES_PROPERTY));
+                if (count == null)
+                    input.putNull("expectedImageCount");
+                else
+                    input.put("expectedImageCount", count);
+            }
+        }
+        if (kling != null && kind == Task.Kind.IMAGE_GENERATION) {
+            Integer count = KlingModels.resultCount(kling, dynamicParameters.path(KlingModels.VALUES_PROPERTY));
+            if (count == null)
+                input.putNull("expectedImageCount");
+            else
+                input.put("expectedImageCount", count);
+        }
+        input.put("prompt", renderedPrompt);
+        JsonNode selectedPrice = dev.agenvas.provider.domain.MediaCapabilityConfiguration
+                .price(configuredSettings, resolutionTier);
+        if (selectedPrice != null)
+            input.set("mediaPricing", selectedPrice);
+        if (configuredSettings.has("tokenPricing"))
+            input.set("mediaTokenPricing", configuredSettings.get("tokenPricing").deepCopy());
+        input.put("workflowVersion", binding.adapterId() + ":" + binding.mappingSha256());
+        if (kind == Task.Kind.VIDEO_GENERATION && duration != null)
+            input.put("durationSeconds", seconds);
     }
 
     private void requireTargetCard(Artifact target, CanvasItem canvasItem) {
@@ -905,15 +913,58 @@ public class DirectMediaTaskService {
                 linkedPrompts, fallbackAspectRatio);
     }
 
-    /** Prices a prepared project draft before card creation. The accepted path reuses the same adapter checks. */
+    private PreparedMedia prepareComicDrama(UUID owner, UUID project, Task.Kind kind, MediaDraft draft,
+            MediaCapabilityBinding binding) {
+        projects.requireActiveProject(owner, project);
+        String aspect = projectAspectRatio(projects.requireComicDramaProject(owner, project).aspectRatio());
+        String prompt = renderPrompt(draft);
+        return prepareMedia(owner, project, draft, kind, binding, null, null, null, List.of(),
+                prompt, prompt, () -> aspect, false);
+    }
+
+    /** The drama operation owns admission, idempotency and the project lock. No editable canvas draft is created. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Task runComicDrama(UUID owner, UUID project, Artifact target, MediaDraft draft,
+            MediaCapabilityBinding binding, String commandKey) {
+        if (!target.projectId().equals(project) || target.version() != 0 || target.kind() == Artifact.Kind.TEXT
+                || !binding.capabilityId().equals(draft.capabilityId()))
+            throw new IllegalArgumentException("Expected a fresh drama target and a pinned capability");
+        Task.Kind kind = Task.Kind.valueOf(target.kind().name() + "_GENERATION");
+        PreparedMedia prepared = prepareComicDrama(owner, project, kind, draft, binding);
+        if (prepared.imageParameters() != null && prepared.imageParameters().generationCount() != 1)
+            throw new IllegalArgumentException("Each accepted shot owns one task");
+        var input = mapper.createObjectNode().put("schemaVersion", MEDIA_TASK_INPUT_SCHEMA_VERSION)
+                .put(MediaExecutionSurface.PROPERTY, MediaExecutionSurface.COMIC_DRAMA.name())
+                .put("initiator", Task.Initiator.USER_DIRECT.name())
+                .put("artifactId", target.id().toString()).putNull("parentVersionId")
+                .put("generationIndex", 0).put("generationCount", 1);
+        freezeProviderTerms(owner, project, prepared, input);
+        var frozen = freezeMediaInput(owner, project, prepared, true);
+        frozen.putNull("parentVersionId");
+        frozen.set("mentions", mapper.valueToTree(draft.mentions()));
+        input.set("mediaInput", frozen);
+        pinImageRelay(input, binding);
+        var now = clock.instant();
+        Task task = new Task(UUID.randomUUID(), project, null, commandKey, kind, Task.Status.READY, false,
+                input, Sha256.hex(input.toString()), null, null, 1, now, null, null, 0, 0, null, now, now, null);
+        tasks.create(task);
+        tasks.bindMediaTask(task.id(), binding);
+        tasks.createArtifactTarget(new TaskRepository.ArtifactTarget(task.id(), project, target.id(), null,
+                target.version(), null));
+        usage.reserveMediaTask(owner, task, COST_SOURCE, binding.connectionVersion());
+        var payload = mapper.createObjectNode().put("taskId", task.id().toString())
+                .put("artifactId", target.id().toString()).put("status", task.status().name());
+        events.append(owner, project,
+                new ProjectEventService.EventDraft("task.status.changed", TASK_EVENT_SCHEMA_VERSION,
+                        task.id(), task.version(), payload));
+        return task;
+    }
+
+    /** Quote and admission use the exact same preparation, including named slots and portrait fallbacks. */
     @Transactional(readOnly = true)
     public DetachedMediaPreview previewPreparedDraft(UUID owner, UUID project, Task.Kind kind, MediaDraft draft,
             MediaCapabilityBinding binding) {
-        projects.requireActiveProject(owner, project);
-        String aspect = projectAspectRatio(projects.requireCanvasProject(owner, project).aspectRatio());
-        String prompt = renderPrompt(draft);
-        PreparedMedia prepared = prepareMedia(owner, project, draft, kind, binding, null, null, null, List.of(),
-                prompt, prompt, () -> aspect, false);
+        PreparedMedia prepared = prepareComicDrama(owner, project, kind, draft, binding);
         int taskCount = prepared.imageParameters() == null ? 1 : prepared.imageParameters().generationCount();
         Integer imageCount = taskCount;
         if (kind == Task.Kind.IMAGE_GENERATION && prepared.nativeProfile() != null)

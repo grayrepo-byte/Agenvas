@@ -1,5 +1,9 @@
 package dev.agenvas.comicdrama.application;
 
+import static dev.agenvas.comicdrama.application.ComicDramaSampleMedia.CUES;
+import static dev.agenvas.comicdrama.application.ComicDramaSampleMedia.EPISODES;
+import static dev.agenvas.comicdrama.application.ComicDramaSampleMedia.FILES_PER_EPISODE;
+import static dev.agenvas.comicdrama.application.ComicDramaSampleMedia.TAKES;
 import static dev.agenvas.comicdrama.application.ComicDramaValidation.invalid;
 import static dev.agenvas.db.Tables.COMIC_DRAMA_SAMPLE;
 
@@ -14,7 +18,7 @@ import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.Document;
 import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.Edit;
 import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.Episode;
 import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.Line;
-import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.LineKind;
+import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.Caption;
 import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.Scene;
 import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.Shot;
 import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.VisualKind;
@@ -23,14 +27,13 @@ import dev.agenvas.project.application.ProjectService;
 import dev.agenvas.shared.crypto.Sha256;
 import dev.agenvas.shared.error.ApiProblemException;
 import dev.agenvas.shared.i18n.ApiMessage;
-import java.io.InputStream;
+import dev.agenvas.shared.i18n.CreationMessages;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.jooq.DSLContext;
 import org.springframework.http.HttpStatus;
@@ -40,9 +43,7 @@ import tools.jackson.databind.ObjectMapper;
 /** Installs a small offline sample using the normal private asset and immutable revision boundaries. */
 @Service
 public class ComicDramaSampleService {
-    private static final int FRAME_COUNT = 6;
-    private static final int TONE_COUNT = 2;
-    private static final int MAX_SAMPLE_DURATION_MS = 60_000;
+    private static final int TAKE_MS = 5_000;
     private final ComicDramaService workbenches;
     private final ProjectService projects;
     private final AssetService assets;
@@ -50,9 +51,13 @@ public class ComicDramaSampleService {
     private final ProjectEventService events;
     private final DSLContext database;
     private final ObjectMapper mapper;
+    private final CreationMessages messages;
+    private final DramaAssembly assembly;
 
     public ComicDramaSampleService(ComicDramaService workbenches, ProjectService projects, AssetService assets,
-            ArtifactService artifacts, ProjectEventService events, DSLContext database, ObjectMapper mapper) {
+            ArtifactService artifacts, ProjectEventService events, DSLContext database, ObjectMapper mapper,
+            CreationMessages messages, DramaAssembly assembly) {
+        this.assembly = assembly;
         this.workbenches = workbenches;
         this.projects = projects;
         this.assets = assets;
@@ -60,11 +65,12 @@ public class ComicDramaSampleService {
         this.events = events;
         this.database = database;
         this.mapper = mapper;
+        this.messages = messages;
     }
 
     public ComicDramaWorkspace install(UUID owner, UUID project, UUID command, long expectedVersion,
             Document document) {
-        projects.requireCanvasProject(owner, project);
+        projects.requireComicDramaProject(owner, project);
         if (command == null || expectedVersion != 0)
             throw invalid("sample.expectedVersion");
         validateSample(document);
@@ -108,90 +114,94 @@ public class ComicDramaSampleService {
             throw conflict();
     }
 
-    private List<Asset> prepare(UUID owner, UUID project) {
-        // Fixed identities allow a retry to reuse bytes from an interrupted install. Hold only one
-        // asset lock at a time, even when another project prepares its own copy concurrently.
-        var prepared = new ArrayList<Asset>(FRAME_COUNT + TONE_COUNT);
-        for (int slot = 0; slot < FRAME_COUNT + TONE_COUNT; slot++) {
-            int position = slot;
-            boolean image = slot < FRAME_COUNT;
-            var kind = image ? Asset.MediaKind.IMAGE : Asset.MediaKind.AUDIO;
-            UUID id = UUID.nameUUIDFromBytes(("agenvas:comic-drama-sample:v1:" + project + ":" + slot)
+    private record Prepared(String title, Asset asset) {
+    }
+
+    private List<Prepared> prepare(UUID owner, UUID project) {
+        // Fixed per-file identities let retries reuse bytes from an interrupted import. Never hold
+        // more than one storage lock, even when another project prepares a sample concurrently.
+        var prepared = new ArrayList<Prepared>();
+        for (var file : ComicDramaSampleMedia.files()) {
+            UUID id = UUID.nameUUIDFromBytes(("agenvas:drama-orbit:v1:" + project + ":" + file.file())
                     .getBytes(StandardCharsets.UTF_8));
-            Supplier<InputStream> source = image
-                    ? () -> ComicDramaSampleMedia.still(position)
-                    : () -> ComicDramaSampleMedia.tone(position - FRAME_COUNT);
-            prepared.add(assets.prepareLibraryImport(owner, project, id, kind, source));
+            var asset = assets.prepareLibraryImport(owner, project, id, file.kind(), file::open);
+            prepared.add(new Prepared(messages.text(file.title()), asset));
         }
         return List.copyOf(prepared);
     }
 
-    private List<UUID> publish(UUID owner, UUID project, List<Asset> prepared) {
+    private List<UUID> publish(UUID owner, UUID project, List<Prepared> prepared) {
         var versions = new ArrayList<UUID>(prepared.size());
-        for (int index = 0; index < prepared.size(); index++) {
-            Asset asset = prepared.get(index);
+        for (var file : prepared) {
+            Asset asset = file.asset();
             assets.registerLibraryImport(owner, asset);
             Artifact.Kind kind = Artifact.Kind.valueOf(asset.mediaKind().name());
-            String title = kind == Artifact.Kind.IMAGE
-                    ? "Sample storyboard still " + (index + 1)
-                    : "Sample tone " + (index - FRAME_COUNT + 1);
             var content = mapper.createObjectNode().put("assetId", asset.id().toString())
                     .put("sourceType", ArtifactVersion.MediaSourceType.UPLOAD.name());
-            versions.add(artifacts.create(owner, project, kind, title, content).resourceDefaultVersion().id());
+            versions.add(artifacts.create(owner, project, kind, file.title(), content).resourceDefaultVersion().id());
         }
         return List.copyOf(versions);
     }
 
     private Document withSelections(Document document, List<UUID> versions) {
-        Episode first = document.episodes().getFirst();
-        Scene scene = first.scenes().getFirst();
-        var lines = new ArrayList<Line>();
+        var episodes = new ArrayList<Episode>(EPISODES);
+        for (int index = 0; index < EPISODES; index++) {
+            int offset = index * FILES_PER_EPISODE;
+            episodes.add(withSelections(document, document.episodes().get(index),
+                    versions.subList(offset, offset + FILES_PER_EPISODE)));
+        }
+        return document.withEpisodes(List.copyOf(episodes));
+    }
+
+    private Episode withSelections(Document document, Episode episode, List<UUID> versions) {
+        Scene scene = episode.scenes().getFirst();
+        var lines = scene.lines().stream().collect(Collectors.toMap(Line::id, line -> line));
         var shots = new ArrayList<Shot>();
         var clips = new ArrayList<Clip>();
-        for (int index = 0; index < scene.lines().size(); index++) {
-            Line line = scene.lines().get(index);
-            String voice = line.voice().isEmpty() && line.kind() == LineKind.NARRATION
-                    ? document.narrationVoice()
-                    : line.voice();
-            String basis = mapper.writeValueAsString(List.of(line.kind(), line.speaker(), line.text(), voice));
-            lines.add(new Line(line.id(), line.text(), line.speaker(), line.voice(), line.kind(),
-                    versions.get(FRAME_COUNT + index), basis));
-        }
-        for (int index = 0; index < first.shots().size(); index++) {
-            Shot shot = first.shots().get(index);
-            UUID version = versions.get(index);
-            String basis = ComicDramaAppearance.basis(shot, first, document.style(), mapper);
+        var captions = new ArrayList<Caption>();
+        var seen = new java.util.HashSet<UUID>();
+        for (int index = 0; index < episode.shots().size(); index++) {
+            Shot shot = episode.shots().get(index);
+            UUID take = versions.get(index);
+            String basis = ComicDramaAppearance.basis(shot, episode, ComicDramaAppearance.direction(document), mapper);
+            String dialogue = assembly.dialogueBasis(shot, lines);
+            // The optional reference stills stay in the library. Binding them to every shot would
+            // force a second, unrelated image generation whenever the director reshoots a video.
             shots.add(new Shot(shot.id(), shot.sceneId(), shot.title(), shot.description(), shot.framing(),
-                    shot.durationMs(), shot.lineIds(), version, null, shot.referenceVersionIds(), basis,
-                    shot.sourceVersionId(), null));
-            clips.add(new Clip(shot.id(), VisualKind.IMAGE, version, 0, shot.durationMs(), false));
+                    TAKE_MS, shot.lineIds(), null, take, shot.referenceVersionIds(), null,
+                    shot.sourceVersionId(), dialogue, basis, List.of(), dialogue));
+            clips.add(new Clip(shot.id(), VisualKind.VIDEO, take, 0, TAKE_MS, true));
+            // The spoken signals are embedded in each take. Translation remains an editable track.
+            var cues = shot.lineIds().stream().filter(seen::add).map(lines::get).toList();
+            for (int at = 0; at < cues.size(); at++) {
+                int start = index * TAKE_MS + 420 + at * 4000 / cues.size();
+                captions.add(new Caption(cues.get(at).id(), cues.get(at).text(), start, start + 4000 / cues.size()));
+            }
         }
-        var filledScene = new Scene(scene.id(), scene.title(), scene.location(), scene.time(), scene.action(),
-                List.copyOf(lines), scene.actionRowsBeforeLines(), scene.weather());
-        var edit = new Edit(List.copyOf(clips), null, new BigDecimal("0.2"), List.of());
-        var filledEpisode = new Episode(first.id(), first.title(), first.outline(), first.handoff(),
-                first.targetSeconds(),
-                first.sources(), List.of(filledScene), List.copyOf(shots), edit, first.reviews());
-        return document.withEpisodes(List.of(filledEpisode, document.episodes().getLast()));
+        var edit = new Edit(List.copyOf(clips), versions.getLast(), new BigDecimal("0.6"), List.copyOf(captions));
+        return new Episode(episode.id(), episode.title(), episode.outline(), episode.handoff(),
+                episode.targetSeconds(), episode.sources(), List.of(scene), List.copyOf(shots), edit,
+                episode.reviews());
     }
 
     private static void validateSample(Document document) {
         var referencedAssets = ComicDramaValidation.validate(document);
-        if (!referencedAssets.isEmpty() || document.chapters().size() != 2 || document.episodes().size() != 2)
+        if (!referencedAssets.isEmpty() || document.chapters().size() != EPISODES
+                || document.episodes().size() != EPISODES)
             throw invalid("sample.document");
-        var first = document.episodes().getFirst();
-        var second = document.episodes().getLast();
-        if (first.shots().size() != FRAME_COUNT || first.scenes().size() != 1 || !second.scenes().isEmpty()
-                || !second.shots().isEmpty() || first.edit() != null || second.edit() != null
-                || first.shots().stream().anyMatch(shot -> !shot.characterLooks().isEmpty())
-                || first.shots().stream().mapToInt(Shot::durationMs).sum() > MAX_SAMPLE_DURATION_MS)
-            throw invalid("sample.episodes");
-        var scene = first.scenes().getFirst();
-        var lines = scene.lines().stream().map(Line::id).collect(Collectors.toSet());
-        var timedLines = first.shots().stream().flatMap(shot -> shot.lineIds().stream()).collect(Collectors.toSet());
-        if (lines.size() != TONE_COUNT || !timedLines.equals(lines)
-                || scene.lines().stream().anyMatch(line -> line.text().isBlank()))
-            throw invalid("sample.lines");
+        for (var episode : document.episodes()) {
+            if (episode.shots().size() != TAKES || episode.scenes().size() != 1 || episode.edit() != null
+                    || episode.shots().stream().anyMatch(shot -> !shot.characterLooks().isEmpty())
+                    || episode.shots().stream().anyMatch(shot -> shot.durationMs() != TAKE_MS))
+                throw invalid("sample.episodes");
+            var scene = episode.scenes().getFirst();
+            var lines = scene.lines().stream().map(Line::id).collect(Collectors.toSet());
+            var timedLines = episode.shots().stream().flatMap(shot -> shot.lineIds().stream())
+                    .collect(Collectors.toSet());
+            if (lines.size() != CUES || !timedLines.equals(lines)
+                    || scene.lines().stream().anyMatch(line -> line.text().isBlank()))
+                throw invalid("sample.lines");
+        }
     }
 
     private static ApiProblemException conflict() {

@@ -1,3 +1,4 @@
+import { visualDirection } from "./ComicDramaShots";
 import { useMutation, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { ApiError, assetContentUrl, cancelQueuedDirectMediaTask, getMediaSettings } from "@/shared/api/client";
@@ -155,9 +156,9 @@ function EpisodeMediaPanel({
   const originalAudio = useMemo(
     () =>
       kind === "DUBBING"
-        ? analyzeDramaComposition(episode, document.narrationVoice, document.style).originalAudioByLine
+        ? analyzeDramaComposition(episode, document.narrationVoice, visualDirection(document)).originalAudioByLine
         : undefined,
-    [kind, episode, document.narrationVoice, document.style],
+    [kind, episode, document],
   );
   const untried = available.filter(item => !item.version && !attempted.has(item.id) && !originalAudio?.has(item.id));
   const selection = targets?.ids ?? (kind !== "DUBBING" && shotId ? [shotId] : []);

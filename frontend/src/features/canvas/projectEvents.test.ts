@@ -157,7 +157,6 @@ describe("project event subscription", () => {
     const types = [
       "character.profile.changed",
       "storyboard.changed",
-      "comic_drama.changed",
       "character.bindings.changed",
       "agent.media.approval.changed",
       "canvas.edited",
@@ -169,38 +168,35 @@ describe("project event subscription", () => {
     stop();
   });
 
-  it.each(["storyboard.changed", "comic_drama.changed"])(
-    "delivers %s once and recovers a missed revision",
-    async type => {
-      const stream = new FakeStream();
-      const changes: ProjectEvent[] = [];
-      const recovered: ProjectSnapshot[] = [];
-      const loadSnapshot = vi.fn(async () => snapshot(4));
-      const stop = subscribeProjectEvents(
-        projectId,
-        0,
-        {
-          onChange: value => changes.push(value),
-          onSnapshot: value => recovered.push(value),
-          onStatus: () => {},
-        },
-        {
-          open: () => stream,
-          loadSnapshot,
-          schedule: callback => setTimeout(callback, 5_000),
-          clearSchedule: clearTimeout,
-        },
-      );
-      const saved = { ...event(1, 1), type };
-      stream.emit(saved);
-      stream.emit(saved);
-      expect(changes).toEqual([saved]);
-      stream.emit({ ...event(4, 3), type });
-      await vi.waitFor(() => expect(recovered).toEqual([snapshot(4)]));
-      expect(loadSnapshot).toHaveBeenCalledOnce();
-      stop();
-    },
-  );
+  it.each(["storyboard.changed"])("delivers %s once and recovers a missed revision", async type => {
+    const stream = new FakeStream();
+    const changes: ProjectEvent[] = [];
+    const recovered: ProjectSnapshot[] = [];
+    const loadSnapshot = vi.fn(async () => snapshot(4));
+    const stop = subscribeProjectEvents(
+      projectId,
+      0,
+      {
+        onChange: value => changes.push(value),
+        onSnapshot: value => recovered.push(value),
+        onStatus: () => {},
+      },
+      {
+        open: () => stream,
+        loadSnapshot,
+        schedule: callback => setTimeout(callback, 5_000),
+        clearSchedule: clearTimeout,
+      },
+    );
+    const saved = { ...event(1, 1), type };
+    stream.emit(saved);
+    stream.emit(saved);
+    expect(changes).toEqual([saved]);
+    stream.emit({ ...event(4, 3), type });
+    await vi.waitFor(() => expect(recovered).toEqual([snapshot(4)]));
+    expect(loadSnapshot).toHaveBeenCalledOnce();
+    stop();
+  });
 
   it("delivers subtitle corrections once and recovers a missed correction with the project cursor", async () => {
     const stream = new FakeStream(),

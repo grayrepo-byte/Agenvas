@@ -2,7 +2,7 @@ import type { VideoCompositionCapabilities } from "@/shared/api/client";
 import type { ComicDramaEpisode } from "@/shared/api/comicDrama";
 import { createClientId } from "@/shared/lib/clientId";
 import { t } from "@/shared/i18n";
-import { frameTimeMs } from "../canvas/compositionTimeline";
+import { frameTimeMs } from "@/shared/media/compositionTimeline";
 import { analyzeDramaComposition, clipFrames, dramaTimeline } from "./comicDramaTimeline";
 
 type Limits = Pick<VideoCompositionCapabilities, "maxShots" | "maxFrames" | "maxLines" | "maxSubtitles">;
@@ -39,8 +39,8 @@ export function planSplit(
       // One performance may span multiple shots. Never duplicate the line or its billing identity.
       else for (let cut = first + 1; cut <= index; cut++) blocked.add(cut);
     }
-    frames.push(frames[index]! + clipFrames(clip?.durationMs ?? shot.durationMs));
-    assembled.push(assembled[index]! + (clip ? clipFrames(clip.durationMs) : 0));
+    frames.push(frames[index]! + clipFrames(clip?.durationMs ?? shot.durationMs, clip?.speed));
+    assembled.push(assembled[index]! + (clip ? clipFrames(clip.durationMs, clip.speed) : 0));
   });
 
   const voices = Array<number>(count).fill(0);

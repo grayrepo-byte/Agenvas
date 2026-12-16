@@ -23,7 +23,7 @@ import {
   CanvasVersionMenuStatus,
   VERSION_SOURCE_LABELS,
 } from "./CanvasVersionMenu";
-import { readContentText } from "./artifactContent";
+import { readContentText } from "@/shared/media/artifactContent";
 import { mediaVersionsQueryOptions } from "./mediaDisplay";
 import { VideoComparisonDialog } from "./VideoComparisonDialog";
 import "./MediaVersionPicker.css";

@@ -127,11 +127,11 @@ class ComicDramaValidationTest {
     void bindsVisualAndAudioReferencesToTheirPreciseKindsAndDeduplicatesThem() {
         var visual = UUID.randomUUID();
         var voice = UUID.randomUUID();
-        var shot = shot(visual, List.of());
-        var clip = new Clip(shot.id(), VisualKind.IMAGE, visual, 0, 1_000, false);
+        var shot = new Shot(UUID.randomUUID(), null, "Take", "", "", 1_000, List.of(), null, visual, List.of(), null);
+        var clip = new Clip(shot.id(), VisualKind.VIDEO, visual, 0, 1_000, false);
         var edit = new Edit(List.of(clip), voice, BigDecimal.ONE, List.of());
         assertThat(ComicDramaValidation.validate(document(List.of(), shot, edit)))
-                .containsExactlyInAnyOrder(new ComicDramaValidation.ReferenceCheck(visual, Set.of(Artifact.Kind.IMAGE)),
+                .containsExactlyInAnyOrder(new ComicDramaValidation.ReferenceCheck(visual, Set.of(Artifact.Kind.VIDEO)),
                         new ComicDramaValidation.ReferenceCheck(voice, Set.of(Artifact.Kind.AUDIO)));
     }
 
@@ -141,7 +141,8 @@ class ComicDramaValidationTest {
         var shot = shot(image, List.of());
         var valid = new Clip(shot.id(), VisualKind.IMAGE, image, 0, 1_000, false);
         var invalid = new Clip(shot.id(), VisualKind.IMAGE, image, 0, 1_000, true);
-        rejects(document(List.of(), shot, new Edit(List.of(valid), image, BigDecimal.ONE, List.of())));
+        rejects(document(List.of(), shot, new Edit(List.of(), image, BigDecimal.ONE, List.of())));
+        rejects(document(List.of(), shot, new Edit(List.of(valid), null, BigDecimal.ONE, List.of())));
         rejects(document(List.of(), shot, new Edit(List.of(invalid), null, BigDecimal.ONE, List.of())));
     }
 

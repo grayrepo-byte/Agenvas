@@ -179,7 +179,6 @@ describe("project cache callbacks", () => {
       ],
     },
     { type: "storyboard.changed", prefixes: ["storyboard", "storyboard-revisions", "storyboard-media-approvals"] },
-    { type: "comic_drama.changed", prefixes: ["comic-drama"] },
   ])("refreshes only the expected views for $type", ({ type, prefixes }) => {
     const tracked = trackCache();
     tracked.callbacks.onChange(event(type));
@@ -279,7 +278,6 @@ describe("project cache callbacks", () => {
       "storyboard",
       "storyboard-revisions",
       "storyboard-media-approvals",
-      "comic-drama",
       "project-characters",
       "canvas-editor",
       "project-resources",
@@ -293,7 +291,6 @@ describe("project cache callbacks", () => {
       ["direct-media-queue", projectId],
       ["artifact-versions", "project-2", "artifact-1"],
       ["artifacts", "project-2"],
-      ["comic-drama", "project-2"],
       ["run-history", "project-2", "scope-1"],
     ];
     for (const key of [...refreshedKeys, ...unchangedKeys]) tracked.queryClient.setQueryData(key, { previous: true });

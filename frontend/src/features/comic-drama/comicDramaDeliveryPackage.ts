@@ -64,6 +64,7 @@ function storyboard(episode: ComicDramaEpisode) {
       t("comicDrama.lines"),
       t("comicDrama.seasonClipNumber"),
       t("comicDrama.clipStart"),
+      t("drama.clipSpeed"),
       t("comicDrama.durationMs"),
     ],
     ...episode.shots.map((shot, index) => {
@@ -82,6 +83,7 @@ function storyboard(episode: ComicDramaEpisode) {
           .join("\n"),
         edit ? edit.index + 1 : "",
         edit?.clip.startMs ?? "",
+        edit ? (edit.clip.speed ?? 1) : "",
         edit?.clip.durationMs ?? shot.durationMs,
       ];
     }),

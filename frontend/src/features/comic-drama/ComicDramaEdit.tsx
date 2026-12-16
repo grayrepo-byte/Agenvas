@@ -1,12 +1,14 @@
+import { dramaPreviewOptions } from "./dramaPreviewOptions";
 import { useContext, useEffect, useMemo, useState } from "react";
-import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError, assetContentUrl, previewVideoComposition } from "@/shared/api/client";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError, assetContentUrl } from "@/shared/api/client";
 import { create } from "zustand";
 import {
   exportComicDrama,
   COMIC_DRAMA_OPERATION_PAGE_SIZE,
   listComicDramaOperations,
   type ComicDramaEpisode,
+  type DramaSettings,
   type ComicDramaExportRequest,
 } from "@/shared/api/comicDrama";
 import { formatDate, formatNumber, t } from "@/shared/i18n";
@@ -17,15 +19,16 @@ import { Field, FieldGroup, FieldLabel } from "@/shared/ui/primitives/field";
 import { Notice, Panel, StatusBadge } from "@/shared/ui/PagePrimitives";
 import { LoadingState } from "@/shared/ui/LoadingState";
 import { Select } from "@/shared/ui/Select";
-import { compositionOutput, frameTimeMs } from "../canvas/compositionTimeline";
-import { downloadSubtitleFile, encodeSubtitleFile, validSubtitleCues } from "../canvas/subtitles/subtitleExchange";
-import { deliveryStem, episodeCode, readDeliveryArchive } from "./comicDramaDeliveryStatus";
+import { compositionOutput, frameTimeMs } from "@/shared/media/compositionTimeline";
+import { downloadSubtitleFile, encodeSubtitleFile, validSubtitleCues } from "@/shared/media/subtitleExchange";
+import { deliveryArchiveOptions, deliveryStem, episodeCode } from "./comicDramaDeliveryStatus";
 import { CollectionActions, DramaField, NumberField, TextField } from "./ComicDramaControls";
 import { ComicDramaPreview } from "./ComicDramaPreview";
 import type { PickDramaResource, ResolveDramaResource } from "./ComicDramaScript";
 import { videoDialogueBasis } from "./ComicDramaShots";
 import { moveItem, replaceById, type DramaClip, type DramaEdit } from "./comicDramaDraft";
 import { ComicDramaReadOnly } from "./comicDramaReadOnly";
+import { SmartMixSwitch } from "./DramaMusic";
 import { useDramaDeliveryLimits } from "./useDramaDeliveryLimits";
 import {
   analyzeDramaComposition,
@@ -55,6 +58,9 @@ export function ComicDramaEdit({
   ownerId,
   episode,
   episodeNumber = 1,
+  aspectRatio = "16:9",
+  initialResolution = DEFAULT_DRAMA_RESOLUTION,
+  initialBurn = false,
   style,
   narrationVoice,
   savedVersion,
@@ -69,6 +75,9 @@ export function ComicDramaEdit({
   ownerId: string;
   episode: ComicDramaEpisode;
   episodeNumber?: number;
+  aspectRatio?: DramaSettings["aspectRatio"];
+  initialResolution?: DramaResolution;
+  initialBurn?: boolean;
   style: string;
   narrationVoice: string;
   savedVersion: number;
@@ -85,9 +94,9 @@ export function ComicDramaEdit({
   const intent = useExportIntents(state => state.entries[intentId]);
   const setIntent = useExportIntents(state => state.put);
   const [selectedId, setSelectedId] = useState(shotId);
-  const [burnCaptions, setBurnCaptions] = useState(intent?.input.burnCaptions ?? true);
+  const [burnCaptions, setBurnCaptions] = useState(intent?.input.burnCaptions ?? initialBurn);
   const [resolution, setResolution] = useState<DramaResolution>(
-    intent?.input.composition.output?.resolution ?? DEFAULT_DRAMA_RESOLUTION,
+    intent?.input.composition.output?.resolution ?? initialResolution,
   );
   const [captionError, setCaptionError] = useState(false);
   const edit = episode.edit ?? EMPTY_EDIT;
@@ -101,8 +110,8 @@ export function ComicDramaEdit({
   const capabilities = useDramaDeliveryLimits(projectId, { refresh: true });
   const limits = capabilities.data;
   const planInput = useMemo(
-    () => analyzeDramaComposition(episode, narrationVoice, style, resolution),
-    [episode, narrationVoice, style, resolution],
+    () => analyzeDramaComposition(episode, narrationVoice, style, resolution, aspectRatio),
+    [episode, narrationVoice, style, resolution, aspectRatio],
   );
   const budget = limits && dramaDeliveryBudget(episode, planInput, limits);
   const readyVisuals = !planInput.missingPictures.length && !planInput.staleClips.length && !!edit.clips.length;
@@ -115,12 +124,7 @@ export function ComicDramaEdit({
     !budget.previewExceeded &&
     !planInput.staleClips.length &&
     !!edit.clips.length;
-  const plan = useQuery({
-    queryKey: ["comic-drama", projectId, "preview", planInput.request],
-    queryFn: ({ signal }) => previewVideoComposition(projectId, planInput.request, signal),
-    enabled: canPlan,
-    retry: false,
-  });
+  const plan = useQuery(dramaPreviewOptions(projectId, planInput.request, canPlan));
   // Only the placeholder preview needs new offsets. Complete edits retain server millisecond rounding.
   const schedule = canPlan && plan.isSuccess ? plan.data : undefined;
   const previewPlan =
@@ -191,13 +195,12 @@ export function ComicDramaEdit({
       clips: value.clips.map(clip => (clip.shotId === id ? { ...clip, ...fields } : clip)),
     }));
   }
-  function syncClip(shotId: string, kind?: DramaClip["kind"]) {
+  function syncClip(shotId: string) {
     const shot = episode.shots.find(item => item.id === shotId);
     if (!shot) return;
     patch(value => {
       const existing = value.clips.find(item => item.shotId === shotId);
-      const preferred = kind ?? (shot.videoVersionId ? "VIDEO" : "IMAGE");
-      const clip = clipForShot(shot, preferred, existing);
+      const clip = clipForShot(shot, existing);
       if (!clip) return value;
       if (existing) return { ...value, clips: value.clips.map(item => (item.shotId === shotId ? clip : item)) };
       const position = episode.shots.findIndex(item => item.id === shotId);
@@ -296,22 +299,6 @@ export function ComicDramaEdit({
                   </div>
                   {activeId === clip.shotId ? (
                     <FieldGroup className="comic-drama-stack">
-                      {source?.imageVersionId && source.videoVersionId ? (
-                        <Field>
-                          <FieldLabel htmlFor={`comic-source-${clip.shotId}`}>{t("comicDrama.source")}</FieldLabel>
-                          <Select
-                            id={`comic-source-${clip.shotId}`}
-                            value={clip.kind}
-                            disabled={readOnly}
-                            onChange={event =>
-                              syncClip(clip.shotId, event.target.value === "VIDEO" ? "VIDEO" : "IMAGE")
-                            }
-                          >
-                            <option value="IMAGE">{t("comicDrama.mediaKeyframe")}</option>
-                            <option value="VIDEO">{t("comicDrama.mediaVideo")}</option>
-                          </Select>
-                        </Field>
-                      ) : null}
                       {source && planInput.staleClips.some(item => item.shotId === clip.shotId) ? (
                         <Button
                           type="button"
@@ -324,16 +311,15 @@ export function ComicDramaEdit({
                         </Button>
                       ) : null}
                       <div className="comic-drama-field-row">
-                        {clip.kind === "VIDEO" ? (
-                          <NumberField
-                            label={t("comicDrama.clipStart")}
-                            value={clip.startMs}
-                            min={0}
-                            max={3_600_000}
-                            step={100}
-                            onChange={startMs => updateClip(clip.shotId, { startMs })}
-                          />
-                        ) : null}
+                        <NumberField
+                          label={t("comicDrama.clipStart")}
+                          value={clip.startMs}
+                          min={0}
+                          max={3_600_000}
+                          step={100}
+                          onChange={startMs => updateClip(clip.shotId, { startMs })}
+                        />
+
                         <NumberField
                           label={t("comicDrama.durationMs")}
                           value={clip.durationMs}
@@ -342,18 +328,28 @@ export function ComicDramaEdit({
                           step={100}
                           onChange={durationMs => updateClip(clip.shotId, { durationMs })}
                         />
+                        <NumberField
+                          label={t("drama.clipSpeed")}
+                          min={0.5}
+                          max={2}
+                          step={0.05}
+                          value={clip.speed ?? 1}
+                          onChange={speed => {
+                            if (speed >= 0.5 && speed <= 2) updateClip(clip.shotId, { speed });
+                          }}
+                        />
                       </div>
-                      {clip.kind === "VIDEO" ? (
-                        <Field orientation="horizontal" className="comic-drama-checkbox">
-                          <Checkbox
-                            id={`comic-original-${clip.shotId}`}
-                            checked={clip.keepAudio}
-                            disabled={readOnly}
-                            onCheckedChange={checked => updateClip(clip.shotId, { keepAudio: checked === true })}
-                          />
-                          <FieldLabel htmlFor={`comic-original-${clip.shotId}`}>{t("comicDrama.keepAudio")}</FieldLabel>
-                        </Field>
-                      ) : null}
+
+                      <Field orientation="horizontal" className="comic-drama-checkbox">
+                        <Checkbox
+                          id={`comic-original-${clip.shotId}`}
+                          checked={clip.keepAudio}
+                          disabled={readOnly}
+                          onCheckedChange={checked => updateClip(clip.shotId, { keepAudio: checked === true })}
+                        />
+                        <FieldLabel htmlFor={`comic-original-${clip.shotId}`}>{t("comicDrama.keepAudio")}</FieldLabel>
+                      </Field>
+
                       <Button type="button" size="sm" variant="ghost" onClick={() => onShot(clip.shotId)}>
                         {t("comicDrama.openShot")}
                       </Button>
@@ -370,7 +366,15 @@ export function ComicDramaEdit({
               type="button"
               variant="outline"
               disabled={readOnly}
-              onClick={() => onPick("AUDIO", item => patch(value => ({ ...value, musicVersionId: item.versionId })))}
+              onClick={() =>
+                onPick("AUDIO", item =>
+                  patch(value => ({
+                    ...value,
+                    musicVersionId: item.versionId,
+                    smartMix: value.musicVersionId === item.versionId && !!value.smartMix,
+                  })),
+                )
+              }
             >
               {t("comicDrama.chooseMusic")}
             </Button>
@@ -379,21 +383,28 @@ export function ComicDramaEdit({
                 type="button"
                 variant="ghost"
                 disabled={readOnly}
-                onClick={() => patch(value => ({ ...value, musicVersionId: null }))}
+                onClick={() => patch(value => ({ ...value, musicVersionId: null, smartMix: false }))}
               >
                 {t("storyboard.remove")}
               </Button>
             ) : null}
           </div>
           {edit.musicVersionId ? (
-            <NumberField
-              label={t("comicDrama.musicVolume")}
-              value={edit.musicVolume}
-              min={0}
-              max={1}
-              step={0.1}
-              onChange={musicVolume => patch(value => ({ ...value, musicVolume }))}
-            />
+            <>
+              <NumberField
+                label={t("comicDrama.musicVolume")}
+                value={edit.musicVolume}
+                min={0}
+                max={1}
+                step={0.1}
+                onChange={musicVolume => patch(value => ({ ...value, musicVolume }))}
+              />
+              <SmartMixSwitch
+                enabled={edit.smartMix}
+                disabled={readOnly}
+                change={smartMix => patch(value => ({ ...value, smartMix }))}
+              />
+            </>
           ) : null}
         </Panel>
       </section>
@@ -428,7 +439,7 @@ export function ComicDramaEdit({
                   </Button>
                 ))}
                 {planInput.missingPictures
-                  .filter(shot => shot.imageVersionId || shot.videoVersionId)
+                  .filter(shot => shot.videoVersionId)
                   .map(shot => (
                     <Button
                       key={shot.id}
@@ -533,7 +544,7 @@ export function ComicDramaEdit({
                       }}
                     >
                       {limits.resolutions.map(value => {
-                        const { width, height } = compositionOutput(value, "9:16");
+                        const { width, height } = compositionOutput(value, aspectRatio);
                         return (
                           <option key={value} value={value}>
                             {value.toLowerCase()} · {width} × {height}
@@ -767,7 +778,7 @@ export function ComicDramaEdit({
   );
 }
 
-function ArchivedExport({
+export function ArchivedExport({
   ownerId,
   projectId,
   episodeNumber,
@@ -786,11 +797,8 @@ function ArchivedExport({
 }) {
   const [requested, setRequested] = useState(false);
   const archived = useQuery({
-    queryKey: ["comic-drama-export-captions", ownerId, projectId, taskId, versionId, assetId],
-    queryFn: versionId ? ({ signal }) => readDeliveryArchive(projectId, taskId, versionId, assetId, signal) : skipToken,
+    ...deliveryArchiveOptions(ownerId, projectId, taskId, versionId, assetId),
     enabled: requested && !!versionId,
-    staleTime: Infinity,
-    retry: false,
   });
   const stem = deliveryStem(episodeNumber, basisVersion, archived.data?.resolution);
   const url = assetContentUrl(projectId, assetId);
@@ -826,7 +834,7 @@ function ArchivedExport({
           disabled={archived.isFetching}
           onClick={() => {
             if (archived.data?.srt) downloadSubtitleFile(archived.data.srt, "SRT", stem);
-            else if (requested) void archived.refetch();
+            else if (requested || archived.isError) void archived.refetch();
             else setRequested(true);
           }}
         >
@@ -834,12 +842,12 @@ function ArchivedExport({
             ? t("comicDrama.downloadArchivedSrt")
             : archived.isFetching
               ? t("common.loading")
-              : requested && archived.isError
+              : archived.isError
                 ? t("common.retryRead")
                 : t("comicDrama.viewArchivedCaptions")}
         </Button>
       )}
-      {requested && archived.error ? <small role="alert">{archived.error.message}</small> : null}
+      {archived.error ? <small role="alert">{archived.error.message}</small> : null}
     </>
   );
 }

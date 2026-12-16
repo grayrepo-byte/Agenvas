@@ -45,8 +45,11 @@ public class LocalVideoCompositionRenderer {
     static final class OriginalAudioMissing extends IllegalArgumentException {
         static final String CODE = "VIDEO_COMPOSITION_ORIGINAL_AUDIO_MISSING";
 
-        OriginalAudioMissing() {
+        final List<Integer> silentClips;
+
+        OriginalAudioMissing(List<Integer> silentClips) {
             super(CODE);
+            this.silentClips = List.copyOf(silentClips);
         }
     }
     private final MediaToolRunner tools;
@@ -104,7 +107,8 @@ public class LocalVideoCompositionRenderer {
         request.path("subtitles").forEach(subtitles::add);
         // Normalize pictures serially. Keeping every 4K source decoder alive in one concat graph
         // makes memory scale with the shot count even though only one shot is visible.
-        Path sequence = normalizePictures(request, plan, sources, scratch, outputSettings, budget);
+        Map<Integer, VideoPictureReview.Check> reviews = new HashMap<>();
+        Path sequence = normalizePictures(request, plan, sources, scratch, outputSettings, budget, reviews);
         arguments.addAll(
                 List.of("-f", "concat", "-safe", "1", "-protocol_whitelist", "file,pipe", "-i", sequence.toString()));
         Path audioBed = scratch.resolve("mix.f32");
@@ -115,6 +119,9 @@ public class LocalVideoCompositionRenderer {
         }
         budget.check();
         int lineIndex = 0, lastDialogueEndMs = 0;
+        var envelope = request.at("/music/smartMix").asBoolean(false)
+                ? new CompositionMusicEnvelope(plan.durationMs())
+                : null;
         for (int shotIndex = 0; shotIndex < plan.shots().size(); shotIndex++) {
             var shot = plan.shots().get(shotIndex);
             Source picture = require(sources, shot.pictureVersionId());
@@ -131,6 +138,10 @@ public class LocalVideoCompositionRenderer {
                                 + shotDuration,
                         original, budget);
                 mixPcm(audioBed, original, shot.timelineStartMs(), budget);
+                if (envelope != null)
+                    for (var window : originalDialogue(shot, settings))
+                        envelope.dialogue(shot.timelineStartMs() + window.startMs(),
+                                shot.timelineStartMs() + window.endMs());
                 Files.delete(original);
             }
             ObjectNode shotResult = shotResults.addObject()
@@ -143,6 +154,9 @@ public class LocalVideoCompositionRenderer {
             if (settings.has("allowDialogueCarry"))
                 shotResult.set("allowDialogueCarry", settings.path("allowDialogueCarry"));
             shotResult.set("sourceActivityWindows", mapper.valueToTree(shot.sourceActivityWindows()));
+            var review = reviews.get(shotIndex);
+            if (review != null)
+                shotResult.set("pictureReview", mapper.valueToTree(review));
             var lineResults = shotResult.putArray("lines");
             int previousEnd = 0;
             for (int index = 0; index < shot.lines().size(); index++) {
@@ -168,6 +182,8 @@ public class LocalVideoCompositionRenderer {
                 previousEnd = actualEnd;
                 lastDialogueEndMs = Math.max(lastDialogueEndMs, shot.timelineStartMs() + actualEnd);
                 mixPcm(audioBed, processed, timelineStart, budget);
+                if (envelope != null)
+                    envelope.dialogue(timelineStart, timelineStart + actualDuration);
                 Files.delete(processed);
                 JsonNode caption = settings.path("lines").path(index).path("captionText");
                 if (caption.isTextual())
@@ -193,10 +209,13 @@ public class LocalVideoCompositionRenderer {
             renderPcm(musicSource.path(), "atrim=start=" + seconds(start) + ":duration=" + duration
                     + ",asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,volume=" + decimal(volume),
                     musicPcm, budget);
-            mixPcm(audioBed, musicPcm, 0, budget);
+            mixPcm(audioBed, musicPcm, 0, budget, envelope);
             Files.delete(musicPcm);
-            schedule.putObject("music").put("audioVersionId", musicId.toString()).put("sourceStartMs", start)
+            var score = schedule.putObject("music").put("audioVersionId", musicId.toString())
+                    .put("sourceStartMs", start)
                     .put("volume", volume);
+            if (envelope != null)
+                score.put("smartMix", true);
         }
         if (subtitles.size() > request.path("subtitles").size()) {
             var ordered = schedule.putArray("subtitles");
@@ -268,6 +287,11 @@ public class LocalVideoCompositionRenderer {
     /** Disk-backed accumulation avoids adelay's duration-sized RAM buffer for every late line.
      * Only two 64 KiB blocks reside in memory, regardless of timeline length or dialogue count. */
     private void mixPcm(Path target, Path input, int startMs, Budget budget) throws IOException {
+        mixPcm(target, input, startMs, budget, null);
+    }
+
+    private void mixPcm(Path target, Path input, int startMs, Budget budget, CompositionMusicEnvelope envelope)
+            throws IOException {
         budget.check();
         try (var source = FileChannel.open(input, StandardOpenOption.READ);
                 var bed = FileChannel.open(target, StandardOpenOption.READ, StandardOpenOption.WRITE)) {
@@ -277,12 +301,17 @@ public class LocalVideoCompositionRenderer {
                 throw new IllegalArgumentException("Invalid PCM timeline placement");
             // Original sound and music may have a resampler tail; their explicit trim is bounded
             // by the timeline. Complete dialogue has already passed the stricter speech endpoint check.
-            long remaining = Math.min(bytes, bed.size() - offset);
+            final int bytesPerMs = MIX_SAMPLE_RATE / 1000 * MIX_FRAME_BYTES;
+            boolean repeat = envelope != null && bytes >= (long) CompositionMusicEnvelope.MIN_LOOP_MS * bytesPerMs;
+            long remaining = repeat ? bed.size() - offset : Math.min(bytes, bed.size() - offset);
             var incoming = ByteBuffer.allocate(65536).order(ByteOrder.LITTLE_ENDIAN);
             var existing = ByteBuffer.allocate(65536).order(ByteOrder.LITTLE_ENDIAN);
             long processed = 0;
             while (remaining > 0) {
-                int count = (int) Math.min(remaining, incoming.capacity());
+                if (source.position() == bytes)
+                    source.position(0);
+                long sourcePosition = source.position();
+                int count = (int) Math.min(bytes - sourcePosition, Math.min(remaining, incoming.capacity()));
                 incoming.clear().limit(count);
                 existing.clear().limit(count);
                 readFully(source, incoming);
@@ -290,8 +319,13 @@ public class LocalVideoCompositionRenderer {
                 readFully(bed, existing);
                 incoming.flip();
                 existing.flip();
+                float gain = 1;
                 for (int index = 0; index < count; index += Float.BYTES) {
-                    float value = existing.getFloat(index) + incoming.getFloat(index);
+                    if (envelope != null && index % MIX_FRAME_BYTES == 0)
+                        gain = envelope.gain((int) ((offset + index) / bytesPerMs),
+                                (int) ((sourcePosition + index) / bytesPerMs),
+                                (int) ((bytes - sourcePosition - index) / bytesPerMs));
+                    float value = existing.getFloat(index) + incoming.getFloat(index) * gain;
                     if (!Float.isFinite(value))
                         throw new IllegalArgumentException("Invalid PCM samples");
                     existing.putFloat(index, value);
@@ -302,8 +336,10 @@ public class LocalVideoCompositionRenderer {
                 offset += count;
                 remaining -= count;
                 processed += count;
-                if (processed % (8 * 1024 * 1024) == 0)
+                if (processed >= 8 * 1024 * 1024) {
                     budget.check();
+                    processed = 0;
+                }
             }
         }
         budget.check();
@@ -315,7 +351,8 @@ public class LocalVideoCompositionRenderer {
     }
 
     private Path normalizePictures(JsonNode request, VideoCompositionPlanner.Plan plan, Map<UUID, Source> sources,
-            Path scratch, OutputSettings output, Budget budget) throws IOException {
+            Path scratch, OutputSettings output, Budget budget, Map<Integer, VideoPictureReview.Check> reviews)
+            throws IOException {
         StringBuilder manifest = new StringBuilder("ffconcat version 1.0\n");
         for (int index = 0; index < plan.shots().size(); index++) {
             var shot = plan.shots().get(index);
@@ -346,16 +383,29 @@ public class LocalVideoCompositionRenderer {
                     ? ",tpad=stop_mode=clone:stop=" + (shot.frames() - 1)
                             + ",settb=1/" + VideoCompositionPlanner.FPS + ",setpts=N"
                     : "";
-            args.addAll(List.of("-an", "-vf", timing + ",scale=" + output.width() + ":" + output.height()
+            String filters = timing + ",scale=" + output.width() + ":" + output.height()
                     + ":force_original_aspect_ratio=decrease:force_divisible_by=2,pad=" + output.width() + ":"
                     + output.height()
-                    + ":(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p" + repeat + fade,
+                    + ":(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p" + repeat + fade;
+            boolean check = request.path("reviewPictures").asBoolean(false) && !picture.still();
+            Path samples = scratch.resolve("review.gray");
+            if (check)
+                VideoPictureReview.map(args, filters, samples);
+            else
+                args.addAll(List.of("-an", "-vf", filters));
+            args.addAll(List.of(
                     // Declare the packet rate too: a filter's fps alone can leave the MP4 edit duration one frame short.
                     "-frames:v", Integer.toString(shot.frames()), "-r", Integer.toString(VideoCompositionPlanner.FPS),
                     "-c:v", "libx264", "-preset", "veryfast", "-crf",
                     "18",
                     "-threads", "2", "-bf", "0", "-map_metadata", "-1", "-y", segment.toString()));
             budget.run(args);
+            if (check) {
+                var review = VideoPictureReview.inspect(samples, shot.frames(), shot.durationMs());
+                if (review != null)
+                    reviews.put(index, review);
+                Files.delete(samples);
+            }
             // A byte budget may terminate an encoder with exit zero; reject incomplete intermediates.
             if (probe(segment, budget).path("streams").get(0).path("nb_frames").asInt(-1) != shot.frames())
                 throw new IllegalStateException("Composition ended before the complete media timeline");
@@ -373,6 +423,7 @@ public class LocalVideoCompositionRenderer {
         List<VideoCompositionPlanner.Shot> requested = new ArrayList<>();
         Map<UUID, AudioActivityAnalyzer.Analysis> audioAnalysis = new HashMap<>();
         List<Boolean> sourceHasAudio = new ArrayList<>();
+        var silentClips = new ArrayList<Integer>();
         int sequence = 0;
         for (JsonNode shot : request.path("shots")) {
             boolean still = shot.has("imageVersionId");
@@ -391,7 +442,7 @@ public class LocalVideoCompositionRenderer {
                             budget)
                     : null;
             if (needsOriginal && (activity == null || activity.windows().isEmpty()))
-                throw new OriginalAudioMissing();
+                silentClips.add(requested.size());
             List<VideoCompositionPlanner.Line> lines = new ArrayList<>();
             for (JsonNode line : shot.path("lines")) {
                 UUID audio = UUID.fromString(line.path("audioVersionId").asText());
@@ -408,8 +459,21 @@ public class LocalVideoCompositionRenderer {
             requested.add(new VideoCompositionPlanner.Shot(picture, start, duration, shot.path("speed").asDouble(1),
                     activity, List.copyOf(lines), shot.path("allowDialogueCarry").asBoolean(false), needsOriginal));
         }
+        // Diagnose every required dialogue gap in this pass, before rendering any footage.
+        // The positions refer only to the frozen composition, never a user-supplied file path.
+        if (!silentClips.isEmpty())
+            throw new OriginalAudioMissing(silentClips);
         var plan = planner.plan(requested);
         return new Prepared(plan, List.copyOf(sourceHasAudio));
+    }
+
+    private List<AudioActivityAnalyzer.Window> originalDialogue(VideoCompositionPlanner.PlacedShot shot,
+            JsonNode settings) {
+        if (!settings.path("requireOriginalAudio").asBoolean(false))
+            return List.of();
+        if (shot.sourceActivityWindows().isEmpty())
+            return List.of(new AudioActivityAnalyzer.Window(0, shot.durationMs()));
+        return shot.sourceActivityWindows();
     }
 
     JsonNode preview(JsonNode request, Map<UUID, Source> sources, Path scratch) throws IOException {
@@ -428,6 +492,9 @@ public class LocalVideoCompositionRenderer {
                     .put("timelineStartMs", shot.timelineStartMs()).put("durationMs", shot.durationMs());
             if (settings.has("keepAudio"))
                 output.set("keepAudio", settings.path("keepAudio"));
+            var dialogue = originalDialogue(shot, settings);
+            if (!dialogue.isEmpty())
+                output.set("originalDialogue", mapper.valueToTree(dialogue));
             var lines = output.putArray("lines");
             for (var line : shot.lines())
                 lines.addObject().put("audioVersionId", line.audioVersionId().toString())

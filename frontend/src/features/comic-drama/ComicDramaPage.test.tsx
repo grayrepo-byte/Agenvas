@@ -5,8 +5,10 @@ import { http, HttpResponse } from "msw";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
 import { createQueryClient } from "@/app/queryClient";
+import { t } from "@/shared/i18n";
 import type { CharacterProfile, VideoCompositionCapabilities } from "@/shared/api/client";
 import type {
+  DramaControl,
   ComicDramaOperation,
   ComicDramaProposalRequest,
   ComicDramaWorkspace,
@@ -14,12 +16,13 @@ import type {
 } from "@/shared/api/comicDrama";
 import { server } from "@/test/server";
 import { selectValue } from "@/test/controls";
+import { DEFAULT_SETTINGS } from "./dramaStudio";
 import { ComicDramaPage } from "./ComicDramaPage";
 import { appearanceBasis } from "./ComicDramaShots";
 import { newChapter, newEpisode, newLine, newScene, newShot, useComicDramaDrafts } from "./comicDramaDraft";
 
 const PROJECT = "test-project";
-const ADDRESS = `/api/v1/projects/${PROJECT}/comic-drama`;
+const ADDRESS = `/api/v1/drama-studio/${PROJECT}`;
 const LIMITS: VideoCompositionCapabilities = {
   maxDurationMs: 600_000,
   maxFrames: 18_000,
@@ -36,7 +39,7 @@ const LIMITS: VideoCompositionCapabilities = {
 
 function setup(simulateConflict = false, initial?: ComicDramaWorkspace) {
   useComicDramaDrafts.getState().discard(`admin/${PROJECT}`);
-  localStorage.removeItem(`agenvas.comic-drama.location.v1/admin/${PROJECT}`);
+  localStorage.removeItem(`agenvas.drama-studio.location.v1/admin/${PROJECT}`);
   let stored: ComicDramaWorkspace = initial ?? {
     version: 0,
     document: { style: "", narrationVoice: "", chapters: [], episodes: [], references: [] },
@@ -44,11 +47,27 @@ function setup(simulateConflict = false, initial?: ComicDramaWorkspace) {
   const saves: SaveComicDramaRequest[] = [];
   server.use(
     http.get("/api/v1/auth/me", () => HttpResponse.json({ id: "admin", loginName: "admin", role: "ADMIN" })),
+    http.get("/api/v1/drama-studio/video-models", () => HttpResponse.json([])),
     http.get("/api/v1/auth/csrf", () => HttpResponse.json({ headerName: "X-XSRF-TOKEN", token: "test" })),
-    http.get(`/api/v1/projects/${PROJECT}`, () =>
+    http.get(`${ADDRESS}/info`, () =>
       HttpResponse.json({ id: PROJECT, name: "样例项目", status: "ACTIVE", aspectRatio: "PORTRAIT_9_16" }),
     ),
-    http.get(`/api/v1/projects/${PROJECT}/snapshot`, () => HttpResponse.json({}, { status: 503 })),
+    http.get(`${ADDRESS}/production`, () =>
+      HttpResponse.json({
+        version: 1,
+        stage: "STORY",
+        status: "IDLE",
+        settings: DEFAULT_SETTINGS,
+        basisVersion: 0,
+        completed: 0,
+        total: 0,
+        episodeId: null,
+        operationId: null,
+        mediaProgress: [],
+        mock: false,
+        problem: null,
+      }),
+    ),
     http.get(`/api/v1/projects/${PROJECT}/characters`, () => HttpResponse.json({ characters: [], bindings: [] })),
     http.get(`/api/v1/projects/${PROJECT}/video-compositions/capabilities`, () => HttpResponse.json(LIMITS)),
     http.get(ADDRESS, () => HttpResponse.json(stored)),
@@ -79,12 +98,18 @@ function setup(simulateConflict = false, initial?: ComicDramaWorkspace) {
     http.get(`${ADDRESS}/analysis-progress`, () => HttpResponse.json([])),
     http.get(`/api/v1/projects/${PROJECT}/resources`, () => HttpResponse.json({ items: [], nextCursor: null })),
   );
-  function open(url = `/projects/${PROJECT}/comic-drama`) {
+  function open(url = `/drama-studio/${PROJECT}`, detailed = true) {
+    if (detailed) {
+      const route = new URL(url, "http://localhost");
+      route.searchParams.set("advanced", "1");
+      if (!route.searchParams.has("view")) route.searchParams.set("view", "story");
+      url = route.pathname + route.search;
+    }
     render(
       <QueryClientProvider client={createQueryClient()}>
         <MemoryRouter initialEntries={[url]}>
           <Routes>
-            <Route path="/projects/:projectId/comic-drama" element={<ComicDramaPage />} />
+            <Route path="/drama-studio/:projectId" element={<ComicDramaPage />} />
           </Routes>
         </MemoryRouter>
       </QueryClientProvider>,
@@ -92,6 +117,323 @@ function setup(simulateConflict = false, initial?: ComicDramaWorkspace) {
   }
   return { user: userEvent.setup(), open, saves };
 }
+
+describe("Guided comic production", () => {
+  const route = `/drama-studio/${PROJECT}`;
+  const base = {
+    style: "墨色",
+    narrationVoice: "",
+    chapters: [newChapter("码头", "旧稿")],
+    episodes: [],
+    references: [],
+  };
+  const flow = {
+    version: 7,
+    stage: "STORY",
+    status: "IDLE",
+    basisVersion: 4,
+    settings: DEFAULT_SETTINGS,
+    completed: 0,
+    total: 0,
+    episodeId: null,
+    operationId: null,
+    mediaProgress: [],
+    mock: false,
+    problem: null,
+  };
+
+  it("waits for autosave and flushes edits made during that save before starting the next stage", async () => {
+    const { user, open } = setup(false, { version: 4, document: base });
+    let stored: ComicDramaWorkspace = { version: 4, document: base };
+    const writes: SaveComicDramaRequest[] = [];
+    const controls: DramaControl[] = [];
+    let release: () => void = () => undefined;
+    const barrier = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    server.use(
+      http.get(ADDRESS, () => HttpResponse.json(stored)),
+      http.get(`${ADDRESS}/production`, () => HttpResponse.json(flow)),
+      http.put(ADDRESS, async ({ request }) => {
+        const body = (await request.json()) as SaveComicDramaRequest;
+        writes.push(body);
+        if (writes.length === 1) await barrier;
+        stored = { version: stored.version + 1, document: body.document };
+        return HttpResponse.json(stored);
+      }),
+      http.post(`${ADDRESS}/production`, async ({ request }) => {
+        controls.push((await request.json()) as DramaControl);
+        return HttpResponse.json({ ...flow, version: 8, basisVersion: 6, status: "RUNNING", stage: "OUTLINE" });
+      }),
+    );
+    open(route, false);
+    const text = await screen.findByRole("textbox", { name: "故事正文" });
+    fireEvent.change(text, { target: { value: "第一稿" } });
+    await waitFor(() => expect(writes).toHaveLength(1), { timeout: 7500 });
+    fireEvent.change(text, { target: { value: "第二稿" } });
+    await user.click(screen.getByRole("button", { name: "下一步" }));
+    expect(text).toHaveAttribute("readonly");
+    expect(controls).toHaveLength(0);
+    release();
+    await waitFor(() => expect(controls).toHaveLength(1));
+    expect(writes.map(body => [body.expectedVersion, body.document.chapters[0]?.text])).toEqual([
+      [4, "第一稿"],
+      [5, "第二稿"],
+    ]);
+    expect(controls[0]).toMatchObject({
+      expectedProductionVersion: 7,
+      expectedVersion: 6,
+      stage: "OUTLINE",
+      action: "NEXT",
+      settings: DEFAULT_SETTINGS,
+    });
+  }, 12000);
+
+  it("keeps the writer's version visible and never advances after a save conflict", async () => {
+    const { user, open, saves } = setup(true, { version: 4, document: base });
+    const controls: DramaControl[] = [];
+    server.use(
+      http.post(`${ADDRESS}/production`, async ({ request }) => {
+        controls.push((await request.json()) as DramaControl);
+        return HttpResponse.json(flow);
+      }),
+    );
+    open(route, false);
+    const input = await screen.findByRole("textbox", { name: "故事正文" });
+    fireEvent.change(input, { target: { value: "保留这一份" } });
+    await user.click(screen.getByRole("button", { name: "下一步" }));
+    await waitFor(() => expect(saves).toHaveLength(1));
+    await waitFor(() => expect(screen.getByRole("button", { name: "下一步" })).toBeDisabled());
+    expect(input).toHaveValue("保留这一份");
+    expect(controls).toHaveLength(0);
+  });
+
+  it("applies one actor choice across episodes without flattening other actors' individual takes", async () => {
+    const episodes = ["渡口", "离开"].map((title, index) => {
+      const lines = [
+        { ...newLine(), speaker: "阿岚", text: "开船了。", voice: "old" },
+        { ...newLine(), speaker: "老王", text: "等等！", voice: `take${index}` },
+      ];
+      return { ...newEpisode(title), scenes: [{ ...newScene(), action: "港口", lines }] };
+    });
+    const { user, open, saves } = setup(false, { version: 4, document: { ...base, episodes } });
+    open(route + "?view=script", false);
+    await user.click(await screen.findByRole("button", { name: "角色配音" }));
+    const choice = await screen.findByRole("combobox", { name: /阿岚/ });
+    await selectValue(choice, "voice-zh_male_m191_uranus_bigtts");
+    await user.click(screen.getByRole("button", { name: "应用到全剧" }));
+    await user.click(screen.getByRole("button", { name: "保存短剧" }));
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(saves[0]?.document.episodes.map(ep => ep.scenes[0]?.lines.map(line => line.voice))).toEqual([
+      ["zh_male_m191_uranus_bigtts", "take0"],
+      ["zh_male_m191_uranus_bigtts", "take1"],
+    ]);
+  });
+
+  it("previews a per-role voice and reprices when automatic casting is disabled", async () => {
+    const line = { ...newLine(), speaker: "小北", text: "下雪了。" };
+    const scene = { ...newScene(), lines: [line] };
+    const episode = { ...newEpisode(), scenes: [scene], shots: [{ ...newShot(scene.id), lineIds: [line.id] }] };
+    const { open, user, saves } = setup(false, { version: 4, document: { ...base, episodes: [episode] } });
+    const requests: boolean[] = [];
+    const controls: DramaControl[] = [];
+    const waiting = { ...flow, status: "AWAITING_APPROVAL", stage: "MEDIA" };
+    server.use(
+      http.get(`${ADDRESS}/production`, () => HttpResponse.json(waiting)),
+      http.get("/api/v1/settings/media-connections", () =>
+        HttpResponse.json({
+          connections: [
+            {
+              id: "mock",
+              platform: "MOCK",
+              enabled: true,
+              capabilities: [
+                { id: "voice", adapterId: "MOCK_AUDIO", enabled: true, name: "Seed", kind: "AUDIO_GENERATION" },
+              ],
+            },
+          ],
+          defaults: [],
+        }),
+      ),
+      http.post(`${ADDRESS}/production/quote`, async ({ request }) => {
+        const { autoCast } = (await request.json()) as { autoCast: boolean };
+        requests.push(autoCast);
+        return HttpResponse.json({
+          token: autoCast ? "suggested" : "plain",
+          remaining: 0,
+          deferredVideos: 0,
+          mock: true,
+          items: [
+            {
+              episodeId: episode.id,
+              targetId: line.id,
+              kind: "DUBBING",
+              mayDuplicate: false,
+              mock: true,
+              details: { title: "片头", prompt: line.text, priceUnknown: true },
+              assignedVoice: autoCast ? "zh_female_xiaohe_uranus_bigtts" : undefined,
+            },
+          ],
+        });
+      }),
+      http.post(`${ADDRESS}/production`, async ({ request }) => {
+        controls.push((await request.json()) as DramaControl);
+        return HttpResponse.json({ ...waiting, version: 8, status: "RUNNING" });
+      }),
+    );
+    open(route, false);
+    expect(await screen.findByText("小何 2.0")).toBeVisible();
+    expect(screen.getByRole("checkbox", { name: "自动分配角色音色" })).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "角色配音" }));
+    expect(await screen.findByRole("combobox", { name: /小北/ })).toHaveTextContent("小何 2.0");
+    await user.click(screen.getByRole("button", { name: "取消" }));
+    await user.click(screen.getByRole("checkbox", { name: "自动分配角色音色" }));
+    expect(await screen.findByText("未分配的对白将使用模型默认音色。")).toBeVisible();
+    expect(requests).toEqual([true, false]);
+    expect(saves).toHaveLength(0);
+    expect(controls).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "确认并生成" }));
+    await waitFor(() =>
+      expect(controls[0]).toMatchObject({
+        action: "APPROVE",
+        quoteToken: "plain",
+        audioCapabilityId: "voice",
+        autoCast: false,
+      }),
+    );
+  });
+
+  it("submits no approvals after a failed music import and lets the creator continue in silence", async () => {
+    const shot = { ...newShot(null), title: "码头" };
+    const episode = { ...newEpisode(), shots: [shot] };
+    const { open, user } = setup(false, {
+      version: 4,
+      document: { ...base, style: t("drama.styleInk"), episodes: [episode] },
+    });
+    const controls: DramaControl[] = [];
+    let reads = 0;
+    const waiting = { ...flow, status: "AWAITING_APPROVAL", stage: "MEDIA" };
+    server.use(
+      http.get(`${ADDRESS}/production`, () => HttpResponse.json(waiting)),
+      http.get("/api/v1/settings/media-connections", () => HttpResponse.json({ connections: [], defaults: [] })),
+      http.post(`${ADDRESS}/production/quote`, () =>
+        HttpResponse.json({
+          token: "price",
+          remaining: 0,
+          deferredVideos: 0,
+          mock: true,
+          items: [
+            {
+              episodeId: episode.id,
+              targetId: shot.id,
+              kind: "KEYFRAME",
+              mock: true,
+              mayDuplicate: false,
+              details: { title: "码头", prompt: "下雨", priceUnknown: true },
+            },
+          ],
+        }),
+      ),
+      http.get(/silk.*\.mp3/, () => {
+        reads++;
+        return new HttpResponse(null, { status: 503 });
+      }),
+      http.post(`${ADDRESS}/production`, async ({ request }) => {
+        controls.push((await request.json()) as DramaControl);
+        return HttpResponse.json({ ...waiting, version: 8, status: "RUNNING" });
+      }),
+    );
+    open(route, false);
+    expect(await screen.findByRole("combobox", { name: "全剧配乐" })).toHaveTextContent("江上清风");
+    expect(reads).toBe(0);
+    await user.click(screen.getByRole("button", { name: "确认并生成" }));
+    expect(await screen.findByText(t("drama.initialMusicError"))).toBeVisible();
+    expect(reads).toBe(1);
+    expect(controls).toHaveLength(0);
+    await selectValue(await screen.findByRole("combobox", { name: "全剧配乐" }), "");
+    await user.click(screen.getByRole("button", { name: "确认并生成" }));
+    await waitFor(() => expect(controls).toHaveLength(1));
+    expect(reads).toBe(1);
+    expect(controls[0]).toMatchObject({ action: "APPROVE", quoteToken: "price" });
+    expect(controls[0]?.initialMusicVersionId).toBeUndefined();
+  });
+
+  it("links the exact over-limit episode to a split preview without submitting any work", async () => {
+    const first = { ...newEpisode("抵达"), shots: [newShot(null)] };
+    const second = { ...newEpisode("过河"), shots: [newShot(null), newShot(null), newShot(null)] };
+    const { open, user, saves } = setup(false, { version: 4, document: { ...base, episodes: [first, second] } });
+    server.use(
+      http.get(`${ADDRESS}/production`, () =>
+        HttpResponse.json({
+          ...flow,
+          stage: "MEDIA",
+          status: "BLOCKED",
+          episodeId: second.id,
+          problem: "COMIC_DRAMA_SHOT_LIMIT",
+        }),
+      ),
+      http.get(`/api/v1/projects/${PROJECT}/video-compositions/capabilities`, () =>
+        HttpResponse.json({ ...LIMITS, maxShots: 2 }),
+      ),
+      http.get("/api/v1/settings/media-connections", () => HttpResponse.json({ connections: [], defaults: [] })),
+    );
+    open(route, false);
+    expect(await screen.findByText(/第 2 集超过了单集上限.*2 个镜头/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "调整第 2 集" }));
+    await user.click(await screen.findByRole("button", { name: "智能拆集" }));
+    const preview = within(await screen.findByRole("dialog", { name: "智能拆集" }));
+    expect(preview.getByRole("button", { name: "拆分为草稿" })).toBeEnabled();
+    expect(saves).toHaveLength(0);
+  });
+
+  it("keeps an uncertain request out of batch approval and shows real charges separately from demos", async () => {
+    const first = { ...newShot(null), title: "海岸" };
+    const episode = { ...newEpisode(), shots: [first] };
+    const { open } = setup(false, { version: 4, document: { ...base, episodes: [episode] } });
+    const item = {
+      episodeId: episode.id,
+      targetId: first.id,
+      kind: "KEYFRAME",
+      details: { title: "海岸", prompt: "雨落下", priceUnknown: true },
+    };
+    server.use(
+      http.get(`${ADDRESS}/production`, () =>
+        HttpResponse.json({ ...flow, status: "AWAITING_APPROVAL", stage: "MEDIA" }),
+      ),
+      http.get("/api/v1/settings/media-connections", () => HttpResponse.json({ connections: [], defaults: [] })),
+      http.post(`${ADDRESS}/production/quote`, () =>
+        HttpResponse.json({
+          token: "price",
+          remaining: 0,
+          deferredVideos: 0,
+          mock: true,
+          items: [
+            { ...item, mayDuplicate: false, mock: true },
+            {
+              ...item,
+              targetId: "second",
+              mayDuplicate: true,
+              mock: false,
+              details: {
+                title: "灯塔",
+                prompt: "灯塔",
+                estimatedCost: "1.250000",
+                currency: "CNY",
+                priceUnknown: false,
+              },
+            },
+          ],
+        }),
+      ),
+    );
+    open(route, false);
+    expect(await screen.findByText("1.25 CNY")).toBeVisible();
+    expect(screen.getByText("演示 · 免费")).toBeVisible();
+    expect(screen.queryByText(/项价格未知/)).toBeNull();
+    expect(screen.getByRole("button", { name: "确认本批 2 项" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "先试拍一镜" })).toBeNull();
+  });
+});
 
 describe("ComicDramaPage", () => {
   it("continues a voice selection opened during autosave from the acknowledged revision", async () => {
@@ -128,7 +470,7 @@ describe("ComicDramaPage", () => {
         return HttpResponse.json({ version: input.expectedVersion + 1, document: input.document });
       }),
     );
-    open(`/projects/${PROJECT}/comic-drama?view=script`);
+    open(`/drama-studio/${PROJECT}?view=script`);
     fireEvent.change(await screen.findByDisplayValue("原对白"), { target: { value: "新对白" } });
     await waitFor(() => expect(sent).toHaveLength(1), { timeout: 7500 });
     await user.click(screen.getByRole("button", { name: "选择配音" }));
@@ -137,7 +479,7 @@ describe("ComicDramaPage", () => {
     await waitFor(() => expect(useComicDramaDrafts.getState().drafts[`admin/${PROJECT}`]).toBeUndefined());
     await user.click(take);
     expect(screen.getByDisplayValue("新对白")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "保存漫剧" }));
+    await user.click(screen.getByRole("button", { name: "保存短剧" }));
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[1]?.expectedVersion).toBe(5);
     expect(sent[1]?.document.episodes[0]?.scenes[0]?.lines[0]).toMatchObject({
@@ -190,7 +532,7 @@ describe("ComicDramaPage", () => {
     expect(screen.getByRole("textbox", { name: "标题" })).toHaveValue("红色背影");
     await selectValue(screen.getByRole("combobox", { name: "筛选镜头" }), "READY");
     dialog = await review();
-    await user.click(dialog.getByRole("button", { name: /缺少画面.*红色背影/ }));
+    await user.click(dialog.getByRole("button", { name: /缺少视频.*红色背影/ }));
     expect(await screen.findByRole("textbox", { name: "标题" })).toHaveValue("红色背影");
     expect(useComicDramaDrafts.getState().drafts[`admin/${PROJECT}`]?.document.episodes[0]?.outline).toBe(
       "未保存的序章",
@@ -243,7 +585,7 @@ describe("ComicDramaPage", () => {
         });
       }),
     );
-    open(`/projects/${PROJECT}/comic-drama?view=shots`);
+    open(`/drama-studio/${PROJECT}?view=shots`);
     await user.click(await screen.findByRole("button", { name: "采用结果" }));
     expect(await screen.findByRole("img", { name: "列车进站" })).toBeVisible();
     await user.type(screen.getByRole("textbox", { name: "标题" }), "画面");
@@ -254,18 +596,18 @@ describe("ComicDramaPage", () => {
   it("lets archived projects inspect, preview and download saved work while disabling authoring and task mutations", async () => {
     const chapter = newChapter("已保存章节", "已经保存的故事。");
     const scene = newScene("站台");
-    const shot = { ...newShot(scene.id), title: "原镜头", imageVersionId: "picture-version" };
+    const shot = { ...newShot(scene.id), title: "原镜头", videoVersionId: "picture-version" };
     const basis = { ...newEpisode("已归档的第一集"), scenes: [scene] };
     const episode: ComicDramaWorkspace["document"]["episodes"][number] = {
       ...basis,
       sources: [{ chapterId: chapter.id, chapterVersion: chapter.version, start: 0, end: chapter.text.length }],
-      shots: [{ ...shot, appearanceBasis: appearanceBasis(shot, basis, "") }],
+      shots: [{ ...shot, videoAppearanceBasis: appearanceBasis(shot, basis, "") }],
       edit: {
         clips: [
           {
             shotId: shot.id,
-            kind: "IMAGE",
-            versionId: shot.imageVersionId,
+            kind: "VIDEO",
+            versionId: shot.videoVersionId,
             startMs: 0,
             durationMs: 5000,
             keepAudio: false,
@@ -312,7 +654,7 @@ describe("ComicDramaPage", () => {
     };
     let previews = 0;
     server.use(
-      http.get(`/api/v1/projects/${PROJECT}`, () =>
+      http.get(`${ADDRESS}/info`, () =>
         HttpResponse.json({ id: PROJECT, name: "归档项目", status: "ARCHIVED", aspectRatio: "PORTRAIT_9_16" }),
       ),
       http.get("/api/v1/settings/media-connections", () => HttpResponse.json({ connections: [], defaults: [] })),
@@ -320,9 +662,9 @@ describe("ComicDramaPage", () => {
         HttpResponse.json({
           items: [
             {
-              kind: "IMAGE",
+              kind: "VIDEO",
               title: shot.title,
-              versionId: shot.imageVersionId,
+              versionId: shot.videoVersionId,
               versionNo: 1,
               content: { sourceType: "UPLOAD", assetId: "picture-asset" },
             },
@@ -343,7 +685,7 @@ describe("ComicDramaPage", () => {
             taskId: "candidate-task",
             status: "SUCCEEDED",
             pollRecoveryVersion: null,
-            resultVersionId: shot.imageVersionId,
+            resultVersionId: shot.videoVersionId,
             resultAssetId: "picture-asset",
           },
         ]);
@@ -358,7 +700,7 @@ describe("ComicDramaPage", () => {
           durationMs: 5000,
           frames: 150,
           fontFamily: "Sans",
-          shots: [{ imageVersionId: shot.imageVersionId, timelineStartMs: 0, durationMs: 5000, lines: [] }],
+          shots: [{ videoVersionId: shot.videoVersionId, timelineStartMs: 0, durationMs: 5000, lines: [] }],
         });
       }),
       http.get(`/api/v1/projects/${PROJECT}/tasks/${exported.taskId}`, () =>
@@ -382,12 +724,12 @@ describe("ComicDramaPage", () => {
         }),
       ),
     );
-    open(`/projects/${PROJECT}/comic-drama?view=story`);
+    open(`/drama-studio/${PROJECT}?view=story`);
     const chapterEditor = within(await screen.findByRole("region", { name: "章节" }));
     const story = chapterEditor.getByRole("textbox", { name: "故事正文" });
     expect(story).toHaveAttribute("readonly");
     expect(story).toHaveValue(chapter.text);
-    expect(screen.getByRole("button", { name: "保存漫剧" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "保存短剧" })).toBeNull();
     expect(screen.getByRole("button", { name: "生成候选" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "保存历史" }));
     let dialog = await screen.findByRole("dialog", { name: "保存历史" });
@@ -403,7 +745,7 @@ describe("ComicDramaPage", () => {
     expect(within(dialog).getByText(chapter.text)).toBeVisible();
     await user.click(within(dialog).getByRole("button", { name: "关闭" }));
     await user.click(screen.getByRole("button", { name: "进入分镜" }));
-    expect(await screen.findByRole("button", { name: "从项目分镜导入" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "从项目分镜导入" })).toBeNull();
     expect(await screen.findByRole("button", { name: "继续核对原任务" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "取消" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "采用结果" })).toBeDisabled();
@@ -468,7 +810,7 @@ describe("ComicDramaPage", () => {
       http.get(`/api/v1/projects/${PROJECT}/artifacts`, () => HttpResponse.json({ items: [] })),
       http.get(`/api/v1/projects/${PROJECT}/canvas`, () => HttpResponse.json({ items: [] })),
     );
-    open(`/projects/${PROJECT}/comic-drama?view=references`);
+    open(`/drama-studio/${PROJECT}?view=references`);
     await user.type(await screen.findByRole("textbox", { name: "全剧叙事偏好" }), "最后一镜再揭晓身份");
     await user.click(await screen.findByRole("button", { name: "更换镜头造型" }));
     const dialog = await screen.findByRole("dialog", { name: "更换镜头造型 · 旅人" });
@@ -479,7 +821,7 @@ describe("ComicDramaPage", () => {
     await user.click(within(dialog).getByRole("checkbox", { name: /抵达 · 站台/ }));
     await user.click(within(dialog).getByRole("button", { name: "更换参考并更新所选镜头" }));
     expect(saves).toHaveLength(0);
-    await user.click(screen.getByRole("button", { name: "保存漫剧" }));
+    await user.click(screen.getByRole("button", { name: "保存短剧" }));
     await waitFor(() => expect(saves).toHaveLength(1));
     expect(saves[0]?.document.narrativePreference).toBe("最后一镜再揭晓身份");
     expect(saves[0]?.document.episodes[0]?.shots[0]?.characterLooks).toEqual([
@@ -495,20 +837,20 @@ describe("ComicDramaPage", () => {
     await screen.findByRole("button", { name: "进入单集剧本" });
     const saved = saves[0];
     expect(saved?.document.chapters).toHaveLength(2);
-    expect(saved?.document.episodes.map(episode => episode.shots.length)).toEqual([6, 0]);
+    expect(saved?.document.episodes.map(episode => episode.shots.length)).toEqual([6, 6]);
     expect(saved?.document.episodes[0]?.sources[0]?.chapterId).toBe(saved?.document.chapters[0]?.id);
     const episodeId = saved?.document.episodes[0]?.id;
     cleanup();
-    open(`/projects/${PROJECT}/comic-drama?view=script&episode=${episodeId}`);
+    open(`/drama-studio/${PROJECT}?view=script&episode=${episodeId}`);
     const twoLines = await screen.findAllByRole("textbox", { name: "台词文字" });
-    expect(twoLines[1]).toHaveValue("外面没下雨，伞上为什么有水？");
+    expect(twoLines[1]).toHaveValue("十三号，收到请回答。");
     if (!twoLines[1]) throw new Error("Second line unavailable");
     await user.clear(twoLines[1]);
-    await user.type(twoLines[1], "司机，你见过这把伞吗？");
-    await user.click(screen.getByRole("button", { name: "保存漫剧" }));
-    await screen.findByText("已保存", { selector: ".comic-drama-save-state" });
+    await user.type(twoLines[1], "十三号，你能听见我吗？");
+    await user.click(screen.getByRole("button", { name: "保存短剧" }));
+    await screen.findByText("已保存", { selector: ".comic-drama-save-state > span" });
     expect(saves[1]?.expectedVersion).toBe(1);
-    expect(saves[1]?.document.episodes[0]?.scenes[0]?.lines[1]?.text).toBe("司机，你见过这把伞吗？");
+    expect(saves[1]?.document.episodes[0]?.scenes[0]?.lines[1]?.text).toBe("十三号，你能听见我吗？");
     expect(saves[1]?.document.episodes[1]).toEqual(saved?.document.episodes[1]);
   });
 
@@ -540,7 +882,7 @@ describe("ComicDramaPage", () => {
     );
     open();
     fireEvent.change(await screen.findByRole("textbox", { name: "分集大纲" }), { target: { value: "新线索" } });
-    await user.click(screen.getByRole("button", { name: "保存漫剧" }));
+    await user.click(screen.getByRole("button", { name: "保存短剧" }));
     await user.click(await screen.findByRole("button", { name: "比较保存版本" }));
     const dialog = within(await screen.findByRole("dialog", { name: "比较保存版本 · v8" }));
     expect(dialog.getByText(/保留本地修改的剧集.*来信/)).toBeVisible();
@@ -548,8 +890,8 @@ describe("ComicDramaPage", () => {
     await user.click(dialog.getByRole("button", { name: "合并到草稿" }));
     expect(saves).toHaveLength(1);
     expect(screen.getByRole("textbox", { name: "分集大纲" })).toHaveValue("新线索");
-    await user.click(screen.getByRole("button", { name: "保存漫剧" }));
-    await screen.findByText("已保存", { selector: ".comic-drama-save-state" });
+    await user.click(screen.getByRole("button", { name: "保存短剧" }));
+    await screen.findByText("已保存", { selector: ".comic-drama-save-state > span" });
     expect(saves[1]).toEqual({
       expectedVersion: 8,
       document: { ...document, episodes: [{ ...first, outline: "新线索" }, secondCut] },
@@ -562,14 +904,14 @@ describe("ComicDramaPage", () => {
     await user.click(await screen.findByRole("button", { name: /打开示例/ }));
     await screen.findByRole("button", { name: "进入单集剧本" });
     await user.type(screen.getByRole("textbox", { name: "分集大纲" }), "我调整了这集");
-    await user.click(screen.getByRole("button", { name: "保存漫剧" }));
+    await user.click(screen.getByRole("button", { name: "保存短剧" }));
     await user.click(await screen.findByRole("button", { name: "比较保存版本" }));
     const comparison = await screen.findByRole("dialog", { name: "比较保存版本 · v2" });
     expect(within(comparison).getByText(/服务器修改/)).toBeInTheDocument();
     expect(within(comparison).getByText(/我调整了这集/)).toBeInTheDocument();
     expect(within(comparison).queryByRole("button", { name: "合并到草稿" })).toBeNull();
     await user.click(within(comparison).getByRole("button", { name: "取消" }));
-    expect(screen.getByRole("button", { name: "保存漫剧" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "保存短剧" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "进入单集剧本" })).toBeEnabled();
   });
 
@@ -585,8 +927,8 @@ describe("ComicDramaPage", () => {
     await user.click(within(dialog).getByRole("button", { name: "校验并预览" }));
     expect(saves).toHaveLength(1);
     await user.click(within(dialog).getByRole("button", { name: "确认并追加场次" }));
-    await user.click(screen.getByRole("button", { name: "保存漫剧" }));
-    await screen.findByText("已保存", { selector: ".comic-drama-save-state" });
+    await user.click(screen.getByRole("button", { name: "保存短剧" }));
+    await screen.findByText("已保存", { selector: ".comic-drama-save-state > span" });
     expect(saves[1]?.document.episodes[0]?.scenes[0]).toEqual(saves[0]?.document.episodes[0]?.scenes[0]);
     expect(saves[1]?.document.episodes[0]?.scenes[1]).toMatchObject({
       title: "第二场：路口",
@@ -610,7 +952,7 @@ describe("ComicDramaPage", () => {
         ]);
       }),
     );
-    open(`/projects/${PROJECT}/comic-drama?view=story`);
+    open(`/drama-studio/${PROJECT}?view=story`);
     expect(await screen.findByText("无法读取章节分析进度")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "重试读取" }));
     const outline = within(screen.getByRole("region", { name: "AI 创作候选" }));
@@ -644,7 +986,7 @@ describe("ComicDramaPage", () => {
         ]),
       ),
     );
-    open(`/projects/${PROJECT}/comic-drama?view=story`);
+    open(`/drama-studio/${PROJECT}?view=story`);
     const outline = within(await screen.findByRole("region", { name: "AI 创作候选" }));
     expect(await outline.findByText("未分析")).toBeVisible();
     expect(outline.queryByText("分析完成")).toBeNull();
@@ -679,7 +1021,7 @@ describe("ComicDramaPage", () => {
       http.get(`${ADDRESS}/chapters/${historical.id}/revisions/1`, () => HttpResponse.json(historical)),
       http.get("/api/v1/settings/media-connections", () => HttpResponse.json({ connections: [], defaults: [] })),
     );
-    open(`/projects/${PROJECT}/comic-drama?view=story&episode=${episode.id}&scene=${scene.id}&shot=${shot.id}`);
+    open(`/drama-studio/${PROJECT}?view=story&episode=${episode.id}&scene=${scene.id}&shot=${shot.id}`);
     const chapterEditor = await screen.findByRole("region", { name: "章节" });
     const text = within(chapterEditor).getByRole("textbox", { name: "故事正文" });
     await user.clear(text);
@@ -707,7 +1049,7 @@ describe("ComicDramaPage", () => {
   it("uses the filtered shot for generation defaults and opens its exact edit placeholder", async () => {
     const firstScene = newScene("白天");
     const secondScene = newScene("深夜");
-    const placed = { ...newShot(firstScene.id), title: "白天近镜", imageVersionId: "placed-version" };
+    const placed = { ...newShot(firstScene.id), title: "白天近镜", videoVersionId: "placed-version" };
     const missing = { ...newShot(secondScene.id), title: "深夜远镜" };
     const episode = {
       ...newEpisode("第一集"),
@@ -717,8 +1059,8 @@ describe("ComicDramaPage", () => {
         clips: [
           {
             shotId: placed.id,
-            kind: "IMAGE" as const,
-            versionId: placed.imageVersionId,
+            kind: "VIDEO" as const,
+            versionId: placed.videoVersionId,
             startMs: 0,
             durationMs: 5000,
             keepAudio: false,
@@ -739,7 +1081,7 @@ describe("ComicDramaPage", () => {
         HttpResponse.json({ durationMs: 5000, frames: 150, fontFamily: "Sans", shots: [] }),
       ),
     );
-    open(`/projects/${PROJECT}/comic-drama?view=shots&episode=${episode.id}&scene=${firstScene.id}&shot=${placed.id}`);
+    open(`/drama-studio/${PROJECT}?view=shots&episode=${episode.id}&scene=${firstScene.id}&shot=${placed.id}`);
     const board = within(await screen.findByRole("region", { name: "分镜" }));
     const media = within(screen.getByRole("region", { name: "镜头生产" }));
     const firstTarget = media.getByRole("checkbox", { name: placed.title });
@@ -783,7 +1125,7 @@ describe("ComicDramaPage", () => {
       document: { style: "", narrationVoice: "", chapters: [latest], episodes: [first, second], references: [] },
     });
     server.use(http.get(`${ADDRESS}/chapters/${historical.id}/revisions/1`, () => HttpResponse.json(historical)));
-    open(`/projects/${PROJECT}/comic-drama?view=story&episode=${first.id}`);
+    open(`/drama-studio/${PROJECT}?view=story&episode=${first.id}`);
     const affected = await screen.findByText("以下剧集仍引用旧版原文（当前 v2）");
     const notice = affected.closest("[data-slot=alert]");
     if (!(notice instanceof HTMLElement)) throw new Error("Affected episode notice unavailable");
@@ -798,7 +1140,7 @@ describe("ComicDramaPage", () => {
     expect(within(dialog).getByRole("button", { name: "更新此引用" })).toBeDisabled();
     await user.click(within(dialog).getByRole("button", { name: "选用整章" }));
     await user.click(within(dialog).getByRole("button", { name: "取消" }));
-    expect(screen.getByRole("button", { name: "保存漫剧" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "保存短剧" })).toBeNull();
     expect(saves).toHaveLength(0);
 
     upgrade = screen.getAllByRole("button", { name: "对比并更新原文引用" })[0];
@@ -815,8 +1157,8 @@ describe("ComicDramaPage", () => {
     expect(within(dialog).getByText("保留场次", { selector: "pre" })).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "更新此引用" }));
     expect(saves).toHaveLength(0);
-    await user.click(screen.getByRole("button", { name: "保存漫剧" }));
-    await screen.findByText("已保存", { selector: ".comic-drama-save-state" });
+    await user.click(screen.getByRole("button", { name: "保存短剧" }));
+    await screen.findByText("已保存", { selector: ".comic-drama-save-state > span" });
     expect(saves[0]?.expectedVersion).toBe(3);
     expect(saves[0]?.document.episodes[0]?.sources).toEqual([
       { ...firstCitation, chapterVersion: 2, start: 4, end: 8 },
@@ -872,7 +1214,7 @@ describe("ComicDramaPage", () => {
         });
       }),
     );
-    open(`/projects/${PROJECT}/comic-drama?view=story&episode=${episode.id}`);
+    open(`/drama-studio/${PROJECT}?view=story&episode=${episode.id}`);
     await user.click(await screen.findByRole("button", { name: "分析此引用范围" }));
     const run = await screen.findByRole("button", { name: "接着分析" });
     expect(screen.getByText("目标片段AＢ", { selector: "blockquote.comic-drama-source-preview" })).toBeInTheDocument();
@@ -899,7 +1241,7 @@ describe("ComicDramaPage", () => {
       }),
     );
     expect(saves).toHaveLength(0);
-    expect(screen.getByRole("button", { name: "保存漫剧" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "保存短剧" })).toBeNull();
   });
 
   it("locates a running analysis of a removed chapter after refresh and from another tab", async () => {
@@ -950,10 +1292,10 @@ describe("ComicDramaPage", () => {
         return HttpResponse.json(active);
       }),
     );
-    open(`/projects/${PROJECT}/comic-drama?view=story&episode=${episode.id}`);
+    open(`/drama-studio/${PROJECT}?view=story&episode=${episode.id}`);
     const activity = { name: "原文分析 · v1 · 5–10" };
     expect(await screen.findByRole("link", activity)).toBeVisible();
-    await user.click(screen.getByRole("tab", { name: "共用素材" }));
+    await user.click(screen.getByRole("button", { name: "共用素材" }));
     const job = await screen.findByRole("link", activity);
     const href = job.getAttribute("href");
     if (!href) throw new Error("Historical analysis route unavailable");
@@ -1052,7 +1394,7 @@ function storyboardFixture(lookNames: string[]) {
 
 describe("comic drama storyboarding", () => {
   function rememberedLocation() {
-    return new URLSearchParams(localStorage.getItem(`agenvas.comic-drama.location.v1/admin/${PROJECT}`) ?? "");
+    return new URLSearchParams(localStorage.getItem(`agenvas.drama-studio.location.v1/admin/${PROJECT}`) ?? "");
   }
 
   it("opens the scene of a linked shot and respects an explicit unassigned scene when adding another shot", async () => {
@@ -1079,7 +1421,7 @@ describe("comic drama storyboarding", () => {
       http.get(`/api/v1/projects/${PROJECT}/canvas`, () => HttpResponse.json({ items: [] })),
       http.get(`/api/v1/projects/${PROJECT}/character-library/links`, () => HttpResponse.json({ items: [] })),
     );
-    open(`/projects/${PROJECT}/comic-drama?view=references&episode=${episode.id}&scene=${first.id}&shot=${prior.id}`);
+    open(`/drama-studio/${PROJECT}?view=references&episode=${episode.id}&scene=${first.id}&shot=${prior.id}`);
     await user.click(await screen.findByRole("radio", { name: /道具 1/ }));
     await user.click(screen.getByRole("button", { name: "1 个镜头" }));
     expect(await screen.findByRole("dialog", { name: /雨伞 \/ 街角站台/ })).toBeVisible();
@@ -1097,7 +1439,7 @@ describe("comic drama storyboarding", () => {
     expect(rememberedLocation().has("scene")).toBe(false);
     expect(editor.getByRole("textbox", { name: "标题" })).toHaveValue(target.title);
     await user.click(board.getByRole("button", { name: "新增镜头" }));
-    await user.click(screen.getByRole("button", { name: "保存漫剧" }));
+    await user.click(screen.getByRole("button", { name: "保存短剧" }));
     await waitFor(() => expect(saves).toHaveLength(1));
     expect(saves[0]?.document.episodes[0]?.shots.map(shot => shot.sceneId)).toEqual([first.id, null, null]);
   });
@@ -1105,7 +1447,7 @@ describe("comic drama storyboarding", () => {
   it("focuses an adopted shot outside both filters and keeps production and new shots in its scene", async () => {
     const { user, open, episode, arrival, manual } = storyboardFixture(["风衣"]);
     const shots = () => useComicDramaDrafts.getState().drafts[`admin/${PROJECT}`]?.document.episodes[0]?.shots;
-    open(`/projects/${PROJECT}/comic-drama?view=shots&episode=${episode.id}&scene=${manual.sceneId}&shot=${manual.id}`);
+    open(`/drama-studio/${PROJECT}?view=shots&episode=${episode.id}&scene=${manual.sceneId}&shot=${manual.id}`);
     const board = within(await screen.findByRole("region", { name: "分镜" }));
     await selectValue(board.getByRole("combobox", { name: "场次" }), manual.sceneId ?? "");
     await selectValue(board.getByRole("combobox", { name: "筛选镜头" }), "READY");
@@ -1178,7 +1520,7 @@ describe("comic drama storyboarding", () => {
         }),
       ),
     );
-    const url = `/projects/${PROJECT}/comic-drama?view=shots`;
+    const url = `/drama-studio/${PROJECT}?view=shots`;
     open(url);
     await selectValue(await screen.findByRole("combobox", { name: "AI 分镜范围" }), arrival.id);
     await user.click(screen.getByRole("button", { name: "AI 生成分镜" }));
@@ -1194,9 +1536,9 @@ describe("comic drama storyboarding", () => {
     await user.click(review.getByRole("button", { name: "添加 1 个镜头" }));
     expect(screen.getByRole("textbox", { name: "标题" })).toHaveValue(candidate.title);
     expect(saves).toHaveLength(0);
-    await user.click(screen.getByRole("button", { name: "保存漫剧" }));
+    await user.click(screen.getByRole("button", { name: "保存短剧" }));
     await waitFor(() => expect(saves).toHaveLength(1));
-    await waitFor(() => expect(screen.getByRole("button", { name: "保存漫剧" })).toBeDisabled());
+    await waitFor(() => expect(screen.queryByRole("button", { name: "保存短剧" })).toBeNull());
     const saved = saves[0]?.document.episodes[0];
     expect(saved?.shots).toHaveLength(2);
     expect(saved?.shots[0]).toEqual(manual);
@@ -1221,13 +1563,13 @@ describe("comic drama storyboarding", () => {
 
   it("cancels without edits, splits only the selected scene, then adds references without replacing manual work", async () => {
     const { user, open, saves, episode, other, line, arrival, manual } = storyboardFixture(["风衣", "雨衣"]);
-    open(`/projects/${PROJECT}/comic-drama?view=script`);
+    open(`/drama-studio/${PROJECT}?view=script`);
     const auto = await screen.findByRole("button", { name: "自动分镜" });
     await user.click(auto);
     const first = within(await screen.findByRole("dialog", { name: "自动分镜 · 雨夜" }));
     expect(await first.findByRole("checkbox", { name: /云层压低/ })).toBeChecked();
     await user.click(first.getByRole("button", { name: "取消" }));
-    expect(screen.getByRole("button", { name: "保存漫剧" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "保存短剧" })).toBeNull();
     await user.click(auto);
     const plan = within(await screen.findByRole("dialog", { name: "自动分镜 · 雨夜" }));
     await selectValue(plan.getByRole("combobox", { name: "选择场次" }), arrival.id);
@@ -1250,7 +1592,7 @@ describe("comic drama storyboarding", () => {
     await user.click(matches.getByRole("button", { name: "应用到 1 个镜头" }));
     expect(within(screen.getByRole("region", { name: "镜头" })).getByText("待复核")).toBeVisible();
     expect(saves).toHaveLength(0);
-    await user.click(screen.getByRole("button", { name: "保存漫剧" }));
+    await user.click(screen.getByRole("button", { name: "保存短剧" }));
     await waitFor(() => expect(saves).toHaveLength(1));
     const saved = saves[0]?.document.episodes[0];
     expect(saved?.scenes).toEqual(episode.scenes);

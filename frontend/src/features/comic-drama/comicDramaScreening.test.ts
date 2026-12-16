@@ -57,7 +57,7 @@ describe("comic drama screening decisions", () => {
     expect(() => adoptResult(revised, document, moved.id, result("VIDEO"))).toThrow();
   });
 
-  it("deduplicates versions, leaves an approved shot intact when rejecting an alternative, and retains edit clips", () => {
+  it("deduplicates versions, leaves an approved shot intact when rejecting an alternative, and keeps reference images off the video timeline", () => {
     const { episode, document, shot, result } = sample();
     const approved = result("KEYFRAME");
     const alternative = result("KEYFRAME");
@@ -92,7 +92,7 @@ describe("comic drama screening decisions", () => {
     );
     expect(pendingReviewShots(rejected.episodes[0]!)).toEqual(new Set([shot.id]));
     expect(rejected.episodes[0]?.shots[0]?.imageVersionId).toBeNull();
-    expect(rejected.episodes[0]?.edit?.clips[0]?.versionId).toBe(approved.resultVersionId);
+    expect(rejected.episodes[0]?.edit?.clips).toEqual([]);
     expect(rejected.episodes[0]?.reviews?.map(review => review.reason)).toEqual(["", "色调不同", "视线错位"]);
   });
 

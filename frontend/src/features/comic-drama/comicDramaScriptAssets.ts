@@ -3,7 +3,7 @@ import type { ComicDramaEpisode, ComicDramaReference, ComicDramaScene } from "@/
 
 // A heading or an explicit list can supply names. Keep the source in the editable script.
 export const SCENE_HEADING =
-  /^(?:第[\d零〇一二三四五六七八九十百千两]+场|(?:场次|场景|scene)\s*[\d零〇一二三四五六七八九十百千两]+|(?:INT\.?\s*\/\s*EXT\.?|INT\.|EXT\.|I\/E\.))(?=$|[\s：:、.\-—])/iu;
+  /^(?:第[\d零〇一二三四五六七八九十百千两]+场|(?:场次|场景|scene|シーン|сцена)\s*[\d零〇一二三四五六七八九十百千两]+|(?:INT\.?\s*\/\s*EXT\.?|INT\.|EXT\.|I\/E\.))(?=$|[\s：:、.\-—])/iu;
 const ASSET_LABELS = {
   CHARACTER: /^(?:人物|角色|出场人物|cast|characters?|登場人物|персонажи)$/iu,
   SCENE: /^(?:地点|场景|location|場所|локация)$/iu,

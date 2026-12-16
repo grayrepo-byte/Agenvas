@@ -99,7 +99,7 @@ import { MediaReferenceSourceMenu } from "./MediaReferenceSourceMenu";
 import { activeWorkflowMediaFields, workflowDefinition, workflowDraftValues } from "./workflowDraft";
 import { EditorFeedbackRow } from "./EditorFeedbackRow";
 import { VoiceLibrary } from "./VoiceLibrary";
-import { readContentText } from "./artifactContent";
+import { readContentText } from "@/shared/media/artifactContent";
 import { fieldsFromMediaDraft, useMediaDraftSession, useMediaDraftSessionLifecycle } from "./useMediaDraftSession";
 import {
   MEDIA_TASK_REFRESH_INTERVAL_MS,
@@ -111,7 +111,7 @@ import {
   isAudioTrimTask,
 } from "./mediaTaskState";
 import { taskErrorDetail } from "./taskErrorMessages";
-import { getVoiceDisplayName, VOICES } from "./voiceCatalog";
+import { getVoiceDisplayName, VOICES } from "@/shared/media/voiceCatalog";
 import {
   ASPECT_RATIO_OPTIONS,
   VIDEO_ASPECT_RATIO_OPTIONS,

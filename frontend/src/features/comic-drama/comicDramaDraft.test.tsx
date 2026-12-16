@@ -11,6 +11,8 @@ import {
   compareEpisodeDraft,
   newChapter,
   newEpisode,
+  newLine,
+  withLineKind,
   newScene,
   newShot,
   removeLine,
@@ -19,6 +21,21 @@ import {
   withScriptScenes,
 } from "./comicDramaDraft";
 import { orderedScriptRows, readPastedDramaScript } from "./comicDramaScriptImport";
+
+it("releases a role-specific voice when turning a line into narration but keeps the previous take for review", () => {
+  const selected = {
+    ...newLine(),
+    speaker: "周舟",
+    voice: "cast",
+    text: "下船了。",
+    audioVersionId: "old",
+    audioBasis: "before",
+  };
+  expect(withLineKind(selected, "DIALOGUE")).toBe(selected);
+  const narration = withLineKind(selected, "NARRATION");
+  expect(narration).toEqual({ ...selected, speaker: "", voice: "", kind: "NARRATION" });
+  expect(withLineKind({ ...narration, voice: "reader" }, "DIALOGUE").voice).toBe("");
+});
 
 describe("episode draft conflicts", () => {
   const first = newEpisode("上集");
@@ -172,6 +189,26 @@ describe("Comic drama script edits", () => {
       const appended = appendSceneLine(imported);
       expect(orderedScriptRows(appended)).toEqual([...orderedScriptRows(imported), appended.lines[1]]);
     }
+  });
+
+  it("updates verbatim subtitles after a rewrite without overwriting a manual translation", () => {
+    const scenes = readPastedDramaScript("第一场：渡口\n林汐：看！\n林汐：是他。", "渡口");
+    const first = scenes[0]!;
+    const captions = first.lines.map((line, i) => ({
+      id: line.id,
+      text: i === 0 ? line.text : "There he is.",
+      startMs: i * 500,
+      endMs: i * 500 + 440,
+    }));
+    const episode = { ...newEpisode(), scenes, edit: { clips: [], captions, musicVersionId: null, musicVolume: 0.2 } };
+    const corrected = {
+      ...first,
+      lines: first.lines.map((line, i) => ({ ...line, text: i === 0 ? "你看！" : "他回来了。" })),
+    };
+    expect(withScriptScenes(episode, [corrected]).edit?.captions.map(cue => cue.text)).toEqual([
+      "你看！",
+      "There he is.",
+    ]);
   });
 
   it("removes only corrections for deleted lines when deleting dialogue, deleting a scene or rewriting it", () => {

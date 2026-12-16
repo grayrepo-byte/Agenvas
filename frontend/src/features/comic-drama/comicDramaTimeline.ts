@@ -3,9 +3,9 @@ import type {
   VideoCompositionPreview,
   VideoCompositionRequest,
 } from "@/shared/api/client";
-import type { ComicDramaEpisode } from "@/shared/api/comicDrama";
+import type { ComicDramaEpisode, DramaSettings } from "@/shared/api/comicDrama";
 import { t } from "@/shared/i18n";
-import { COMPOSITION_FPS, frameTimeMs } from "../canvas/compositionTimeline";
+import { COMPOSITION_FPS, frameTimeMs } from "@/shared/media/compositionTimeline";
 import { moveItem, type DramaClip, type DramaEdit, type DramaLine } from "./comicDramaDraft";
 import { audioBasis } from "./ComicDramaScript";
 import { videoDialogueBasis, visualNeedsReview } from "./ComicDramaShots";
@@ -14,21 +14,18 @@ export const EMPTY_EDIT: DramaEdit = { clips: [], musicVersionId: null, musicVol
 export type DramaResolution = VideoCompositionCapabilities["resolutions"][number];
 export const DEFAULT_DRAMA_RESOLUTION: DramaResolution = "720P";
 
-export function clipForShot(
-  shot: ComicDramaEpisode["shots"][number],
-  kind: DramaClip["kind"],
-  existing?: DramaClip,
-): DramaClip | undefined {
-  const versionId = kind === "IMAGE" ? shot.imageVersionId : shot.videoVersionId;
+export function clipForShot(shot: ComicDramaEpisode["shots"][number], existing?: DramaClip): DramaClip | undefined {
+  const versionId = shot.videoVersionId;
   if (!versionId) return undefined;
   if (existing?.versionId === versionId) return existing;
   return {
     shotId: shot.id,
-    kind,
+    kind: "VIDEO",
     versionId,
     startMs: 0,
     durationMs: existing?.durationMs ?? shot.durationMs,
-    keepAudio: kind === "VIDEO" && (existing?.keepAudio ?? false),
+    keepAudio: existing?.keepAudio ?? !!shot.videoDialogueBasis,
+    speed: existing?.speed ?? 1,
   };
 }
 
@@ -36,9 +33,7 @@ export function assembleDramaClips(episode: ComicDramaEpisode): DramaClip[] {
   const current = new Map(episode.edit?.clips.map(clip => [clip.shotId, clip]));
   return episode.shots.flatMap(shot => {
     const existing = current.get(shot.id);
-    const clip =
-      (existing && clipForShot(shot, existing.kind, existing)) ||
-      clipForShot(shot, shot.videoVersionId ? "VIDEO" : "IMAGE", existing);
+    const clip = clipForShot(shot, existing);
     return clip ? [clip] : [];
   });
 }
@@ -77,6 +72,7 @@ export function analyzeDramaComposition(
   narrationVoice: string,
   style: string,
   resolution: DramaResolution = DEFAULT_DRAMA_RESOLUTION,
+  aspectRatio: DramaSettings["aspectRatio"] = "16:9",
 ) {
   const edit = episode.edit ?? EMPTY_EDIT;
   const shotLookup = new Map(episode.shots.map(shot => [shot.id, shot]));
@@ -90,7 +86,7 @@ export function analyzeDramaComposition(
   });
   const staleClips = edit.clips.filter(clip => {
     const shot = shotLookup.get(clip.shotId);
-    return !shot || (clip.kind === "IMAGE" ? shot.imageVersionId : shot.videoVersionId) !== clip.versionId;
+    return !shot || shot.videoVersionId !== clip.versionId;
   });
   const staleNativeVoices = edit.clips.flatMap(clip => {
     const shot = shotLookup.get(clip.shotId);
@@ -123,13 +119,13 @@ export function analyzeDramaComposition(
     });
     orderedLines.push(lines);
     return {
-      ...(clip.kind === "IMAGE" ? { imageVersionId: clip.versionId } : { videoVersionId: clip.versionId }),
+      videoVersionId: clip.versionId,
       keepAudio: clip.keepAudio,
       ...(requireOriginalAudio ? { requireOriginalAudio } : {}),
       allowDialogueCarry: true,
       sourceStartMs: clip.startMs,
       durationMs: clip.durationMs,
-      speed: 1,
+      speed: clip.speed ?? 1,
       fadeMs: 0,
       lines: lines.flatMap(line => (line.audioVersionId ? [{ audioVersionId: line.audioVersionId }] : [])),
     };
@@ -144,7 +140,7 @@ export function analyzeDramaComposition(
         .slice(0, 160)
         .replace(/[\uD800-\uDBFF]$/u, "") || t("comicDrama.untitledEpisode"),
     originalAudioMode: "MUTE",
-    output: { resolution, aspectRatio: "9:16" },
+    output: { resolution, aspectRatio },
     shots,
     ...(edit.musicVersionId
       ? { music: { audioVersionId: edit.musicVersionId, sourceStartMs: 0, volume: edit.musicVolume } }
@@ -162,8 +158,8 @@ export function analyzeDramaComposition(
   };
 }
 
-export function clipFrames(durationMs: number) {
-  return Math.floor((durationMs * COMPOSITION_FPS) / 1000);
+export function clipFrames(durationMs: number, speed = 1) {
+  return Math.floor((durationMs * COMPOSITION_FPS) / (1000 * speed));
 }
 
 /** Export requires every shot. Missing clips reserve their storyboard time, but only assembled
@@ -177,7 +173,7 @@ export function dramaDeliveryBudget(
   const shots = episode.shots.length;
   const shotIds = new Set(episode.shots.map(shot => shot.id));
   const previewFrames = edit.clips.reduce(
-    (sum, clip) => sum + (shotIds.has(clip.shotId) ? clipFrames(clip.durationMs) : 0),
+    (sum, clip) => sum + (shotIds.has(clip.shotId) ? clipFrames(clip.durationMs, clip.speed) : 0),
     0,
   );
   const frames = planInput.missingPictures.reduce((sum, shot) => sum + clipFrames(shot.durationMs), previewFrames);
@@ -203,6 +199,69 @@ export function dramaDeliveryBudget(
     exceeded: overShots || overLines || overSubtitles || overDuration,
     previewExceeded: edit.clips.length > limits.maxShots || overLines || previewFrames > limits.maxFrames,
   };
+}
+
+/** Keep embedded dialogue anchored to source time while cutting. A free subtitle has
+ * its own identity and stays on the master timeline. Dubbing follows the voice plan. */
+export function moveNativeCaptions(before: ComicDramaEpisode, after: ComicDramaEpisode): ComicDramaEpisode {
+  const previous = before.edit;
+  const edit = after.edit;
+  if (!previous?.captions.length || !edit?.captions.length || previous.clips === edit.clips) return after;
+  function windows(episode: ComicDramaEpisode) {
+    const linked = new Map<string, { start: number; end: number; clip: DramaClip }>();
+    const lines = episodeLineMap(episode);
+    const seen = new Set<string>();
+    for (const { shot, clip, start, end } of dramaTimeline(episode)) {
+      if (!clip) continue;
+      for (const id of shot.lineIds) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+        if (!clip.keepAudio || lines.get(id)?.audioVersionId) continue;
+        linked.set(id, { start: Math.floor(start), end: Math.floor(end), clip });
+      }
+    }
+    return linked;
+  }
+  const from = windows(before),
+    to = windows(after);
+  const earlier = new Map(previous.captions.map(cue => [cue.id, cue]));
+  let touched = false;
+  const captions = edit.captions.map(cue => {
+    const anchor = from.get(cue.id),
+      target = to.get(cue.id),
+      saved = earlier.get(cue.id);
+    if (
+      !anchor ||
+      !target ||
+      cue.startMs !== saved?.startMs ||
+      cue.endMs !== saved.endMs ||
+      cue.startMs < anchor.start ||
+      cue.endMs > anchor.end ||
+      target.end <= target.start
+    )
+      return cue;
+    const at = (time: number) => {
+      if (anchor.clip.shotId !== target.clip.shotId || anchor.clip.versionId !== target.clip.versionId) {
+        return (
+          target.start + Math.round(((time - anchor.start) * (target.end - target.start)) / (anchor.end - anchor.start))
+        );
+      }
+      const source = anchor.clip.startMs + (time - anchor.start) * (anchor.clip.speed ?? 1);
+      return target.start + Math.round((source - target.clip.startMs) / (target.clip.speed ?? 1));
+    };
+    // A trim can remove the original cue entirely. Keep a readable in-shot cue for the
+    // remaining dialogue. The renderer will still check whether the sound exists.
+    let startMs = Math.max(target.start, at(cue.startMs));
+    let endMs = Math.min(target.end, at(cue.endMs));
+    if (endMs <= startMs) {
+      startMs = target.start;
+      endMs = target.end;
+    }
+    if (startMs === cue.startMs && endMs === cue.endMs) return cue;
+    touched = true;
+    return { ...cue, startMs, endMs };
+  });
+  return touched ? { ...after, edit: { ...edit, captions } } : after;
 }
 
 export function captionTiming(
@@ -251,7 +310,7 @@ export function dramaTimeline(episode: ComicDramaEpisode) {
     const shot = shotsById.get(id);
     if (!shot) return [];
     const clip = clipsByShot.get(id);
-    const frames = clipFrames(clip?.durationMs ?? shot.durationMs);
+    const frames = clipFrames(clip?.durationMs ?? shot.durationMs, clip?.speed);
     const start = frameTimeMs(frame);
     frame += frames;
     return [{ shot, clip, start, end: frameTimeMs(frame) }];

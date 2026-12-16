@@ -34,6 +34,7 @@
     "test:reference-catalog": "node e2e/reference-catalog-browser.mjs",
     "test:agent-chat-layout": "node e2e/agent-chat-browser.mjs",
     "test:director-workbench": "node e2e/director-workbench-browser.mjs",
+    "test:comic-drama": "node e2e/comic-drama-browser.mjs",
     "test:storyboard-workbench": "node e2e/storyboard-workbench-browser.mjs",
     "test:agent-workspace": "node e2e/agent-workspace-browser.mjs",
     "test:mcp-settings": "node e2e/mcp-settings-browser.mjs",
@@ -46,6 +47,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@noble/hashes": "2.5.0",
     "@phosphor-icons/react": "2.1.10",
     "@shadcn/react": "0.3.1",
     "@tanstack/react-query": "5.103.2",

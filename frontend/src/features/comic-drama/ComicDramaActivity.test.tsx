@@ -11,7 +11,7 @@ import { server } from "@/test/server";
 import { ComicDramaActivity } from "./ComicDramaActivity";
 import { newEpisode, newLine, newScene, newShot } from "./comicDramaDraft";
 
-const ADDRESS = "/api/v1/projects/active/comic-drama/operations";
+const ADDRESS = "/api/v1/drama-studio/active/operations";
 const current = newEpisode("前集");
 const line = { ...newLine(), speaker: "安然", text: "到了。" };
 const scene = { ...newScene("车站"), lines: [line] };

@@ -3,9 +3,72 @@ import { newEpisode } from "./comicDramaDraft";
 import { missingScriptAssets } from "./comicDramaScriptAssets";
 import { planComicDramaShots } from "./comicDramaAutoShots";
 import { createShotMatcher } from "./comicDramaMatching";
-import { orderedScriptRows, readPastedDramaScript } from "./comicDramaScriptImport";
+import {
+  editableScriptRows,
+  editActionRows,
+  orderedScriptRows,
+  readPastedDramaScript,
+  screenplaySections,
+} from "./comicDramaScriptImport";
 
 describe("Import an existing comic drama script", () => {
+  it("keeps editable action beats between the same dialogue lines when new rows are inserted and cleared", () => {
+    const input = "灯光亮起。\n甲：回头。\n她收起船票。\n乙：我听见了。\n旁白：风停了。\n远处传来汽笛。";
+    const [scene] = readPastedDramaScript(input, "场景");
+    if (!scene) throw new Error("Expected a scene");
+    expect(editableScriptRows(scene).map(row => row.text)).toEqual([
+      "灯光亮起。",
+      "回头。",
+      "她收起船票。",
+      "我听见了。",
+      "风停了。",
+      "远处传来汽笛。",
+    ]);
+    const inserted = editActionRows(scene, 1, "她收起船票。\n汽笛又响了。");
+    expect(inserted.lines).toBe(scene.lines);
+    expect(inserted.actionRowsBeforeLines).toEqual([1, 3, 3]);
+    expect(orderedScriptRows(inserted)).toEqual([
+      "灯光亮起。",
+      scene.lines[0],
+      "她收起船票。",
+      "汽笛又响了。",
+      scene.lines[1],
+      scene.lines[2],
+      "远处传来汽笛。",
+    ]);
+    const cleared = editActionRows(inserted, 1, "");
+    expect(cleared.actionRowsBeforeLines).toEqual([1, 2, 2]);
+    expect(editableScriptRows(cleared)[2]).toEqual({ slot: 1, text: "" });
+    const ending = editActionRows(cleared, 3, "渡船驶来。\n天亮了。");
+    expect(ending.actionRowsBeforeLines).toEqual([1, 2, 2]);
+    expect(ending.action).toBe("灯光亮起。\n\n渡船驶来。\n天亮了。");
+  });
+  it("keeps a season preface and understands explicit multilingual episode headings", () => {
+    const input = [
+      "全剧为水墨风格。",
+      "人物：林汐、阿齐",
+      "## 第 1 集：码头",
+      "第一场 港口",
+      "林汐：第一集的结尾在哪里？",
+      "第一集的结尾在这里。",
+      "EP. 02 - Departure",
+      "INT. STATION",
+      "Bob: In episode 2 we leave.",
+      "第3話 駅",
+      "シーン1 駅",
+      "Серия 4. Мост",
+      "Сцена 2. Вечер",
+    ].join("\r\n");
+    const parsed = screenplaySections(input);
+    expect(parsed.intro).toBe("全剧为水墨风格。\n人物：林汐、阿齐");
+    expect(parsed.sections.map(item => item.name)).toEqual(["码头", "Departure", "駅", "Мост"]);
+    expect(parsed.sections[0]?.body).toBe("第一场 港口\n林汐：第一集的结尾在哪里？\n第一集的结尾在这里。");
+    expect(parsed.sections[1]?.body).toContain("Bob: In episode 2 we leave.");
+    const extra = screenplaySections("第一场 雨夜\n林汐：谁？\n第一集 开始\n车来了。");
+    expect(extra.intro).toBe("");
+    expect(extra.sections[0]?.body).toBe("第一场 雨夜\n林汐：谁？\n车来了。");
+  });
+
   it("splits explicit Chinese and screenplay headings and preserves actions verbatim", () => {
     const source = [
       "## 第一场：旧车站",

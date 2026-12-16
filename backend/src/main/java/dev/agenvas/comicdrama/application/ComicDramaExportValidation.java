@@ -65,8 +65,7 @@ final class ComicDramaExportValidation {
             if (source == null || !seen.add(clip.shotId()) || !(target instanceof ObjectNode settings))
                 throw invalid("edit.clips");
             verifyVisual(source, clip, settings, episode, style, mapper);
-            if (clip.kind() == ComicDramaWorkspace.VisualKind.VIDEO)
-                verifyVideoDialogue(source, clip.keepAudio(), lines, mapper);
+            verifyVideoDialogue(source, clip.keepAudio(), lines, mapper);
             var dialogue = dialogue(source, lines, borrowed, narrationVoice, mapper);
             if (dialogue.requiresOriginalAudio() && !clip.keepAudio())
                 throw invalid("edit.dialogue");
@@ -94,7 +93,8 @@ final class ComicDramaExportValidation {
                 manual.addObject().put("text", srtText(caption.text())).put("startMs", caption.startMs())
                         .put("endMs", caption.endMs());
         }
-        return new Verified(confirmed, new DialogueCaptions(burnCaptions, automatic));
+        return new Verified(confirmed,
+                new DialogueCaptions(burnCaptions, automatic, edit.musicVersionId() != null && edit.smartMix()));
     }
 
     private static String srtText(String text) {
@@ -105,16 +105,15 @@ final class ComicDramaExportValidation {
 
     private static void verifyVisual(Shot source, Clip clip, JsonNode target, Episode episode, String style,
             ObjectMapper mapper) {
-        boolean still = clip.kind() == ComicDramaWorkspace.VisualKind.IMAGE;
-        UUID selection = still ? source.imageVersionId() : source.videoVersionId();
-        if (!clip.versionId().equals(selection)
+        if (clip.kind() != ComicDramaWorkspace.VisualKind.VIDEO || target.has("imageVersionId")
+                || !clip.versionId().equals(source.videoVersionId())
                 || !ComicDramaAppearance.matches(source, episode, style, clip.kind(), mapper))
             throw invalid("edit.visualReview");
-        if (!clip.versionId().toString().equals(target.path(still ? "imageVersionId" : "videoVersionId").asText())
+        if (!clip.versionId().toString().equals(target.path("videoVersionId").asText())
                 || clip.startMs() != target.path("sourceStartMs").asInt(0)
                 || clip.durationMs() != target.path("durationMs").asInt(-1)
                 || clip.keepAudio() != target.path("keepAudio").asBoolean(false)
-                || target.path("speed").asDouble(1) != 1 || target.path("fadeMs").asInt(0) != 0)
+                || target.path("speed").asDouble(1) != clip.rate() || target.path("fadeMs").asInt(0) != 0)
             throw invalid("edit.clips");
     }
 

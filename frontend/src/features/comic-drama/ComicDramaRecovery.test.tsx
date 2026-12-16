@@ -63,7 +63,7 @@ describe("local draft recovery", () => {
   });
   it("reads the exact historical base and keeps the old backup if the replacement could not be written", async () => {
     const base = { version: 4, document: { ...saved.document, style: "day" } };
-    server.use(http.get("/api/v1/projects/series/comic-drama/revisions/4", () => HttpResponse.json(base)));
+    server.use(http.get("/api/v1/drama-studio/series/revisions/4", () => HttpResponse.json(base)));
     vi.mocked(readBackups).mockResolvedValue([{ ...copy, baseVersion: 4 }]);
     vi.mocked(backupDraft).mockRejectedValue(new Error("quota"));
     const onRecover = open();

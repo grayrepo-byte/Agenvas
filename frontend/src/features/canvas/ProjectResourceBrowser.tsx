@@ -19,7 +19,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "..
 import { Field, FieldGroup, FieldLabel } from "../../shared/ui/primitives/field";
 import { Input } from "../../shared/ui/primitives/input";
 import { KIND_LABELS, MAX_LIBRARY_NAME_LENGTH } from "../library/libraryLabels";
-import { readContentText } from "./artifactContent";
+import { readContentText } from "@/shared/media/artifactContent";
 import { saveCanvasCommands } from "./canvasAcknowledgement";
 import { MediaPreviewDialog } from "./MediaPreviewDialog";
 import {

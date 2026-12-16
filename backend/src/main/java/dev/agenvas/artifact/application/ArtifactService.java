@@ -617,6 +617,37 @@ public class ArtifactService {
                 .orElseThrow(this::notFound);
     }
 
+    /** Validate a season worth of immutable references with one project-scoped lookup.
+     * Missing and cross-project IDs are indistinguishable, as in requireVersionById. */
+    @Transactional(readOnly = true)
+    public Map<UUID, Artifact.Kind> requireVersionKinds(UUID ownerId, UUID projectId, Set<UUID> ids) {
+        if (ids.isEmpty())
+            return Map.of();
+        projects.get(ownerId, projectId);
+        var targets = artifacts.findVersionTargets(projectId, ids);
+        if (targets.size() != ids.size())
+            throw notFound();
+        var result = new HashMap<UUID, Artifact.Kind>();
+        targets.forEach((id, target) -> result.put(id, target.kind()));
+        return Map.copyOf(result);
+    }
+
+    /** The editor needs the exact pinned files, never a resource's mutable default. */
+    @Transactional(readOnly = true)
+    public Map<UUID, UUID> requireMediaAssets(UUID ownerId, UUID projectId, Set<UUID> ids, Artifact.Kind kind) {
+        if (ids.isEmpty())
+            return Map.of();
+        if (kind == Artifact.Kind.TEXT || requireVersionKinds(ownerId, projectId, ids).values().stream()
+                .anyMatch(found -> found != kind))
+            throw notFound();
+        var versions = artifacts.findVersions(ownerId, projectId, ids);
+        if (versions.size() != ids.size())
+            throw notFound();
+        var result = new HashMap<UUID, UUID>();
+        versions.forEach((id, version) -> result.put(id, UUID.fromString(version.content().path("assetId").asText())));
+        return Map.copyOf(result);
+    }
+
     /** Resolves an exact media version within the authenticated project, never a mutable default. */
     @Transactional(readOnly = true)
     public ArtifactVersion requireMediaVersionForTask(UUID ownerId, UUID projectId, UUID versionId,

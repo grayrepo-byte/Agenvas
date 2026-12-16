@@ -154,7 +154,7 @@ function activityLabel(operation: ComicDramaOperation, document: ComicDramaDocum
   const episode = document.episodes.find(item => item.id === operation.episodeId);
   const title = episode?.title || t(operation.episodeId ? "comicDrama.untitledEpisode" : "comicDrama.story");
   const label = operation.episodeId ? `${title} · ${t(KINDS[operation.kind])}` : title;
-  if (operation.kind === "KEYFRAME" || operation.kind === "VIDEO") {
+  if (operation.kind === "KEYFRAME" || operation.kind === "VIDEO" || operation.kind === "STORYBOARD") {
     const index = episode?.shots.findIndex(shot => shot.id === operation.targetId) ?? -1;
     const shot = episode?.shots[index];
     return shot ? `${label} · ${index + 1}. ${shot.title}` : label;
@@ -185,7 +185,12 @@ function destination(
   if (episodeId) params.set("episode", episodeId);
   if (!operation.targetId) return params;
   const episode = document.episodes.find(item => item.id === operation.episodeId);
-  if (operation.kind === "KEYFRAME" || operation.kind === "VIDEO") params.set("shot", operation.targetId);
+  if (
+    operation.kind === "KEYFRAME" ||
+    operation.kind === "VIDEO" ||
+    (operation.kind === "STORYBOARD" && episode?.shots.some(shot => shot.id === operation.targetId))
+  )
+    params.set("shot", operation.targetId);
   if (operation.kind === "SCRIPT" || operation.kind === "STORYBOARD") {
     const scene = episode?.scenes.find(
       item => item.id === operation.targetId || item.lines.some(line => line.id === operation.targetId),

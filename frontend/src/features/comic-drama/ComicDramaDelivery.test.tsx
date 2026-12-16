@@ -14,15 +14,17 @@ import {
   deliveryPending,
   loadDeliverySnapshots,
   readDeliveryArchive,
+  readFilmMarkers,
   type DeliveryEntry,
 } from "./comicDramaDeliveryStatus";
+import { filmChapters, filmTime } from "./filmChapters";
 import { downloadSeason } from "./comicDramaDeliveryPackage";
 import { newEpisode, newLine, newScene, newShot } from "./comicDramaDraft";
 import { EMPTY_EDIT, assembleDramaClips } from "./comicDramaTimeline";
 
 const project = "/api/v1/projects/project";
-const operations = project + "/comic-drama/operations";
-const revision = project + "/comic-drama/revisions/3";
+const operations = "/api/v1/drama-studio/project/operations";
+const revision = "/api/v1/drama-studio/project/revisions/3";
 const signal = () => new AbortController().signal;
 const stamp = "2026-12-10T00:00:00Z";
 
@@ -34,7 +36,7 @@ function episode(id: string) {
     title: "=2+3",
     description: "镜头,向右",
     lineIds: [line.id],
-    imageVersionId: "image",
+    videoVersionId: "image",
   };
   const item = { ...newEpisode("末班车 " + id), id, scenes: [scene], shots: [shot] };
   return {
@@ -91,6 +93,11 @@ function fixtures(document: ComicDramaDocument) {
               parameters: {
                 videoComposition: {
                   durationMs: 5000,
+                  shots:
+                    params.id === "legacy"
+                      ? undefined
+                      : [{ videoVersionId: "image", timelineStartMs: 0, durationMs: 5000 }],
+                  ...(params.id === "legacy" ? {} : { burnCaptions: params.id === "burned" }),
                   output: { resolution: "1080P" },
                   subtitles: params.id === "silent" ? [] : [{ startMs: 150, endMs: 850, text: "成片原始字幕" }],
                 },
@@ -202,7 +209,7 @@ describe("episode delivery versions", () => {
     draft.episodes[1]!.edit!.captions[0]!.text = "改过";
     draft.budgets = [{ episodeId: "a", currency: "CNY", amount: "100" }];
     const first = draft.episodes[0]!;
-    first.shots[0]!.videoVersionId = "unused-alternative";
+    first.shots[0]!.imageVersionId = "unused-alternative";
     first.reviews = [
       {
         id: "note",
@@ -225,7 +232,7 @@ describe("episode delivery versions", () => {
     ]);
     expect(deliveryLabel(entries.get("a"))).toBe("已导出 v3");
     expect(deliveryLabel(entries.get("b"))).toContain("需重新导出");
-    first.shots[0]!.imageVersionId = "replacement";
+    first.shots[0]!.videoVersionId = "replacement";
     expect(deliveryEntries(draft, saved).get("a")?.state).toBe("OUTDATED");
     await loadDeliverySnapshots("project", ids, signal(), saved);
     expect(read).toHaveBeenCalledTimes(1);
@@ -253,7 +260,48 @@ describe("episode delivery versions", () => {
     changed.add(basis());
     item.edit!.musicVolume = 0.45;
     changed.add(basis());
-    expect(changed.size).toBe(8);
+    item.edit!.smartMix = true;
+    changed.add(basis());
+    expect(changed.size).toBe(9);
+  });
+
+  it("keeps older formats downloadable but out of the current season package and playlist", async () => {
+    const document = season("a", "b");
+    fixtures(document);
+    const format = { resolution: "1080P", burnCaptions: false } as const;
+    server.use(
+      http.get(operations, () =>
+        HttpResponse.json([
+          { ...receipt("a"), exportSettings: format },
+          { ...receipt("b"), exportSettings: { ...format, resolution: "720P" } },
+        ]),
+      ),
+    );
+    const snapshots = await loadDeliverySnapshots("project", ["a", "b"], signal());
+    expect(deliveryEntries(document, snapshots, format).get("a")?.state).toBe("CURRENT");
+    expect(deliveryEntries(document, snapshots, format).get("b")).toMatchObject({
+      state: "OUTDATED",
+      operation: { resultAssetId: "asset-b" },
+    });
+    expect(deliveryEntries(document, snapshots, { ...format, burnCaptions: true }).get("a")?.state).toBe("OUTDATED");
+    expect(deliveryEntries(document, snapshots).get("b")?.state).toBe("CURRENT");
+  });
+
+  it("shows only sidecar captions in the native player, retaining SRTs for burned-in exports", async () => {
+    fixtures(season("a", "burned", "legacy", "silent"));
+    const read = (id: string) => readDeliveryArchive("project", id, "video-" + id, "asset-" + id);
+    const sidecar = await read("a");
+    expect(sidecar.vtt).toBe("WEBVTT\n\n00:00:00.150 --> 00:00:00.850\n成片原始字幕\n\n");
+    expect(sidecar.srt).toContain("00:00:00,150 --> 00:00:00,850");
+    for (const id of ["burned", "legacy"]) {
+      expect(await read(id)).toMatchObject({ vtt: null, srt: sidecar.srt });
+    }
+    expect(await read("silent")).toMatchObject({ vtt: null, srt: null, cues: [], shots: [{ versionId: "image" }] });
+    expect(await read("burned")).toMatchObject({
+      shots: [{ kind: "VIDEO", versionId: "image", startMs: 0, durationMs: 5000 }],
+      cues: [{ startMs: 150, endMs: 850, text: "成片原始字幕" }],
+    });
+    expect((await read("legacy")).shots).toEqual([]);
   });
 
   it("does not accept mismatched archival metadata, or silently fall back to current captions", async () => {
@@ -262,6 +310,68 @@ describe("episode delivery versions", () => {
     await expect(readDeliveryArchive("project", "a", "video-a", "asset-later")).rejects.toThrow();
     server.use(http.get(revision, () => HttpResponse.json({ version: 4, document: season("a") })));
     await expect(loadDeliverySnapshots("project", ["a"], signal())).rejects.toThrow("无法核对成片版本");
+  });
+});
+
+describe("reviewing an exported episode", () => {
+  const video = { videoVersionId: "moving", timelineStartMs: 0, durationMs: 1066 };
+  const image = { videoVersionId: "image", timelineStartMs: 1066, durationMs: 2066 };
+
+  it("maps the archived render order back to the cut even if the storyboard has a different order", () => {
+    const item = episode("a");
+    const shot = { ...newShot(null), title: "空站", videoVersionId: "moving" };
+    const reordered = { ...item, shots: [...item.shots, shot] };
+    const clips = assembleDramaClips(reordered).reverse();
+    const edit = { ...reordered, edit: { ...reordered.edit, clips } };
+    const marks = readFilmMarkers([video, image], 3133);
+    expect(filmChapters(edit, marks).map(chapter => [chapter.title, chapter.startMs])).toEqual([
+      ["空站", 0],
+      ["=2+3", 1066],
+    ]);
+    expect(filmChapters(edit, [...marks].reverse())).toEqual([]);
+    expect(filmChapters(edit, marks.slice(1))).toEqual([]);
+    expect(readFilmMarkers([{ imageVersionId: "still", timelineStartMs: 0, durationMs: 3133 }], 3133)).toEqual([]);
+    expect(filmChapters({ ...edit, shots: item.shots }, marks)).toEqual([]);
+    expect(filmTime(103_916)).toBe("01:43");
+  });
+
+  it("checks a flagged interval against the archived shot without trusting malformed review data", () => {
+    const clean = { ...video, pictureReview: { status: "CLEAR" } };
+    const issue = { status: "BLACK", startMs: 100, endMs: 1800 };
+    const markers = (review: unknown) => readFilmMarkers([clean, { ...image, pictureReview: review }], 3133);
+    expect(markers(issue)[0]?.review?.status).toBe("CLEAR");
+    expect(markers(issue)[1]?.review).toEqual(issue);
+    for (const invalid of [
+      null,
+      {},
+      { ...issue, startMs: -1 },
+      { ...issue, endMs: 2400 },
+      { ...issue, status: "other" },
+    ]) {
+      const checked = markers(invalid);
+      expect(checked).toHaveLength(2);
+      expect(checked[1]?.review).toBeUndefined();
+    }
+  });
+
+  it("tolerates frame rounding but skips navigation for corrupt or non-contiguous chapter metadata", () => {
+    expect(readFilmMarkers([video, image, { ...image, timelineStartMs: 3133 }], 5200)).toHaveLength(3);
+    for (const value of [
+      null,
+      {},
+      [video, null],
+      [video, video],
+      [video, { ...image, timelineStartMs: 1166 }],
+      [video, { ...image, durationMs: 0 }],
+      [{ ...video, imageVersionId: "other" }, image],
+      [{ ...video, timelineStartMs: 1 }, image],
+      [video, { ...image, durationMs: Infinity }],
+      [{ ...video, durationMs: 1066.5 }, image],
+    ]) {
+      expect(readFilmMarkers(value, 3133)).toEqual([]);
+    }
+    expect(readFilmMarkers([video, image], 5000)).toEqual([]);
+    expect(readFilmMarkers([video, image], undefined)).toEqual([]);
   });
 });
 
@@ -325,12 +435,21 @@ describe("season package", () => {
   });
 });
 
-function Overview({ document, unsaved = false }: { document: ComicDramaDocument; unsaved?: boolean }) {
+function Overview({
+  document,
+  unsaved = false,
+  primary = false,
+}: {
+  document: ComicDramaDocument;
+  unsaved?: boolean;
+  primary?: boolean;
+}) {
   const delivery = useDramaDelivery("project", document);
   return (
     <ComicDramaDelivery
       projectId="project"
       projectName="测试"
+      primary={primary}
       document={document}
       unsaved={unsaved}
       delivery={delivery}
@@ -339,6 +458,31 @@ function Overview({ document, unsaved = false }: { document: ComicDramaDocument;
 }
 
 describe("delivery controls", () => {
+  it("packs the complete season from the final Next position and can retry without another render", async () => {
+    const user = userEvent.setup();
+    const document = season("a", "b");
+    fixtures(document);
+    const disk = captureDisk();
+    server.use(
+      http.get(project + "/assets/asset-b/thumbnail", () => new HttpResponse(null, { status: 401 }), { once: true }),
+    );
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <Overview document={document} primary />
+      </QueryClientProvider>,
+    );
+    await screen.findByText(/2 集已完成/);
+    const download = screen.getByRole("button", { name: "打包整季 ZIP" });
+    expect(download).toHaveClass("drama-next");
+    await user.click(download);
+    expect(await screen.findByRole("alert")).toHaveTextContent("EP02 · 打包失败");
+    expect(disk.close).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "重试" }));
+    await screen.findByText(/已打包 2 集/);
+    expect(disk.close).toHaveBeenCalledOnce();
+    expect(disk.picker).toHaveBeenLastCalledWith({ suggestedName: "测试.zip" });
+  });
+
   it("recovers from receipt and packaging failures, makes partial selection explicit and supports Blob downloads", async () => {
     const user = userEvent.setup();
     const document = season("silent");

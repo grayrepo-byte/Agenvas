@@ -86,7 +86,8 @@ final class ComicDramaStoryboardAssets {
         return normalize(text.toString());
     }
 
-    private static boolean mentions(String script, String name) {
+    static boolean mentions(String script, String name) {
+        script = normalize(script);
         String key = normalize(name);
         if (key.isBlank() || !script.contains(key))
             return false;
@@ -95,7 +96,7 @@ final class ComicDramaStoryboardAssets {
         return Pattern.compile("(?<!" + WORD + ")" + Pattern.quote(key) + "(?!" + WORD + ")").matcher(script).find();
     }
 
-    private static String normalize(String text) {
+    static String normalize(String text) {
         return Normalizer.normalize(text.strip(), Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
     }
 }

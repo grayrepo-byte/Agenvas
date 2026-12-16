@@ -12,7 +12,6 @@ import dev.agenvas.artifact.domain.Artifact;
 import dev.agenvas.artifact.domain.ArtifactVersion;
 import dev.agenvas.canvas.application.CanvasService;
 import dev.agenvas.canvas.domain.CanvasItem;
-import dev.agenvas.comicdrama.application.ComicDramaTextActivity;
 import dev.agenvas.event.application.ProjectEventService;
 import dev.agenvas.llm.application.ChatGateway;
 import dev.agenvas.project.application.ProjectService;
@@ -48,7 +47,7 @@ class AgentRunServiceTest {
                 mock(CanvasService.class), rows, events,
                 cancellation, mock(RunTaskCreation.class), mock(ChatGateway.class), mapper,
                 Clock.fixed(NOW, ZoneOffset.UTC), new ShutdownGate(), mock(AgentConversationService.class),
-                mock(ConversationMemoryReader.class), mock(SkillRunService.class), mock(ComicDramaTextActivity.class));
+                mock(ConversationMemoryReader.class), mock(SkillRunService.class));
         var current = new AgentRun(runId, projectId, UUID.randomUUID(), UUID.randomUUID(), 1, owner,
                 AgentRun.Status.CANCELED, "Synthetic canceled run", mapper.createObjectNode(),
                 mapper.createObjectNode(), 1, 0, 7, NOW, NOW, NOW);
@@ -93,8 +92,7 @@ class AgentRunServiceTest {
         var skills = mock(SkillRunService.class);
         var service = new AgentRunService(projects, agents, canvas, rows, events,
                 mock(RunTaskCancellation.class), tasks, gateway, new ObjectMapper(),
-                Clock.fixed(NOW, ZoneOffset.UTC), new ShutdownGate(), conversations, memory, skills,
-                mock(ComicDramaTextActivity.class));
+                Clock.fixed(NOW, ZoneOffset.UTC), new ShutdownGate(), conversations, memory, skills);
         var project = new Project(projectId, owner, "Synthetic project", Project.AspectRatio.SQUARE_1_1,
                 Project.Status.ACTIVE, 0, 0, NOW, NOW, null);
         var agent = new AgentInstance(agentId, projectId, "creator", 1, "Creator", "Use the reference",

@@ -7,7 +7,7 @@ import { Checkbox } from "../../../shared/ui/primitives/checkbox";
 import { Select } from "../../../shared/ui/Select";
 import { CreatorNumberInput } from "../../../shared/ui/CreatorNumberInput";
 import { EditorFeedbackRow } from "../EditorFeedbackRow";
-import { SUBTITLE_MAX_CUES } from "./subtitleExchange";
+import { SUBTITLE_MAX_CUES } from "@/shared/media/subtitleExchange";
 import type { useSubtitleWorkbench } from "./useSubtitleWorkbench";
 import "./SubtitleEditor.css";
 

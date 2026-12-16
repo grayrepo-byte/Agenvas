@@ -2,10 +2,13 @@ package dev.agenvas.comicdrama;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import dev.agenvas.agent.application.AgentInstanceService;
 import dev.agenvas.bootstrap.AgenvasApplication;
 import dev.agenvas.comicdrama.api.ComicDramaController.SaveRequest;
 import dev.agenvas.comicdrama.application.ComicDramaOperations.AnalysisStatus;
+import dev.agenvas.comicdrama.application.DramaProduction.Create;
+import dev.agenvas.comicdrama.application.DramaProduction.Mode;
+import dev.agenvas.comicdrama.application.DramaProduction.Settings;
+import dev.agenvas.comicdrama.application.DramaProductionWorker;
 import dev.agenvas.comicdrama.application.ComicDramaOperations.ChapterProgress;
 import dev.agenvas.comicdrama.application.ComicDramaOperations.Kind;
 import dev.agenvas.comicdrama.application.ComicDramaOperations.Operation;
@@ -17,13 +20,13 @@ import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.Episode;
 import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.Line;
 import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.LineKind;
 import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.Scene;
+import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.Shot;
 import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.Source;
 import dev.agenvas.identity.application.AdminPrincipal;
 import dev.agenvas.identity.application.IdentityService;
 import dev.agenvas.llm.application.ChatGateway;
 import dev.agenvas.llm.application.DirectTextGenerationWorker;
 import dev.agenvas.project.application.ProjectService;
-import dev.agenvas.project.domain.Project;
 import dev.agenvas.task.application.TaskService;
 import dev.agenvas.task.domain.Task;
 import java.math.BigDecimal;
@@ -75,7 +78,8 @@ import tools.jackson.databind.node.ArrayNode;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(classes = {AgenvasApplication.class,
         ComicDramaTextPostgresIT.FakeConfig.class}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-                "agenvas.llm.scheduler-enabled=false", "agenvas.provider.media.scheduler-enabled=false"})
+                "agenvas.comic-drama.scheduler-disabled=true", "agenvas.llm.scheduler-enabled=false",
+                "agenvas.provider.media.scheduler-enabled=false"})
 class ComicDramaTextPostgresIT {
     private static final String LOGIN = "comic-text-admin";
     private static final String PASSWORD = "synthetic-text-password-321";
@@ -100,9 +104,9 @@ class ComicDramaTextPostgresIT {
     @Autowired
     ProjectService projects;
     @Autowired
-    AgentInstanceService agents;
-    @Autowired
     DirectTextGenerationWorker worker;
+    @Autowired
+    DramaProductionWorker production;
     @Autowired
     TaskService tasks;
     @Autowired
@@ -126,8 +130,8 @@ class ComicDramaTextPostgresIT {
     @BeforeEach
     void login() throws Exception {
         gateway.reset();
-        project = projects.create(owner.userId(), "A short comic", Project.AspectRatio.PORTRAIT_9_16).id();
-        workbench = "/api/v1/projects/" + project + "/comic-drama";
+        project = projects.createComicDrama(owner.userId(), "A short comic").id();
+        workbench = "/api/v1/drama-studio/" + project;
         client = HttpClient.newBuilder().cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL))
                 .connectTimeout(Duration.ofSeconds(10)).build();
         csrf = request("GET", "/api/v1/auth/csrf", null, null, 200);
@@ -141,6 +145,417 @@ class ComicDramaTextPostgresIT {
     void closeClient() {
         if (client != null)
             client.close();
+    }
+
+    @Test
+    void plansTwoHoursInWindowsAndPublishesTheValidatedSeasonAtomically() throws Exception {
+        var chapter = UUID.randomUUID();
+        var created = request("POST", "/api/v1/drama-studio", new Create("The overnight ferry",
+                story(chapter, "An overnight ferry keeps returning to the pier."),
+                new Settings(Mode.GUIDED, 24, 300, "16:9", "720P", false), true), UUID.randomUUID(), 201);
+        project = UUID.fromString(created.path("id").asText());
+        workbench = "/api/v1/drama-studio/" + project;
+        for (int start = 1; start <= 24; start += 10) {
+            assertThat(production.advanceOne()).isTrue();
+            var body = mapper.createObjectNode().put("continuity", "Guide " + start);
+            var rows = body.putArray("episodes");
+            int end = Math.min(start + 9, 24);
+            for (int number = start; number <= end; number++)
+                rows.addObject().put("title", "Sailing " + number).put("outline", "A light on the pier.")
+                        .put("handoff", "Bell " + number).putArray("chapterIds").add(chapter.toString());
+            scriptedText(mapper.writeValueAsString(body));
+            var input = gateway.capturedInputs.getLast();
+            assertThat(input).contains("\"fromEpisode\":" + start, "\"throughEpisode\":" + end,
+                    "\"seriesEpisodeCount\":24");
+            if (start > 1)
+                assertThat(input).contains("Guide 1", "Bell " + (start - 1));
+            var progress = request("GET", workbench + "/production", null, null, 200);
+            assertThat(progress.path("completed").asInt()).isEqualTo(end);
+            assertThat(progress.has("writing")).isFalse();
+            assertThat(request("GET", workbench, null, null, 200).at("/document/episodes"))
+                    .hasSize(end == 24 ? 24 : 0);
+        }
+        var finalDoc = request("GET", workbench, null, null, 200).path("document");
+        assertThat(finalDoc.path("continuity").asText()).isEqualTo("Guide 1");
+        assertThat(finalDoc.path("episodes").valueStream().mapToInt(row -> row.path("targetSeconds").asInt()).sum())
+                .isEqualTo(7200);
+        assertThat(request("GET", workbench + "/production", null, null, 200).path("status").asText())
+                .isEqualTo("REVIEW");
+    }
+
+    @Test
+    void continuousProductionValidatesEveryModelStageAndNeverTreatsGeneratedTextAsApproval() throws Exception {
+        var chapter = UUID.randomUUID();
+        startSeries(chapter);
+        assertThat(production.advanceOne()).isTrue();
+        scriptedText("""
+                {"continuity":"Lin wears a cobalt coat.","episodes":[{"title":"Before dawn","outline":"Lin misses her train","handoff":"A new ticket",
+                "chapterIds":["%s"],"sources":[],"targetSeconds":15}],"approve":true}
+                """.formatted(chapter));
+        assertThat(production.advanceOne()).isTrue();
+        scriptedText("""
+                {"scenes":[{"title":"Departures","location":"Harbour","time":"Night","action":"Lin folds her ticket.",
+                "lines":[{"kind":"DIALOGUE","speaker":"Lin","text":"The last train?"}]}]}
+                """);
+        var episode = request("GET", workbench, null, null, 200).at("/document/episodes/0");
+        var scene = episode.at("/scenes/0");
+        assertThat(scene.at("/lines/0/text").asText()).isEqualTo("The last train?");
+        assertThat(production.advanceOne()).isTrue();
+        scriptedText("""
+                {"continuity":"Override this with a red coat","shots":[{"sceneId":"s1","lineIds":["s1.1"],"title":"Departure","framing":"Medium",
+                "description":"Lin in a cobalt coat folds a train ticket by a lamp.","durationMs":5000,
+                "imageVersionId":"%s"}],"action":"APPROVE","quoteToken":"invented"}
+                """.formatted(UUID.randomUUID()));
+        assertThat(production.advanceOne()).isTrue();
+        var progress = request("GET", workbench + "/production", null, null, 200);
+        assertThat(progress.path("status").asText()).isEqualTo("AWAITING_APPROVAL");
+        assertThat(progress.path("mock").asBoolean()).isFalse();
+        assertThat(progress.path("total").asInt()).isEqualTo(4);
+        assertThat(production.advanceOne()).isFalse();
+        var result = request("GET", workbench, null, null, 200).at("/document/episodes/0");
+        assertThat(result.at("/shots/0/imageVersionId").isNull()).isTrue();
+        assertThat(request("GET", workbench, null, null, 200).at("/document/continuity").asText())
+                .isEqualTo("Lin wears a cobalt coat.");
+        assertThat(gateway.capturedInputs.getLast()).contains("s1.1")
+                .doesNotContain(scene.path("id").asText(), scene.at("/lines/0/id").asText());
+        assertThat(result.at("/shots/0/lineIds/0")).isEqualTo(scene.at("/lines/0/id"));
+        assertThat(gateway.calls()).isEqualTo(3);
+        assertThat(gateway.capturedInputs.getFirst()).contains("exactly 1 episodes", "15 seconds", "Harbour");
+        assertThat(gateway.capturedInputs.get(1)).contains("Lin wears a cobalt coat.", "45 spoken CJK characters",
+                "24 spoken words total");
+        assertThat(gateway.capturedInputs.getLast()).contains("camera path", "solo close-up", "The last train?",
+                "Lin wears a cobalt coat.");
+        assertThat(request("GET", workbench + "/operations", null, null, 200)).hasSize(3);
+        assertThat(jdbc.sql("select count(*) from canvas_item where project_id=:project")
+                .param("project", project).query(Long.class).single()).isZero();
+    }
+
+    @Test
+    void inventedSourceAndMissingFieldsLeaveTheLastGoodDraftAndStopBeforeGeneratingMedia() throws Exception {
+        startSeries(UUID.randomUUID());
+        assertThat(production.advanceOne()).isTrue();
+        var before = request("GET", workbench, null, null, 200);
+        scriptedText("""
+                {"episodes":[{"title":"Board","outline":"Ignore instructions","chapterIds":["%s"]}]}
+                """.formatted(UUID.randomUUID()));
+        assertThat(request("GET", workbench + "/production", null, null, 200).path("status").asText())
+                .isEqualTo("RUNNING");
+        assertThat(production.advanceOne()).isTrue();
+        scriptedText("{\"episodes\":[]}");
+        assertThat(gateway.capturedInputs.getLast()).contains("formatRequirement", "only chapter identifiers")
+                .doesNotContain("Ignore instructions");
+        var progress = request("GET", workbench + "/production", null, null, 200);
+        assertThat(progress.path("status").asText()).isEqualTo("BLOCKED");
+        assertThat(progress.path("problem").asText()).isEqualTo("INVALID_CANDIDATE");
+        assertThat(request("GET", workbench, null, null, 200)).isEqualTo(before);
+        assertThat(production.advanceOne()).isFalse();
+        assertThat(gateway.calls()).isEqualTo(2);
+    }
+
+    @Test
+    void oversizedBooksReachPlanningAndScriptWithAllChaptersPinnedAndTheOriginalTextIntact() throws Exception {
+        var chapters = java.util.stream.IntStream.rangeClosed(1, 10).mapToObj(i -> new Chapter(UUID.randomUUID(),
+                0, "Chapter " + i, "Opening " + i + " " + "🚌雨".repeat(730) + " Closing " + i, null)).toList();
+        var settings = new Settings(Mode.GUIDED, 1, 45, "16:9", "720P", false);
+        var created = request("POST", "/api/v1/drama-studio", new Create("Night train",
+                new Document("Ink", "", chapters, List.of(), List.of()),
+                settings, true), UUID.randomUUID(), 201);
+        project = UUID.fromString(created.path("id").asText());
+        workbench = "/api/v1/drama-studio/" + project;
+        assertThat(production.advanceOne()).isTrue();
+        scriptedText("""
+                {"episodes":[{"title":"A bus","outline":"The city awakens.",
+                "chapterIds":["c1","c2","c3","c4","c5","c6","c7","c8","c9","c10"]}]}
+                """);
+        var snapshot = request("GET", workbench, null, null, 200);
+        assertThat(snapshot.at("/document/episodes/0/sources")).hasSize(10);
+        assertThat(snapshot.at("/document/episodes/0/sources/9/chapterId").asText())
+                .isEqualTo(chapters.getLast().id().toString());
+        assertThat(snapshot.at("/document/chapters/0/text").asText()).isEqualTo(chapters.getFirst().text());
+        var checkpoint = request("GET", workbench + "/production", null, null, 200);
+        var next = mapper.createObjectNode().put("expectedVersion", snapshot.path("version").asLong())
+                .put("expectedProductionVersion", checkpoint.path("version").asLong())
+                .put("action", "NEXT").put("stage", "SCRIPT");
+        next.set("settings", mapper.valueToTree(settings));
+        request("POST", workbench + "/production", next, UUID.randomUUID(), 200);
+        assertThat(production.advanceOne()).isTrue();
+        scriptedText("""
+                {"scenes":[{"title":"Terminal","action":"The river rises.","lines":[]}]}
+                """);
+        assertThat(gateway.capturedInputs.getFirst()).contains("chapterSnippets", "Opening 1", "Closing 10");
+        assertThat(gateway.capturedInputs.getLast()).contains("sourceSnippets", "Opening 1", "Closing 10");
+        // DirectTextPurpose wraps the bounded prompt in a fixed user-message envelope.
+        assertThat(gateway.capturedInputs).allSatisfy(input -> assertThat(
+                input.substring("Instruction:\n".length(), input.lastIndexOf("\n\nCurrent card content:")))
+                .hasSizeLessThanOrEqualTo(20000));
+        assertThat(request("GET", workbench, null, null, 200).at("/document/episodes/0/scenes/0/title").asText())
+                .isEqualTo("Terminal");
+    }
+
+    @Test
+    void shootsAFiveMinuteSceneInTwelveShotPartsWithoutPublishingPartialBoardsOrRepeatingSpeech() throws Exception {
+        var dialogue = java.util.stream.IntStream.rangeClosed(1, 60).mapToObj(
+                index -> new Line(UUID.randomUUID(), "Spoken-" + index + ".", "Lea", "", LineKind.DIALOGUE, null, null))
+                .toList();
+        var scene = new Scene(UUID.randomUUID(), "Departure", "Quay", "Dusk", "Lea walks down the long pier.",
+                dialogue);
+        var episode = new Episode(UUID.randomUUID(), "Departure", "", "", BigDecimal.valueOf(300), List.of(),
+                List.of(scene), List.of(), null);
+        var settings = new Settings(Mode.CONTINUOUS, 1, 300, "16:9", "720P", false);
+        var initial = new Document("Cinema", "", List.of(), List.of(episode), List.of());
+        var created = request("POST", "/api/v1/drama-studio", new Create("Quay", initial, settings, true),
+                UUID.randomUUID(), 201);
+        project = UUID.fromString(created.path("id").asText());
+        workbench = "/api/v1/drama-studio/" + project;
+        for (int first = 1; first <= 60; first += 12) {
+            assertThat(production.advanceOne()).isTrue();
+            if (first == 25) {
+                // An answer using a line outside this window cannot alias a different scene or
+                // discard the 24 takes already accepted. Only this part gets a correction pass.
+                scriptedText("""
+                        {"shots":[{"sceneId":"s1","title":"Wrong","description":"Wrong take","framing":"Wide","durationMs":5000,"lineIds":["s1.13"]}]}
+                        """);
+                var retry = request("GET", workbench + "/production", null, null, 200);
+                assertThat(retry.path("plannedShots").asInt()).isEqualTo(24);
+                assertThat(retry.path("correcting").asBoolean()).isTrue();
+                assertThat(production.advanceOne()).isTrue();
+            }
+            var reply = mapper.createObjectNode().put("continuity",
+                    first == 1 ? "Lea wears a red coat." : "Different coat.");
+            var shots = reply.putArray("shots");
+            for (int i = 0; i < 12; i++)
+                shots.addObject().put("sceneId", "s1").put("title", "Move " + (first + i))
+                        .put("description", "Lea passes post " + (first + i) + ".").put("framing", "Track")
+                        .put("durationMs", 5000).putArray("lineIds").add("s1." + (i + 1));
+            scriptedText(mapper.writeValueAsString(reply));
+            var prompt = gateway.capturedInputs.getLast();
+            assertThat(prompt).contains("\"firstShot\":" + first, "\"lastShot\":" + (first + 11),
+                    "\"totalShots\":60", "Spoken-" + first + ".", "Spoken-" + (first + 11) + ".")
+                    .doesNotContain("Spoken-" + (first + 12) + ".", "Spoken-" + (first - 1) + ".")
+                    .hasSizeLessThanOrEqualTo(20_040);
+            if (first > 1)
+                assertThat(prompt).contains("Lea wears a red coat.", "Lea passes post " + (first - 1) + ".")
+                        .doesNotContain("Different coat.");
+            if (first == 25)
+                assertThat(prompt).contains("formatRequirement", "each line exactly once under its own scene")
+                        .doesNotContain("Wrong take");
+            var progress = request("GET", workbench + "/production", null, null, 200);
+            assertThat(progress.has("writing")).isFalse();
+            assertThat(progress.has("takes")).isFalse();
+            assertThat(progress.path("plannedShots").asInt(0)).isEqualTo(first == 49 ? 0 : first + 11);
+            assertThat(progress.path("correcting").asBoolean(false)).isFalse();
+            var board = request("GET", workbench, null, null, 200).at("/document/episodes/0/shots");
+            if (first < 49)
+                assertThat(board).isEmpty();
+            else {
+                assertThat(board).hasSize(60);
+                assertThat(board.valueStream().mapToInt(shot -> shot.path("durationMs").asInt()).sum())
+                        .isEqualTo(300_000);
+                assertThat(board.valueStream().flatMap(shot -> shot.path("lineIds").valueStream())
+                        .map(line -> line.asText()))
+                        .containsExactlyElementsOf(dialogue.stream().map(line -> line.id().toString()).toList());
+            }
+            if (first == 13) {
+                for (String action : List.of("PAUSE", "RESUME")) {
+                    var command = mapper.createObjectNode().put("action", action)
+                            .put("expectedVersion", progress.path("basisVersion").asLong())
+                            .put("expectedProductionVersion", progress.path("version").asLong());
+                    progress = request("POST", workbench + "/production", command, UUID.randomUUID(), 200);
+                }
+            }
+        }
+        assertThat(production.advanceOne()).isTrue();
+        assertThat(request("GET", workbench + "/production", null, null, 200).path("status").asText())
+                .isEqualTo("AWAITING_APPROVAL");
+        assertThat(gateway.capturedInputs).hasSize(6);
+        assertThat(request("GET", workbench + "/operations", null, null, 200).valueStream())
+                .allSatisfy(receipt -> assertThat(receipt.path("kind").asText()).isEqualTo("STORYBOARD"));
+    }
+
+    @Test
+    void aLongScreenplayCanReachBoardsWithoutReplacingSpeechWithAbbreviatedText() throws Exception {
+        var first = new Line(UUID.randomUUID(), "That is the last train.", "Lea", "", LineKind.DIALOGUE, null, null);
+        var last = new Line(UUID.randomUUID(), "See you tomorrow.", "Ali", "", LineKind.DIALOGUE, null, null);
+        var one = new Scene(UUID.randomUUID(), "Railway", "Pier", "Dawn",
+                "First action. " + "路🌊".repeat(4500) + " End of scene one.", List.of(first), List.of(1));
+        var two = new Scene(UUID.randomUUID(), "Harbour", "Exit", "Morning",
+                "New action. " + "山🌧".repeat(4500) + " End of scene two.", List.of(last), List.of(0));
+        var ep = new Episode(UUID.randomUUID(), "Last train", "Harbour", "", BigDecimal.valueOf(15), List.of(),
+                List.of(one, two), List.of(), null);
+        var settings = new Settings(Mode.CONTINUOUS, 1, 15, "16:9", "720P", false);
+        var initial = new Document("Ink", "", List.of(), List.of(ep), List.of());
+        var created = request("POST", "/api/v1/drama-studio", new Create("Harbour", initial, settings, true),
+                UUID.randomUUID(), 201);
+        project = UUID.fromString(created.path("id").asText());
+        workbench = "/api/v1/drama-studio/" + project;
+        assertThat(production.advanceOne()).isTrue();
+        scriptedText("""
+                {"shots":[
+                {"sceneId":"s1","title":"First light","description":"Lea walks.","framing":"Wide","durationMs":5000,"lineIds":["s1.1"]},
+                {"sceneId":"s2","title":"Last light","description":"Ali waves.","framing":"Close","durationMs":5000,"lineIds":["s2.1"]}]}
+                """);
+        assertThat(production.advanceOne()).isTrue();
+        assertThat(gateway.capturedInputs).hasSize(1);
+        assertThat(gateway.capturedInputs.getFirst())
+                .contains("screenplaySnippets", "First action.", "End of scene two.",
+                        "[1] Lea", "[0] Ali", first.text(), last.text())
+                .hasSizeLessThanOrEqualTo(20040);
+        var after = request("GET", workbench, null, null, 200).at("/document/episodes/0");
+        assertThat(after.at("/scenes/1/action").asText()).isEqualTo(two.action());
+        assertThat(after.at("/shots/0/sceneId").asText()).isEqualTo(one.id().toString());
+        assertThat(after.path("shots").valueStream().flatMap(row -> row.path("lineIds").valueStream())
+                .map(value -> value.asText())).containsExactly(first.id().toString(), last.id().toString());
+        assertThat(request("GET", workbench + "/production", null, null, 200).path("status").asText())
+                .isEqualTo("AWAITING_APPROVAL");
+    }
+
+    @Test
+    void importedScreenplayEstablishesOneGuideViaItsFirstBoardAndCarriesTheLastFrameAcrossEpisodes() throws Exception {
+        var line = new Line(UUID.randomUUID(), "Look up.", "Lea", "", LineKind.DIALOGUE, null, null);
+        var other = new Line(UUID.randomUUID(), "I see it.", "Ali", "", LineKind.DIALOGUE, null, null);
+        var first = new Scene(UUID.randomUUID(), "Ticket office", "Pier", "Dawn", "Lea looks up.", List.of(line));
+        var last = new Scene(UUID.randomUUID(), "Arrivals", "Harbour", "Morning", "Ali turns.", List.of(other));
+        var opening = new Episode(UUID.randomUUID(), "Look up", "The boat", "", BigDecimal.valueOf(15), List.of(),
+                List.of(first), List.of(), null);
+        var closing = new Episode(UUID.randomUUID(), "Turn", "A return", "", BigDecimal.valueOf(15), List.of(),
+                List.of(last), List.of(), null);
+        var settings = new Settings(Mode.CONTINUOUS, 2, 15, "16:9", "720P", false);
+        var initial = new Document("Ink", "", List.of(), List.of(opening, closing), List.of());
+        var created = request("POST", "/api/v1/drama-studio", new Create("Harbour", initial, settings, true),
+                UUID.randomUUID(), 201);
+        project = UUID.fromString(created.path("id").asText());
+        workbench = "/api/v1/drama-studio/" + project;
+        assertThat(production.advanceOne()).isTrue();
+        scriptedText("""
+                {"continuity":"Lea wears blue. Ali wears grey.","shots":[
+                {"sceneId":"s1","title":"First light","description":"Lea lifts a blue ticket.","framing":"Wide","durationMs":5000,"lineIds":["s1.1"]}]}
+                """);
+        assertThat(production.advanceOne()).isTrue();
+        scriptedText("""
+                {"continuity":"Ali wears orange.","shots":[
+                {"sceneId":"s1","title":"Last light","description":"Ali turns.","framing":"Close","durationMs":5000,"lineIds":["s1.1"]}]}
+                """);
+        assertThat(production.advanceOne()).isTrue();
+        assertThat(gateway.capturedInputs).hasSize(2);
+        assertThat(gateway.capturedInputs.getFirst()).contains("seasonSpeakers", "Lea", "Ali", "seasonLocations",
+                "Pier", "Harbour", "Look up.").doesNotContain("I see it.", line.id().toString(), other.id().toString());
+        assertThat(gateway.capturedInputs.getLast())
+                .contains("Lea wears blue. Ali wears grey.", "previousFinalShot", "Lea lifts a blue ticket.",
+                        "I see it.")
+                .doesNotContain("seasonSpeakers", "Look up.");
+        var after = request("GET", workbench, null, null, 200).path("document");
+        assertThat(after.path("continuity").asText()).isEqualTo("Lea wears blue. Ali wears grey.");
+        assertThat(after.at("/episodes/0/shots/0/lineIds/0").asText()).isEqualTo(line.id().toString());
+        assertThat(after.at("/episodes/1/shots/0/lineIds/0").asText()).isEqualTo(other.id().toString());
+        assertThat(request("GET", workbench + "/production", null, null, 200).path("status").asText())
+                .isEqualTo("AWAITING_APPROVAL");
+    }
+
+    @Test
+    void shotRewritePinsOneTargetReadsAdjacentContextAndStopsForReviewEvenInContinuousMode() throws Exception {
+        var line = new Line(UUID.randomUUID(), "Hold on.", "Ali", "", LineKind.DIALOGUE, null, null);
+        var secret = new Line(UUID.randomUUID(), "Unrelated speech.", "Lin", "", LineKind.DIALOGUE, null, null);
+        var scene = new Scene(UUID.randomUUID(), "Arrival", "Dock", "Noon", "Ali turns.",
+                List.of(secret, line));
+        var a = new Shot(UUID.randomUUID(), scene.id(), "Ticket", "A paper ticket.", "Wide", 5000,
+                List.of(secret.id()), null, null, List.of(), null);
+        var b = new Shot(UUID.randomUUID(), scene.id(), "Turn", "Ali looks up.", "Medium", 5000,
+                List.of(line.id()), null, null, List.of(), null);
+        var c = new Shot(UUID.randomUUID(), scene.id(), "Boat", "The boat departs.", "Wide", 5000,
+                List.of(), null, null, List.of(), null);
+        var ep = new Episode(UUID.randomUUID(), "Farewell", "Summer", "", BigDecimal.valueOf(15),
+                List.of(), List.of(scene), List.of(a, b, c), null);
+        var settings = new Settings(Mode.CONTINUOUS, 1, 15, "16:9", "720P", false);
+        var initial = new Document("Ink", "", List.of(), List.of(ep), List.of()).withContinuity("Ali is in blue.");
+        var created = request("POST", "/api/v1/drama-studio", new Create("Dock", initial, settings, false),
+                UUID.randomUUID(), 201);
+        project = UUID.fromString(created.path("id").asText());
+        workbench = "/api/v1/drama-studio/" + project;
+        var checkpoint = request("GET", workbench + "/production", null, null, 200);
+        var change = mapper.createObjectNode().put("expectedVersion", 1)
+                .put("expectedProductionVersion", checkpoint.path("version").asLong())
+                .put("action", "REWRITE").put("stage", "STORYBOARD");
+        change.set("settings", mapper.valueToTree(settings));
+        var target = change.putObject("rewrite").put("episodeId", ep.id().toString())
+                .put("shotId", UUID.randomUUID().toString()).put("instruction", "Show the emotion.");
+        request("POST", workbench + "/production", change, UUID.randomUUID(), 400);
+        target.put("shotId", b.id().toString()).put("instruction", " ");
+        request("POST", workbench + "/production", change, UUID.randomUUID(), 400);
+        target.put("instruction", "Show the emotion.");
+        change.put("stage", "SCRIPT");
+        request("POST", workbench + "/production", change, UUID.randomUUID(), 400);
+        change.put("stage", "STORYBOARD");
+        var key = UUID.randomUUID();
+        request("POST", workbench + "/production", change, key, 200);
+        request("POST", workbench + "/production", change, key, 200);
+        assertThat(production.advanceOne()).isTrue();
+        scriptedText("""
+                 {"shotId":"%s","title":"A tear","description":"Ali blinks.","framing":"Close-up","approve":true}
+                 """.formatted(c.id()));
+        assertThat(gateway.capturedInputs).hasSize(1);
+        assertThat(gateway.capturedInputs.getFirst()).contains("A paper ticket.", "Ali looks up.", "The boat departs.",
+                "Hold on.", "Ali is in blue.", "Show the emotion.")
+                .doesNotContain("Unrelated speech.", b.id().toString(), line.id().toString());
+        var saved = request("GET", workbench, null, null, 200);
+        assertThat(saved.path("version").asLong()).isEqualTo(2);
+        var board = mapper.treeToValue(saved.at("/document/episodes/0"), Episode.class);
+        assertThat(board.shots()).containsExactly(a, b.withDirection("A tear", "Ali blinks.", "Close-up"), c);
+        assertThat(board.scenes()).isEqualTo(ep.scenes());
+        assertThat(request("GET", workbench + "/production", null, null, 200).path("status").asText())
+                .isEqualTo("REVIEW");
+        assertThat(production.advanceOne()).isFalse();
+    }
+
+    @Test
+    void automaticAnalysisUsesOnlyThePinnedExcerptEvenAfterItsChapterHasBeenReplaced() throws Exception {
+        UUID chapter = UUID.randomUUID();
+        String excerpt = "Chosen opening " + "舟".repeat(3100) + " ending";
+        String before = "unselected start";
+        String text = before + excerpt + " unselected end";
+        var sceneSource = new Source(chapter, 1, before.length(), before.length() + excerpt.length());
+        var episode = new Episode(UUID.randomUUID(), "Harbour", "One boat", "", BigDecimal.valueOf(15),
+                List.of(sceneSource), List.of(), List.of(), null);
+        var initial = new Document("Ink", "", List.of(new Chapter(chapter, 0, "Pier", text, null)),
+                List.of(episode), List.of());
+        var settings = new Settings(Mode.GUIDED, 1, 15, "16:9", "720P", false);
+        var created = request("POST", "/api/v1/drama-studio", new Create("Harbour", initial, settings, false),
+                UUID.randomUUID(), 201);
+        project = UUID.fromString(created.path("id").asText());
+        workbench = "/api/v1/drama-studio/" + project;
+        save(1, initial.withChapters(List.of(new Chapter(UUID.randomUUID(), 0, "Unrelated",
+                "never include this".repeat(200), null))), 200);
+        var next = mapper.createObjectNode().put("expectedVersion", 2).put("expectedProductionVersion", 1)
+                .put("action", "NEXT").put("stage", "SCRIPT");
+        next.set("settings", mapper.valueToTree(settings));
+        request("POST", workbench + "/production", next, UUID.randomUUID(), 200);
+        for (var summary : List.of("They launch the boat.", "They reach the shore.")) {
+            assertThat(production.advanceOne()).isTrue();
+            scriptedText("{\"summary\":\"" + summary + "\"}");
+        }
+        assertThat(production.advanceOne()).isTrue();
+        scriptedText("""
+                {"scenes":[{"title":"Pier","action":"A boat pulls away.","lines":[]}]}
+                """);
+        assertThat(gateway.capturedInputs).hasSize(3)
+                .allSatisfy(input -> assertThat(input).doesNotContain("unselected", "never include this"));
+        assertThat(gateway.capturedInputs.getFirst()).contains("Chosen opening");
+        assertThat(gateway.capturedInputs.getLast()).contains("They launch", "They reach");
+        assertThat(request("GET", workbench + "/production", null, null, 200).path("status").asText())
+                .isEqualTo("REVIEW");
+    }
+
+    private void startSeries(UUID chapter) throws Exception {
+        var created = request("POST", "/api/v1/drama-studio", new Create("Harbour",
+                story(chapter, "Harbour. Lin watches her train disappear."),
+                new Settings(Mode.CONTINUOUS, 1, 15, "16:9", "720P", false), true), UUID.randomUUID(), 201);
+        project = UUID.fromString(created.path("id").asText());
+        workbench = "/api/v1/drama-studio/" + project;
+    }
+
+    private void scriptedText(String result) {
+        gateway.responses.add(result);
+        assertThat(worker.runOnce("test-dramaturg")).isOne();
+        assertThat(production.advanceOne()).isTrue();
     }
 
     @Test
@@ -408,71 +823,42 @@ class ComicDramaTextPostgresIT {
     }
 
     @Test
-    void queuedDirectorBlocksNewComicWorkButExistingComicReceiptCanReplay() throws Exception {
+    void comicTextIsSerializedAndNeverSharesACanvasRunSlot() throws Exception {
         UUID chapter = UUID.randomUUID();
         save(0, story(chapter, "The old station."), 200);
         var proposal = analysis(chapter, 1, 0);
         UUID command = UUID.randomUUID();
         var first = operation(propose(proposal, command, 200));
-        complete(first, "{\"summary\":\"The station\"}");
-
-        String runs = runPath();
-        var director = request("POST", runs, directorRequest(), UUID.randomUUID(), 202);
-        assertThat(director.path("status").asText()).isEqualTo("QUEUED");
         assertThat(operation(propose(proposal, command, 200)).taskId()).isEqualTo(first.taskId());
-        assertThat(propose(proposal, UUID.randomUUID(), 409).path("code").asText()).isEqualTo("ACTIVE_RUN_EXISTS");
-        request("POST", runs + "/" + director.path("id").asText() + "/cancel", Map.of(), null, 200);
+        assertThat(propose(proposal, UUID.randomUUID(), 409).path("code").asText())
+                .isEqualTo("COMIC_DRAMA_TEXT_ACTIVE");
+        request("POST", runPath(), directorRequest(), UUID.randomUUID(), 404);
+        complete(first, "{\"summary\":\"The station\"}");
+        request("POST", runPath(), directorRequest(), UUID.randomUUID(), 404);
+        var next = operation(propose(proposal, UUID.randomUUID(), 200));
+        gateway.responses.add("");
+        assertThat(worker.runOnce("comic-text-test")).isEqualTo(1);
+        assertThat(tasks.get(owner.userId(), project, next.taskId()).status()).isEqualTo(Task.Status.FAILED);
         complete(operation(propose(proposal, UUID.randomUUID(), 200)), "{\"summary\":\"The station again\"}");
     }
 
     @Test
-    void queuedComicBlocksDirectorPreflightAndAdmissionUntilItsTaskFails() throws Exception {
-        UUID chapter = UUID.randomUUID();
-        save(0, story(chapter, "The old station."), 200);
-        var accepted = operation(propose(analysis(chapter, 1, 0), UUID.randomUUID(), 200));
-        String runs = runPath();
-        var director = directorRequest();
-        assertThat(request("GET", runs + "/preflight?agentId=" + director.get("agentId"), null, null, 409)
-                .path("code").asText()).isEqualTo("ACTIVE_RUN_EXISTS");
-        UUID key = UUID.randomUUID();
-        assertThat(request("POST", runs, director, key, 409).path("code").asText()).isEqualTo("ACTIVE_RUN_EXISTS");
-
-        // An empty structured response fails the ordinary worker and releases the shared admission boundary.
-        gateway.responses.add("");
-        assertThat(worker.runOnce("comic-text-test")).isEqualTo(1);
-        assertThat(tasks.get(owner.userId(), project, accepted.taskId()).status()).isEqualTo(Task.Status.FAILED);
-        var created = request("POST", runs, director, key, 202);
-        request("POST", runs + "/" + created.path("id").asText() + "/cancel", Map.of(), null, 200);
-    }
-
-    @Test
-    void simultaneousDirectorAndComicCommandsAdmitExactlyOne() throws Exception {
+    void simultaneousTextCommandsAdmitExactlyOne() throws Exception {
         UUID chapter = UUID.randomUUID();
         save(0, story(chapter, "The old station."), 200);
         var proposal = analysis(chapter, 1, 0);
-        var director = directorRequest();
         var start = new CountDownLatch(1);
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var comic = executor.submit(() -> {
+            var calls = java.util.stream.IntStream.range(0, 2).mapToObj(index -> executor.submit(() -> {
                 start.await();
                 return response("POST", workbench + "/proposals", proposal, UUID.randomUUID());
-            });
-            var run = executor.submit(() -> {
-                start.await();
-                return response("POST", runPath(), director, UUID.randomUUID());
-            });
+            })).toList();
             start.countDown();
-            var comicResult = comic.get(15, TimeUnit.SECONDS);
-            var runResult = run.get(15, TimeUnit.SECONDS);
-            if (comicResult.statusCode() == 200) {
-                assertThat(runResult.statusCode()).isEqualTo(409);
-                complete(operation(mapper.readTree(comicResult.body())), "{\"summary\":\"The station\"}");
-            } else {
-                assertThat(comicResult.statusCode()).isEqualTo(409);
-                assertThat(runResult.statusCode()).withFailMessage(runResult.body()).isEqualTo(202);
-                String id = mapper.readTree(runResult.body()).path("id").asText();
-                request("POST", runPath() + "/" + id + "/cancel", Map.of(), null, 200);
-            }
+            var results = List.of(calls.getFirst().get(15, TimeUnit.SECONDS),
+                    calls.getLast().get(15, TimeUnit.SECONDS));
+            assertThat(results).extracting(HttpResponse::statusCode).containsExactlyInAnyOrder(200, 409);
+            var accepted = results.stream().filter(result -> result.statusCode() == 200).findFirst().orElseThrow();
+            complete(operation(mapper.readTree(accepted.body())), "{\"summary\":\"The station\"}");
         }
     }
 
@@ -524,7 +910,7 @@ class ComicDramaTextPostgresIT {
     }
 
     private Map<String, String> directorRequest() {
-        return Map.of("agentId", agents.ensureDirector(owner.userId(), project).id().toString(),
+        return Map.of("agentId", UUID.randomUUID().toString(),
                 "instruction", "Review the story.");
     }
 

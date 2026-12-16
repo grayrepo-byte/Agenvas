@@ -10,13 +10,19 @@ import {
   dramaDeliveryBudget,
   dramaTimeline,
   moveClipToShotOrder,
+  moveNativeCaptions,
 } from "./comicDramaTimeline";
 
 function example() {
   const episode = newEpisode("Example");
   const scene = newScene("Scene");
   const line = { ...newLine(), kind: "NARRATION" as const, text: "A light appeared", audioVersionId: "voice-v1" };
-  const photograph = { ...newShot(scene.id), imageVersionId: "image-v1", lineIds: [line.id] };
+  const photograph = {
+    ...newShot(scene.id),
+    imageVersionId: "image-v1",
+    videoVersionId: "opening",
+    lineIds: [line.id],
+  };
   const moving = { ...newShot(scene.id), videoVersionId: "video-v1", lineIds: [line.id] };
   const basis = {
     ...episode,
@@ -25,7 +31,11 @@ function example() {
   const planned = {
     ...basis,
     shots: [
-      { ...photograph, appearanceBasis: appearanceBasis(photograph, basis, "ink") },
+      {
+        ...photograph,
+        videoAppearanceBasis: appearanceBasis(photograph, basis, "ink"),
+        appearanceBasis: appearanceBasis(photograph, basis, "ink"),
+      },
       { ...moving, videoAppearanceBasis: appearanceBasis(moving, basis, "ink") },
     ],
   };
@@ -35,7 +45,61 @@ function example() {
   };
 }
 
-describe("Comic drama timelines", () => {
+describe("Short drama timelines", () => {
+  it("anchors embedded speech to its clip through speed, trim, and reordering while leaving free captions alone", () => {
+    const episode = example();
+    const line = { ...episode.scenes[0]!.lines[0]!, audioVersionId: null, audioBasis: null };
+    const first = { ...episode.edit.clips[0]!, keepAudio: true };
+    const second = episode.edit.clips[1]!;
+    const spoken = { id: line.id, text: "translation", startMs: 800, endMs: 3700 };
+    const free = { id: "credits", text: "OPENING", startMs: 100, endMs: 1100 };
+    const source = {
+      ...episode,
+      scenes: [{ ...episode.scenes[0]!, lines: [line] }],
+      shots: [episode.shots[0]!, { ...episode.shots[1]!, lineIds: [] }],
+      edit: { ...episode.edit, clips: [first, second], captions: [spoken, free] },
+    };
+    const cut = {
+      ...source,
+      edit: { ...source.edit, clips: [second, { ...first, startMs: 300, durationMs: 4200, speed: 1.25 }] },
+    };
+    const moved = moveNativeCaptions(source, cut);
+    expect(moved.edit?.captions).toEqual([{ ...spoken, startMs: 5400, endMs: 7720 }, free]);
+    expect(
+      moveNativeCaptions(moved, { ...source, edit: { ...source.edit, captions: moved.edit!.captions } }).edit?.captions,
+    ).toEqual([spoken, free]);
+    expect(
+      moveNativeCaptions(source, {
+        ...source,
+        edit: { ...source.edit, clips: [{ ...first, startMs: 3900, durationMs: 1100 }, second] },
+      }).edit?.captions,
+    ).toEqual([{ ...spoken, startMs: 0, endMs: 1100 }, free]);
+    const custom = { ...spoken, startMs: 155 };
+    expect(moveNativeCaptions(source, { ...cut, edit: { ...cut.edit, captions: [custom] } }).edit?.captions).toEqual([
+      custom,
+    ]);
+  });
+
+  it("keeps a still reference off the cut and accounts for playback speed in the preview, budget and render", () => {
+    const episode = example();
+    const beginning = episode.edit.clips[0]!;
+    const altered = {
+      ...episode,
+      edit: { ...episode.edit, clips: [{ ...beginning, durationMs: 4000, speed: 0.8 }, episode.edit.clips[1]!] },
+    };
+    const plan = analyzeDramaComposition(altered, "reader", "ink");
+    expect(plan.request.output?.aspectRatio).toBe("16:9");
+    expect(plan.request.shots[0]).toMatchObject({ videoVersionId: "opening", speed: 0.8, durationMs: 4000 });
+    expect(dramaTimeline(altered).map(item => [item.start, item.end])).toEqual([
+      [0, 5000],
+      [5000, 10000],
+    ]);
+    expect(
+      dramaDeliveryBudget(altered, plan, { maxShots: 10, maxLines: 5, maxSubtitles: 10, maxFrames: 299 }),
+    ).toMatchObject({ frames: 300, overDuration: true, durationMs: 10000 });
+    const noMovie = { ...episode, shots: [{ ...episode.shots[0]!, videoVersionId: null }] };
+    expect(assembleDramaClips(noMovie)).toEqual([]);
+  });
   it("counts frames per clip, shared lines once and only additional authored subtitles", () => {
     const episode = example();
     const line = episode.scenes[0]?.lines[0];
@@ -49,7 +113,7 @@ describe("Comic drama timelines", () => {
       ],
     };
     const draft = { ...episode, edit };
-    const plan = analyzeDramaComposition(draft, "reader", "ink", "2160P");
+    const plan = analyzeDramaComposition(draft, "reader", "ink", "2160P", "9:16");
     const limits = { maxFrames: 8, maxLines: 1, maxShots: 2, maxSubtitles: 2 };
     expect(plan.request.output).toEqual({ resolution: "2160P", aspectRatio: "9:16" });
     expect(dramaDeliveryBudget(draft, plan, limits)).toMatchObject({
@@ -82,7 +146,7 @@ describe("Comic drama timelines", () => {
     const episode = example();
     const draft = { ...episode, edit: { ...episode.edit, clips: episode.edit.clips.slice(0, 1) } };
     const plan = analyzeDramaComposition(draft, "reader", "ink");
-    expect(plan.request.output).toEqual({ resolution: "720P", aspectRatio: "9:16" });
+    expect(plan.request.output).toEqual({ resolution: "720P", aspectRatio: "16:9" });
     expect(
       dramaDeliveryBudget(draft, plan, { maxFrames: 150, maxLines: 1, maxShots: 1, maxSubtitles: 1 }),
     ).toMatchObject({
@@ -98,7 +162,7 @@ describe("Comic drama timelines", () => {
     });
   });
 
-  it("places shared narration once across a still-to-video cut and tracks native dialogue independently", () => {
+  it("places shared narration once across a cut between two video clips and tracks native dialogue independently", () => {
     const episode = example();
     const [still, video] = episode.shots;
     const [firstClip, secondClip] = episode.edit.clips;
@@ -111,7 +175,7 @@ describe("Comic drama timelines", () => {
     };
     const initial = analyzeDramaComposition(native, "reader", "ink");
     expect(initial.request.shots[0]).toMatchObject({
-      imageVersionId: "image-v1",
+      videoVersionId: "opening",
       lines: [{ audioVersionId: "voice-v1" }],
     });
     expect(initial.request.shots[1]).toMatchObject({ videoVersionId: "video-v1", lines: [], keepAudio: true });
@@ -137,7 +201,7 @@ describe("Comic drama timelines", () => {
     expect(visualNeedsReview(reviewed, episode, "watercolor", "IMAGE")).toBe(false);
     expect(visualNeedsReview(reviewed, episode, "watercolor", "VIDEO")).toBe(true);
     const withStillOnly = { ...episode, shots: [reviewed], edit: { ...episode.edit, clips: [clip] } };
-    expect(analyzeDramaComposition(withStillOnly, "reader", "watercolor").stalePictures).toEqual([]);
+    expect(analyzeDramaComposition(withStillOnly, "reader", "watercolor").stalePictures).toEqual([reviewed]);
   });
 
   it("preserves trims when assembling the same version and retains an unplaced shot as a timed placeholder", () => {
@@ -151,7 +215,7 @@ describe("Comic drama timelines", () => {
     expect(assembleDramaClips(shortened)).toEqual(shortened.edit.clips);
     const partial = { ...shortened, edit: { ...shortened.edit, clips: [first] } };
     expect(dramaTimeline(partial).map(item => [item.clip?.versionId, item.start, item.end])).toEqual([
-      ["image-v1", 0, 5000],
+      ["opening", 0, 5000],
       [undefined, 5000, 10000],
     ]);
     const missing = newShot(null);
@@ -219,7 +283,7 @@ describe("Comic drama timelines", () => {
         fontFamily: "Sans",
         shots: [
           {
-            imageVersionId: "image-v1",
+            videoVersionId: "opening",
             timelineStartMs: 0,
             durationMs: 5000,
             lines: [

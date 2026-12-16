@@ -7,7 +7,7 @@ import { t, useLocale } from "../../shared/i18n";
 import { Button } from "../../shared/ui/primitives/button";
 import { SaveToLibraryButton } from "../library/SaveToLibraryButton";
 import { ArtifactCardFrame } from "./ArtifactCardFrame";
-import { readContentText as readText } from "./artifactContent";
+import { readContentText as readText } from "@/shared/media/artifactContent";
 import "./ContentCanvasCard.css";
 import { TextCanvasEditor, type TextCanvasEditorHandle, type TextEditingState } from "./TextCanvasEditor";
 import { TextVersionPicker } from "./TextVersionPicker";

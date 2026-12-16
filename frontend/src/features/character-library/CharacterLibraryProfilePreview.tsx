@@ -3,7 +3,7 @@ import { characterLibraryMediaUrl } from "../../shared/api/characterLibrary";
 import { t, useLocale } from "../../shared/i18n";
 import { Badge } from "../../shared/ui/primitives/badge";
 import { FieldDescription, FieldLegend, FieldSet } from "../../shared/ui/primitives/field";
-import { getVoiceDisplayName, VOICES } from "../canvas/voiceCatalog";
+import { getVoiceDisplayName, VOICES } from "@/shared/media/voiceCatalog";
 import { cl } from "./characterLibraryMessages";
 function Views({ views }: { views: LibraryCharacterView[] }) {
   return (

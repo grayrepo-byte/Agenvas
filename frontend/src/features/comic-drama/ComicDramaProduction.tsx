@@ -1,3 +1,4 @@
+import type { DeliveryFormat } from "./comicDramaDeliveryStatus";
 import { useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { ComicDramaDocument } from "@/shared/api/comicDrama";
@@ -22,18 +23,6 @@ import { useDramaDeliveryLimits } from "./useDramaDeliveryLimits";
 type Report = ReturnType<typeof episodeProduction>;
 const ISSUE_PAGE = 20;
 
-function targetControl(target: ProductionTarget) {
-  if (target.view === "script" && target.line)
-    return document.getElementById(`comic-script-line-${target.line}`)?.querySelector("textarea");
-  if (target.view === "shots" && target.line) return document.getElementById(`comic-line-${target.line}`);
-  if (target.view === "shots" && target.shot) return document.getElementById(`comic-shot-${target.shot}`);
-  if (target.view === "edit" && target.shot)
-    return (
-      document.getElementById(`comic-clip-title-${target.shot}`) ??
-      document.getElementById(`comic-clip-sync-${target.shot}`)
-    );
-}
-
 function episodeState(report: Report) {
   if (report.budget?.exceeded) return t("comicDrama.progressLimit");
   if (!report.episode.shots.length) return t("comicDrama.boardScript");
@@ -48,6 +37,7 @@ export function ComicDramaProduction({
   projectId,
   projectName,
   onUpdate,
+  format,
   document,
   episodeId,
   unsaved,
@@ -56,6 +46,7 @@ export function ComicDramaProduction({
 }: {
   projectId: string;
   projectName: string;
+  format?: DeliveryFormat;
   onUpdate: (update: DramaUpdate) => void;
   document: ComicDramaDocument;
   episodeId: string;
@@ -68,7 +59,7 @@ export function ComicDramaProduction({
   const locale = useLocale();
   const limits = useDramaDeliveryLimits(projectId);
   const costs = useDramaCosts(projectId, document);
-  const delivery = useDramaDelivery(projectId, document);
+  const delivery = useDramaDelivery(projectId, document, format);
   const characters = useQuery(characterQueryOptions(projectId));
   const continuity = useMemo(
     () => checkContinuity(document, characters.data?.characters ?? []),
@@ -103,16 +94,8 @@ export function ComicDramaProduction({
       <DialogContent
         className="app-page comic-drama-dialog comic-production"
         onCloseAutoFocus={event => {
-          const target = destination.current;
-          if (!target) return;
-          const focus =
-            targetControl(target) ??
-            window.document.querySelector<HTMLElement>('.comic-drama-toolbar [role="tab"][aria-selected="true"]');
-          if (focus) {
-            event.preventDefault();
-            focus.focus({ preventScroll: true });
-            focus.scrollIntoView({ block: "center" });
-          }
+          // The owner focuses the destination after the route has actually committed.
+          if (destination.current) event.preventDefault();
         }}
       >
         <DialogHeader>

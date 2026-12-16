@@ -2,7 +2,7 @@ import type { CharacterProfile } from "../../shared/api/client";
 import { t, useLocale } from "../../shared/i18n";
 import { Badge } from "../../shared/ui/primitives/badge";
 import { FieldDescription, FieldLegend, FieldSet } from "../../shared/ui/primitives/field";
-import { getVoiceDisplayName, VOICES } from "../canvas/voiceCatalog";
+import { getVoiceDisplayName, VOICES } from "@/shared/media/voiceCatalog";
 import { CharacterReferencePreview } from "../characters/CharacterReferencePicker";
 import { cl } from "./characterLibraryMessages";
 /** The project side includes local customizations that synchronization will replace or remove. */

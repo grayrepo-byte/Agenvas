@@ -4,7 +4,6 @@
   min-width: 0;
 }
 
-.comic-drama-toolbar,
 .comic-drama-actions,
 .comic-drama-row-heading,
 .comic-drama-source {
@@ -14,32 +13,6 @@
   gap: var(--ui-space-2);
 }
 
-.comic-drama-toolbar {
-  justify-content: space-between;
-  margin-block-end: var(--ui-space-2);
-  row-gap: var(--ui-space-3);
-}
-.app-shell--comic-drama .app-page-description {
-  overflow-wrap: anywhere;
-  margin-top: 4px;
-}
-.app-shell--comic-drama .app-page-header {
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-.comic-drama-toolbar [data-slot="tabs-list"] {
-  min-width: 0;
-  max-width: 100%;
-}
-.comic-drama-toolbar > .comic-drama-actions {
-  min-width: 0;
-  max-width: 100%;
-}
-.comic-drama-toolbar > .comic-drama-actions > .ui-select {
-  width: clamp(144px, 19cqw, 256px);
-  max-width: 100%;
-}
 .comic-drama-task-status {
   --ui-placeholder-size: 16px;
   display: inline-flex;
@@ -281,17 +254,8 @@
 }
 
 @container (max-width: 780px) {
-  .comic-drama-toolbar > .comic-drama-actions {
-    width: 100%;
-  }
-  .comic-drama-toolbar > .comic-drama-actions > .ui-select {
-    flex: 1 1 148px;
-  }
   .comic-drama-save-state {
     margin-inline-start: auto;
-  }
-  .comic-drama-toolbar [data-slot="tabs-trigger"] > svg {
-    display: none;
   }
   .comic-drama-columns,
   .comic-drama-edit {
@@ -300,17 +264,6 @@
 }
 
 @container (max-width: 560px) {
-  .comic-drama-toolbar > .comic-drama-actions {
-    row-gap: var(--ui-space-1);
-  }
-  .comic-drama-toolbar [data-slot="tabs-list"] {
-    flex-wrap: wrap;
-    height: auto;
-    row-gap: 0;
-  }
-  .comic-drama-toolbar [data-slot="tabs-trigger"] {
-    min-height: var(--ui-control-field-height);
-  }
   .comic-drama-field-row {
     flex-direction: column;
     align-items: stretch;

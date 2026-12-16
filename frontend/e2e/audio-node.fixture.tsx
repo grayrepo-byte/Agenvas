@@ -4,7 +4,7 @@ import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { createQueryClient } from "../src/app/queryClient";
 import { ArtifactCardFrame } from "../src/features/canvas/ArtifactCardFrame";
-import { AudioPlayer } from "../src/features/canvas/AudioPlayer";
+import { AudioPlayer } from "../src/shared/ui/AudioPlayer";
 import { AudioTrimDialog } from "../src/features/canvas/AudioTrimDialog";
 import { CANVAS_POINTER_THRESHOLD } from "../src/features/canvas/canvasInteraction";
 import { setLocale } from "../src/shared/i18n";

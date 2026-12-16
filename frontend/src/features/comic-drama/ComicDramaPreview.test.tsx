@@ -6,12 +6,12 @@ import { newEpisode, newShot, type DramaEdit } from "./comicDramaDraft";
 import { dramaTimeline } from "./comicDramaTimeline";
 
 it("seeks the current clip after metadata loads during paused scrubbing", () => {
-  const still = { ...newShot(null), imageVersionId: "still" };
+  const still = { ...newShot(null), videoVersionId: "still" };
   const first = { ...newShot(null), videoVersionId: "first" };
   const second = { ...newShot(null), videoVersionId: "second" };
   const edit: DramaEdit = {
     clips: [
-      { shotId: still.id, kind: "IMAGE", versionId: "still", startMs: 0, durationMs: 4000, keepAudio: false },
+      { shotId: still.id, kind: "VIDEO", versionId: "still", startMs: 0, durationMs: 4000, keepAudio: false },
       { shotId: first.id, kind: "VIDEO", versionId: "first", startMs: 1500, durationMs: 3000, keepAudio: false },
       { shotId: second.id, kind: "VIDEO", versionId: "second", startMs: 900, durationMs: 4000, keepAudio: false },
     ],
@@ -31,6 +31,7 @@ it("seeks the current clip after metadata loads during paused scrubbing", () => 
       },
     ]),
   );
+  const display = vi.fn();
   const { container } = render(
     <ComicDramaPreview
       projectId="project"
@@ -39,6 +40,7 @@ it("seeks the current clip after metadata loads during paused scrubbing", () => 
       captions={[]}
       resolve={id => (id ? resources.get(id) : undefined)}
       onShot={vi.fn()}
+      onCurrentShot={display}
     />,
   );
   const video = container.querySelector("video");
@@ -69,6 +71,7 @@ it("seeks the current clip after metadata loads during paused scrubbing", () => 
   fireEvent.change(slider, { target: { value: "7250" } });
   expect(video.currentTime).toBeCloseTo(1.15);
   expect(video.paused).toBe(true);
+  expect(display.mock.calls).toEqual([[still.id], [first.id], [second.id]]);
 });
 
 it("keeps the playhead when an edit changes the duration and stops at the new end", () => {
@@ -89,11 +92,11 @@ it("keeps the playhead when an edit changes the duration and stops at the new en
     frames.clear();
     act(() => pending.forEach(tick => tick(now)));
   };
-  const shot = { ...newShot(null), imageVersionId: "still" };
+  const shot = { ...newShot(null), videoVersionId: "still" };
   const episode = { ...newEpisode(), shots: [shot] };
   const preview = (durationMs: number) => {
     const edit: DramaEdit = {
-      clips: [{ shotId: shot.id, kind: "IMAGE", versionId: "still", startMs: 0, durationMs, keepAudio: false }],
+      clips: [{ shotId: shot.id, kind: "VIDEO", versionId: "still", startMs: 0, durationMs, keepAudio: false }],
       musicVolume: 0.2,
       musicVersionId: null,
       captions: [],
@@ -140,4 +143,70 @@ it("keeps the playhead when an edit changes the duration and stops at the new en
     clock.mockRestore();
     vi.unstubAllGlobals();
   }
+});
+
+it("scrubs output frames, rotates the warmed next source and retains a single accessible playback surface", () => {
+  const shots = ["ferry", "pier", "ticket"].map(key => ({ ...newShot(null), title: key, videoVersionId: key }));
+  const edit: DramaEdit = {
+    clips: shots.map((shot, n) => ({
+      shotId: shot.id,
+      kind: "VIDEO",
+      versionId: shot.videoVersionId,
+      startMs: n * 250,
+      durationMs: 4000,
+      keepAudio: true,
+      speed: n === 0 ? 2 : 1,
+    })),
+    musicVersionId: null,
+    musicVolume: 0.2,
+    captions: [],
+  };
+  const resources = new Map<string, ChosenResource>(
+    edit.clips.map(clip => [
+      clip.versionId,
+      {
+        versionId: clip.versionId,
+        title: clip.versionId,
+        versionNo: 1,
+        kind: "VIDEO",
+        content: { sourceType: "UPLOAD", assetId: "asset-" + clip.versionId },
+      },
+    ]),
+  );
+  const display = vi.fn();
+  const { container } = render(
+    <ComicDramaPreview
+      projectId="p"
+      filmstrip
+      timeline={dramaTimeline({ ...newEpisode(), shots, edit })}
+      edit={edit}
+      captions={[]}
+      resolve={id => (id ? resources.get(id) : undefined)}
+      onShot={vi.fn()}
+      onCurrentShot={display}
+    />,
+  );
+  const current = () => container.querySelector<HTMLVideoElement>("video:not([hidden])");
+  const warmed = container.querySelector<HTMLVideoElement>("video[hidden]");
+  expect(container.querySelectorAll("video")).toHaveLength(2);
+  expect(current()?.src).toContain("asset-ferry");
+  expect(current()?.playbackRate).toBe(2);
+  expect(warmed?.src).toContain("asset-pier");
+  expect(warmed?.volume).toBe(0);
+  const slider = screen.getByRole("slider", { name: "成片预览进度" });
+  expect(slider).toHaveAttribute("max", "10000");
+  expect(container.querySelectorAll(".drama-rail-clips span")).toHaveLength(3);
+  fireEvent.keyDown(slider, { key: "ArrowRight" });
+  expect(slider).toHaveValue("33");
+  fireEvent.keyDown(slider, { key: "ArrowLeft" });
+  expect(slider).toHaveValue("0");
+  fireEvent.keyDown(slider, { key: "ArrowRight", shiftKey: true });
+  expect(slider).toHaveValue("1000");
+  fireEvent.change(slider, { target: { value: "2010" } });
+  expect(current()).toBe(warmed);
+  expect(current()?.volume).toBe(1);
+  expect(display).toHaveBeenLastCalledWith(shots[1]?.id);
+  expect(container.querySelector<HTMLVideoElement>("video[hidden]")?.src).toContain("asset-ticket");
+  expect(container.querySelectorAll("video:not([hidden])")).toHaveLength(1);
+  expect(slider.getAttribute("aria-valuetext")).toContain("pier");
 });

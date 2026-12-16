@@ -95,9 +95,9 @@ public interface ArtifactRepository {
     /** Loads only requested immutable versions and their ordered input references. */
     Map<UUID, ArtifactVersion> findVersions(UUID ownerId, UUID projectId, Set<UUID> ids);
 
-    /** Browse immutable results; a project scope additionally includes nonblank text revisions. */
+    /** Project results may be narrowed to specific versions. Null omits this additional restriction. */
     List<ResourceResult> listResources(UUID ownerId, UUID projectId, Artifact.Kind kind, String query,
-            Instant beforeCreatedAt, UUID beforeId, int limit);
+            Instant beforeCreatedAt, UUID beforeId, int limit, Set<UUID> versionIds);
 
     record ResourceResult(UUID versionId, UUID artifactId, UUID projectId, String projectName,
             String title, Artifact.Kind kind, int versionNo, JsonNode content, Instant createdAt) {

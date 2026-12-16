@@ -26,7 +26,7 @@ import {
 import { Input } from "../../shared/ui/primitives/input";
 import { Textarea } from "../../shared/ui/primitives/textarea";
 import { VoiceLibrary } from "../canvas/VoiceLibrary";
-import { getVoiceDisplayName, VOICES } from "../canvas/voiceCatalog";
+import { getVoiceDisplayName, VOICES } from "@/shared/media/voiceCatalog";
 import { DiscardCharacterLibraryDialog } from "./DiscardCharacterLibraryDialog";
 import { CharacterLibraryMediaPicker } from "./CharacterLibraryMediaPicker";
 import { cl } from "./characterLibraryMessages";

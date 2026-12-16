@@ -2,7 +2,6 @@ package dev.agenvas.comicdrama.infrastructure;
 
 import static dev.agenvas.db.Tables.COMIC_DRAMA_CHAPTER_REVISION;
 import static dev.agenvas.db.Tables.COMIC_DRAMA_REVISION;
-import static dev.agenvas.db.Tables.COMIC_DRAMA_STORYBOARD_IMPORT;
 import static dev.agenvas.db.Tables.COMIC_DRAMA_WORKBENCH;
 
 import dev.agenvas.comicdrama.domain.ComicDramaWorkspace;
@@ -134,29 +133,6 @@ public class JooqComicDramaRepository {
                 row.getSourceVersionId());
     }
 
-    public Optional<StoryboardImport> storyboardImport(UUID projectId, UUID commandId) {
-        return dsl.selectFrom(COMIC_DRAMA_STORYBOARD_IMPORT)
-                .where(COMIC_DRAMA_STORYBOARD_IMPORT.PROJECT_ID.eq(projectId))
-                .and(COMIC_DRAMA_STORYBOARD_IMPORT.COMMAND_ID.eq(commandId))
-                .fetchOptional(row -> new StoryboardImport(row.getEpisodeId(), row.getExpectedVersion(),
-                        row.getStoryboardVersion(), row.getResultVersion()));
-    }
-
-    public void saveStoryboardImport(UUID projectId, UUID commandId, StoryboardImport receipt) {
-        int changed = dsl.insertInto(COMIC_DRAMA_STORYBOARD_IMPORT)
-                .set(COMIC_DRAMA_STORYBOARD_IMPORT.PROJECT_ID, projectId)
-                .set(COMIC_DRAMA_STORYBOARD_IMPORT.COMMAND_ID, commandId)
-                .set(COMIC_DRAMA_STORYBOARD_IMPORT.EPISODE_ID, receipt.episodeId())
-                .set(COMIC_DRAMA_STORYBOARD_IMPORT.EXPECTED_VERSION, receipt.expectedVersion())
-                .set(COMIC_DRAMA_STORYBOARD_IMPORT.STORYBOARD_VERSION, receipt.storyboardVersion())
-                .set(COMIC_DRAMA_STORYBOARD_IMPORT.RESULT_VERSION, receipt.resultVersion()).execute();
-        if (changed != 1)
-            throw new IllegalStateException("Storyboard import receipt was not stored");
-    }
-
     public record ChapterPointer(UUID id, long version) {
-    }
-
-    public record StoryboardImport(UUID episodeId, long expectedVersion, long storyboardVersion, long resultVersion) {
     }
 }

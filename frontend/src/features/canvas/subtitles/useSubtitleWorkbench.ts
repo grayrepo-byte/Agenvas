@@ -6,8 +6,8 @@ import { useStore } from "zustand";
 import { ApiError, type Task } from "../../../shared/api/client";
 import { t } from "../../../shared/i18n";
 import * as api from "./subtitlesApi";
-import { downloadSubtitleFile, SUBTITLE_MAX_FILE_BYTES, validSubtitleCues } from "./subtitleExchange";
-import type { SubtitleCue } from "./subtitleTimeline";
+import { downloadSubtitleFile, SUBTITLE_MAX_FILE_BYTES, validSubtitleCues } from "@/shared/media/subtitleExchange";
+import type { SubtitleCue } from "@/shared/media/subtitleTimeline";
 
 export type SubtitleSource = { versionId: string; title: string; kind: "VIDEO" | "AUDIO" };
 type Edit = { draft: api.SubtitleDraft; cues: SubtitleCue[]; revision: number; error?: string; conflict?: boolean };

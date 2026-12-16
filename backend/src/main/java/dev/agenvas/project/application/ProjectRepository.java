@@ -6,13 +6,15 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.jooq.Record1;
+import org.jooq.Select;
 
 /** 项目持久化边界；外部读取和修改均携带认证所有者作用域。
  */
 public interface ProjectRepository {
 
     /** 插入一个活动项目。 */
-    void create(Project project);
+    void create(Project project, ProjectPurpose purpose);
 
     /** Atomically insert or return the one private Studio storage scope belonging to this owner. */
     Project ensureStudioScope(Project candidate, ProjectPurpose purpose);
@@ -37,8 +39,10 @@ public interface ProjectRepository {
 
     /** 按创建时间倒序返回一页键集分页结果。 */
     List<Project> list(
-            UUID ownerId,
+            UUID ownerId, ProjectPurpose purpose,
             boolean includeArchived,
+            String nameContains,
+            Select<Record1<UUID>> candidates,
             Instant beforeCreatedAt,
             UUID beforeId,
             int limit);

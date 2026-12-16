@@ -3,6 +3,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes, matchRoutes, useLocation } from "react-router";
 import { useVideoStudioDraftStore } from "../features/video-studio/videoStudioDraft";
+import { useDramaComposerStore } from "../features/comic-drama/dramaComposerDraft";
 import { useImageStudioDraftStore } from "../features/image-studio/imageStudioDraft";
 import { createQueryClient } from "./queryClient";
 import { PageErrorBoundary } from "./PageErrorBoundary";
@@ -27,6 +28,9 @@ const ProjectsPage = lazy(() =>
 );
 const ProjectWorkspacePage = lazy(() =>
   import("../features/canvas/ProjectWorkspacePage").then(module => ({ default: module.ProjectWorkspacePage })),
+);
+const ComicDramaGallery = lazy(() =>
+  import("../features/comic-drama/ComicDramaGallery").then(module => ({ default: module.ComicDramaGallery })),
 );
 const ComicDramaPage = lazy(() =>
   import("../features/comic-drama/ComicDramaPage").then(module => ({ default: module.ComicDramaPage })),
@@ -75,6 +79,7 @@ function RouteQueryScope() {
   useEffect(() => {
     if (authentication) {
       useVideoStudioDraftStore.getState().clear();
+      useDramaComposerStore.getState().clear();
       useImageStudioDraftStore.getState().clear();
     }
   }, [authentication]);
@@ -114,7 +119,8 @@ function AppRoutes() {
           <Route path="/settings/logs" element={<SystemLogsPage />} />
           <Route path="/settings/calls" element={<CallLogsPage />} />
           <Route path="/projects/:projectId" element={<ProjectWorkspacePage />} />
-          <Route path="/projects/:projectId/comic-drama" element={<ComicDramaPage />} />
+          <Route path="/drama-studio" element={<ComicDramaGallery />} />
+          <Route path="/drama-studio/:projectId" element={<ComicDramaPage />} />
           <Route path="/" element={<Navigate to="/setup" replace />} />
           <Route path="*" element={<Navigate to="/setup" replace />} />
         </Routes>

@@ -98,7 +98,8 @@ public class LocalVideoCompositionProcessor {
         } catch (VideoCompositionPlanner.DoesNotFit overflow) {
             return new Submission.Rejected("VIDEO_COMPOSITION_AUDIO_OVERFLOW");
         } catch (LocalVideoCompositionRenderer.OriginalAudioMissing missing) {
-            return new Submission.Rejected(LocalVideoCompositionRenderer.OriginalAudioMissing.CODE);
+            return new Submission.Rejected(LocalVideoCompositionRenderer.OriginalAudioMissing.CODE, null,
+                    missing.silentClips);
         } catch (CancellationException canceled) {
             return new Submission.Rejected("LOCAL_VIDEO_COMPOSITION_CANCELED");
         } catch (MediaToolRunner.MediaToolException failure) {
@@ -106,7 +107,9 @@ public class LocalVideoCompositionProcessor {
                     ? "LOCAL_VIDEO_COMPOSITION_TIMEOUT"
                     : "LOCAL_VIDEO_COMPOSITION_FAILED");
         } catch (IllegalArgumentException invalid) {
-            return new Submission.Rejected("VIDEO_COMPOSITION_INVALID");
+            return new Submission.Rejected("VIDEO_COMPOSITION_AUDIO_SILENT".equals(invalid.getMessage())
+                    ? "VIDEO_COMPOSITION_AUDIO_SILENT"
+                    : "VIDEO_COMPOSITION_INVALID");
         } catch (IOException | RuntimeException failure) {
             return new Submission.Rejected("LOCAL_VIDEO_COMPOSITION_FAILED");
         } finally {

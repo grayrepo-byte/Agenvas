@@ -17,13 +17,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup;
 
+import dev.agenvas.shared.crypto.Sha256;
 import dev.agenvas.artifact.application.ArtifactService;
 import dev.agenvas.artifact.domain.Artifact;
 import dev.agenvas.asset.application.AssetService;
 import dev.agenvas.asset.application.MediaToolsProperties;
 import dev.agenvas.asset.infrastructure.MediaToolRunner;
 import dev.agenvas.bootstrap.AgenvasApplication;
-import dev.agenvas.canvas.application.CanvasService;
 import dev.agenvas.comicdrama.application.ComicDramaOperations;
 import dev.agenvas.comicdrama.application.ComicDramaOperations.Kind;
 import dev.agenvas.comicdrama.application.ComicDramaOperations.MediaRequest;
@@ -125,8 +125,6 @@ class ComicDramaMediaPreparationPostgresIT {
     @Autowired
     AssetService assets;
     @Autowired
-    CanvasService canvas;
-    @Autowired
     ComicDramaService workbenches;
     @Autowired
     ComicDramaOperations operations;
@@ -182,7 +180,8 @@ class ComicDramaMediaPreparationPostgresIT {
                 first.shots(), null, List.of(review));
         var budget = new ComicDramaWorkspace.Budget(moved.id(), "CNY", "95.300001");
         var doc = new ComicDramaWorkspace.Document(old.style(), old.narrationVoice(), old.chapters(), List.of(moved),
-                old.references(), old.narrativePreference(), List.of(budget));
+                old.references(), old.narrativePreference(), List.of(budget))
+                .withContinuity("Blue coat and silver clasp.");
         var both = new ComicDramaWorkspace.Document(old.style(), old.narrationVoice(), old.chapters(),
                 List.of(first, moved), old.references(), old.narrativePreference(), List.of(budget));
         var legacy = workbenches.save(owner.userId(), f.project(), f.version(), both);
@@ -202,12 +201,13 @@ class ComicDramaMediaPreparationPostgresIT {
                 .param("id", original.taskId()).update();
         var quote = operations.quote(owner.userId(), f.project(), next);
         assertThat(quote.mayDuplicate()).isTrue();
-        assertThat(quote.details().prompt()).contains("Drizzle").doesNotContain("Move the light");
+        assertThat(quote.details().prompt()).contains("Drizzle", "Blue coat and silver clasp.")
+                .doesNotContain("Move the light");
         assertThat(taskCount(f.project())).isOne();
     }
 
     @Test
-    void quotesBeforeCreatingCardsAndRoutesEachAcceptedResultToItsTarget() throws Exception {
+    void quotesAndRoutesEachAcceptedResultWithoutCanvasCards() throws Exception {
         var fixture = fixture();
         var keyframe = mediaRequest(fixture, Kind.KEYFRAME, fixture.shot(), Task.Kind.IMAGE_GENERATION);
         var video = mediaRequest(fixture, Kind.VIDEO, fixture.shot(), Task.Kind.VIDEO_GENERATION);
@@ -221,7 +221,8 @@ class ComicDramaMediaPreparationPostgresIT {
         assertThat(audioQuote.details().inputVersionIds()).isEmpty();
         assertThat(audioQuote.details().prompt()).isEqualTo("The rain stopped.");
         assertThat(operations.list(owner.userId(), fixture.project(), fixture.episode(), null)).isEmpty();
-        assertThat(canvas.list(owner.userId(), fixture.project())).isEmpty();
+        assertThat(jdbc.sql("select count(*) from canvas_item where project_id=:project")
+                .param("project", fixture.project()).query(Long.class).single()).isZero();
         assertThat(taskCount(fixture.project())).isZero();
 
         var imageTask = generate(fixture, keyframe, imageQuote);
@@ -242,6 +243,8 @@ class ComicDramaMediaPreparationPostgresIT {
         for (int iteration = 0; iteration < 3; iteration++)
             assertThat(worker.submitOnce("comic-media-test")).isEqualTo(1);
         var operationsForEpisode = operations.list(owner.userId(), fixture.project(), fixture.episode(), null);
+        assertThat(jdbc.sql("select count(*) from canvas_item where project_id=:project")
+                .param("project", fixture.project()).query(Long.class).single()).isZero();
         assertThat(operationsForEpisode).hasSize(3).allSatisfy(operation -> {
             assertThat(operation.status()).withFailMessage("Mock asset failed: %s", operation.errorCode())
                     .isEqualTo(Task.Status.SUCCEEDED);
@@ -258,7 +261,7 @@ class ComicDramaMediaPreparationPostgresIT {
     }
 
     @Test
-    void usesPortraitForMappedComfyDimensionsAndKeepsFixedWorkflowDimensions() throws Exception {
+    void usesSeriesFormatForMappedComfyDimensionsAndKeepsFixedWorkflowDimensions() throws Exception {
         var fixture = fixture(Project.AspectRatio.LANDSCAPE_16_9);
         var connection = capabilities.createConnection("Synthetic comic ComfyUI", "http://127.0.0.1:8188");
         var settings = ComfyWorkflowFixture.settings(mapper, true, true);
@@ -266,8 +269,8 @@ class ComicDramaMediaPreparationPostgresIT {
         var request = new MediaRequest(fixture.version(), fixture.episode(), Kind.VIDEO, fixture.shot(), mapped.id(),
                 mapped.currentVersion(), null, null);
         var provider = inspectWorkflowInput(fixture, request).at("/mediaInput/providerParameters");
-        assertThat(provider.path("height").asInt()).isEqualTo(640);
-        assertThat(provider.path("width").asInt()).isEqualTo(360);
+        assertThat(provider.path("height").asInt()).isEqualTo(360);
+        assertThat(provider.path("width").asInt()).isEqualTo(640);
 
         var bindings = settings.withObject("comfyWorkflow").withArray("bindings");
         for (int i = bindings.size() - 1; i >= 0; i--)
@@ -355,13 +358,16 @@ class ComicDramaMediaPreparationPostgresIT {
         var episode = doc.episodes().getFirst();
         var scene = episode.scenes().getFirst();
         var original = episode.shots().getFirst();
-        String basis = mapper.writeValueAsString(List.of(doc.style(), original.title(), original.description(),
-                original.framing(), original.referenceVersionIds(),
-                List.of(scene.title(), scene.location(), scene.time(), scene.action()), List.of()));
+        String basis = Sha256
+                .hex(mapper.writeValueAsString(List.of(doc.style(), original.title(), original.description(),
+                        original.framing(), original.referenceVersionIds(),
+                        List.of(scene.title(), scene.location(), scene.time(), scene.action()), List.of())));
+        var take = produce(fixture, Kind.VIDEO, original.id(), Task.Kind.VIDEO_GENERATION);
         var shot = new Shot(original.id(), scene.id(), original.title(), original.description(), original.framing(),
-                original.durationMs(), List.of(), fixture.image(), null, original.referenceVersionIds(), basis);
+                original.durationMs(), List.of(), fixture.image(), take, original.referenceVersionIds(), basis,
+                null, null, basis);
         var edit = new Edit(
-                List.of(new Clip(shot.id(), VisualKind.IMAGE, fixture.image(), 0, shot.durationMs(), false)),
+                List.of(new Clip(shot.id(), VisualKind.VIDEO, take, 0, shot.durationMs(), false)),
                 null, BigDecimal.ZERO, List.of());
         var selected = withSelections(episode, scene, List.of(), List.of(shot), edit);
         var staged = workbenches.save(owner.userId(), fixture.project(), initial.version(),
@@ -384,7 +390,7 @@ class ComicDramaMediaPreparationPostgresIT {
                 .isInstanceOfSatisfying(ApiProblemException.class,
                         failure -> assertThat(failure.code()).isEqualTo("IDEMPOTENCY_CONFLICT"));
         assertThat(operations.list(owner.userId(), fixture.project(), episode.id(), Kind.EXPORT)).hasSize(1);
-        assertThat(taskCount(fixture.project())).isEqualTo(1);
+        assertThat(taskCount(fixture.project())).isEqualTo(2);
         directTasks.cancelQueued(owner.userId(), fixture.project(), primary.taskId());
     }
 
@@ -404,7 +410,8 @@ class ComicDramaMediaPreparationPostgresIT {
                 confirmed(request, quote.token()))).isInstanceOf(ApiProblemException.class)
                 .extracting("code").isEqualTo("COMIC_DRAMA_VERSION_CONFLICT");
         assertThat(taskCount(fixture.project())).isZero();
-        assertThat(canvas.list(owner.userId(), fixture.project())).isEmpty();
+        assertThat(jdbc.sql("select count(*) from canvas_item where project_id=:project")
+                .param("project", fixture.project()).query(Long.class).single()).isZero();
     }
 
     @Test
@@ -421,7 +428,7 @@ class ComicDramaMediaPreparationPostgresIT {
         assertThat(canceled.results()).isEmpty();
         assertThat(worker.submitOnce("comic-media-cancel-test")).isZero();
         assertThat(taskCount(fixture.project())).isEqualTo(1);
-        var other = projects.create(owner.userId(), "Unrelated", Project.AspectRatio.PORTRAIT_9_16);
+        var other = projects.createComicDrama(owner.userId(), "Unrelated");
         assertThatThrownBy(() -> operations.get(owner.userId(), other.id(), accepted.id()))
                 .isInstanceOf(ApiProblemException.class).extracting("code").isEqualTo("RESOURCE_NOT_FOUND");
     }
@@ -554,7 +561,7 @@ class ComicDramaMediaPreparationPostgresIT {
 
         var mvc = webAppContextSetup(web).apply(springSecurity()).build();
         var auth = authentication(new UsernamePasswordAuthenticationToken(owner, null, List.of()));
-        String path = "/api/v1/projects/" + fixture.project() + "/comic-drama/operations";
+        String path = "/api/v1/drama-studio/" + fixture.project() + "/operations";
         var reloaded = mapper.readTree(mvc.perform(get(path).with(auth).param("episodeId", episode.id().toString()))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(reloaded.valueStream().map(item -> item.path("status").asText()).toList())
@@ -638,15 +645,15 @@ class ComicDramaMediaPreparationPostgresIT {
 
         var mvc = webAppContextSetup(web).apply(springSecurity()).build();
         var auth = authentication(new UsernamePasswordAuthenticationToken(owner, null, List.of()));
-        String suffix = "/comic-drama/operations/" + operation.id();
-        String path = "/api/v1/projects/" + fixture.project() + suffix;
+        String suffix = "/operations/" + operation.id();
+        String path = "/api/v1/drama-studio/" + fixture.project() + suffix;
         var receipt = mapper.readValue(mvc.perform(get(path).with(auth)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(), ComicDramaOperations.Operation.class);
         assertThat(receipt.pollRecoveryVersion()).isEqualTo(blocked.version());
         assertThat(polls).hasValue(6);
-        var foreign = projects.create(owner.userId(), "Another comic", Project.AspectRatio.PORTRAIT_9_16);
+        var foreign = projects.createComicDrama(owner.userId(), "Another comic");
         String command = "{\"expectedTaskVersion\":" + blocked.version() + "}";
-        mvc.perform(post("/api/v1/projects/" + foreign.id() + suffix + "/resume-poll").with(auth).with(csrf())
+        mvc.perform(post("/api/v1/drama-studio/" + foreign.id() + suffix + "/resume-poll").with(auth).with(csrf())
                 .contentType("application/json").content(command)).andExpect(status().isNotFound());
         mvc.perform(post(path + "/resume-poll").with(auth).with(csrf()).contentType("application/json")
                 .content("{\"expectedTaskVersion\":" + (blocked.version() - 1) + "}"))
@@ -722,7 +729,7 @@ class ComicDramaMediaPreparationPostgresIT {
     }
 
     @Test
-    void sixPanelEpisodeAdoptsCandidatesExportsAndCanReplaceOneLineWithoutRerenderingOtherMedia() throws Exception {
+    void sixVideoEpisodeAdoptsTakesExportsAndCanReplaceOneLineWithoutRerenderingOtherMedia() throws Exception {
         var base = fixture();
         var workspace = workbenches.get(owner.userId(), base.project());
         var first = new Chapter(UUID.randomUUID(), 0, "The rain", "A rainstorm darkens the old workshop.", null);
@@ -750,24 +757,22 @@ class ComicDramaMediaPreparationPostgresIT {
         var prepared = new Fixture(base.project(), workspace.version(), base.episode(), shots.getFirst().id(),
                 narrator.id(), base.image());
         UUID image = produce(prepared, Kind.KEYFRAME, shots.getFirst().id(), Task.Kind.IMAGE_GENERATION);
-        UUID video = produce(prepared, Kind.VIDEO, shots.getLast().id(), Task.Kind.VIDEO_GENERATION);
         UUID narratorAudio = produce(prepared, Kind.DUBBING, narrator.id(), Task.Kind.AUDIO_GENERATION);
         UUID speakerAudio = produce(prepared, Kind.DUBBING, speaker.id(), Task.Kind.AUDIO_GENERATION);
         var adopted = new ArrayList<Shot>();
         var clips = new ArrayList<Clip>();
         for (int index = 0; index < shots.size(); index++) {
             Shot shot = shots.get(index);
-            boolean videoClip = index == shots.size() - 1;
+            UUID video = produce(prepared, Kind.VIDEO, shot.id(), Task.Kind.VIDEO_GENERATION);
             UUID selectedImage = index == 0 ? image : base.image();
-            String basis = mapper
+            String basis = Sha256.hex(mapper
                     .writeValueAsString(List.of("Ink", shot.title(), shot.description(), shot.framing(),
                             shot.referenceVersionIds(),
-                            List.of(scene.title(), scene.location(), scene.time(), scene.action()), List.of()));
+                            List.of(scene.title(), scene.location(), scene.time(), scene.action()), List.of())));
             adopted.add(new Shot(shot.id(), shot.sceneId(), shot.title(), shot.description(), shot.framing(),
-                    shot.durationMs(), shot.lineIds(), selectedImage, videoClip ? video : null,
-                    shot.referenceVersionIds(), basis, null, null, videoClip ? basis : null));
-            clips.add(new Clip(shot.id(), videoClip ? VisualKind.VIDEO : VisualKind.IMAGE,
-                    videoClip ? video : selectedImage, 0, 5000, false));
+                    shot.durationMs(), shot.lineIds(), selectedImage, video,
+                    shot.referenceVersionIds(), basis, null, null, basis));
+            clips.add(new Clip(shot.id(), VisualKind.VIDEO, video, 0, 5000, false));
         }
         var manualCaption = new Caption(UUID.randomUUID(), "  Saved manual caption. ", 20_500, 21_000);
         var edit = new Edit(clips, null, new BigDecimal("0.2"), List.of(
@@ -800,7 +805,7 @@ class ComicDramaMediaPreparationPostgresIT {
         assertThatThrownBy(() -> operations.export(owner.userId(), prepared.project(), UUID.randomUUID(),
                 new ComicDramaOperations.Export(changedVersion, changedEpisodeId, composition, subtitleBurn)))
                 .isInstanceOf(ApiProblemException.class).hasMessageContaining("edit.dialogue");
-        assertThat(taskCount(prepared.project())).isEqualTo(5);
+        assertThat(taskCount(prepared.project())).isEqualTo(10);
         var revision = new Fixture(prepared.project(), changedVersion, changedEpisodeId, prepared.shot(),
                 speaker.id(), prepared.image());
         UUID replacement = produce(revision, Kind.DUBBING, speaker.id(), Task.Kind.AUDIO_GENERATION);
@@ -815,7 +820,7 @@ class ComicDramaMediaPreparationPostgresIT {
         var later = export(workspace, prepared.project(), finalEpisode, regeneratedComposition, false);
         assertRenderedCaptions(prepared.project(), later, revised, manualCaption, false);
         assertThat(later.resultVersionId()).isNotEqualTo(original.resultVersionId());
-        assertThat(taskCount(prepared.project())).isEqualTo(7);
+        assertThat(taskCount(prepared.project())).isEqualTo(12);
         assertThat(operations.list(owner.userId(), prepared.project(), episode.id(), Kind.EXPORT))
                 .extracting(ComicDramaOperations.Operation::resultAssetId)
                 .containsExactlyInAnyOrder(original.resultAssetId(), later.resultAssetId());
@@ -985,7 +990,7 @@ class ComicDramaMediaPreparationPostgresIT {
     }
 
     private Fixture fixture(Project.AspectRatio ratio) throws Exception {
-        var project = projects.create(owner.userId(), "The Lantern", ratio).id();
+        var project = projects.createComicDrama(owner.userId(), "The Lantern", ratio).id();
         var png = new ByteArrayOutputStream();
         assertThat(ImageIO.write(new BufferedImage(160, 90, BufferedImage.TYPE_INT_RGB), "png", png)).isTrue();
         var asset = assets.archiveImage(owner.userId(), project, new ByteArrayInputStream(png.toByteArray()));

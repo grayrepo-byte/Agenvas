@@ -56,7 +56,7 @@ export function DramaPinnedLook({
       ) : null}
       <span>
         {exact?.content.name ?? profile?.content.name ?? t("comicDrama.characterReference")}
-        {look ? ` · ${look.name}` : ""} · v{selection.characterVersion}
+        {look && look.name !== exact?.content.name ? ` · ${look.name}` : ""} · v{selection.characterVersion}
       </span>
     </span>
   );

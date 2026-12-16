@@ -4,7 +4,6 @@ import {
   ArrowClockwise,
   ArrowUpRight,
   CheckCircle,
-  FilmStrip,
   MagnifyingGlass,
   PencilSimple,
   Plus,
@@ -24,7 +23,6 @@ import {
   deleteProject,
   getCurrentUser,
   listProjects,
-  type CreateProjectRequest,
   type Project,
   updateProject,
 } from "../../shared/api/client";
@@ -52,8 +50,6 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "../../shared/ui/primitives/toggle-group";
 import "./ProjectsPage.css";
 
-type CreationMode = "CANVAS" | "COMIC_DRAMA";
-const COMIC_ASPECT = "PORTRAIT_9_16";
 const PROJECT_PAGE_SIZE = 100;
 const PROJECT_NAME_MAX_LENGTH = 120;
 const ASPECTS = {
@@ -92,12 +88,10 @@ export function ProjectsPage() {
   const searchInput = useRef<HTMLInputElement>(null);
   const view = useNavigationStore(state => state.projectView);
   const setView = useNavigationStore(state => state.setProjectView);
-  const [mode, setMode] = useState<CreationMode | null>(null);
-  // Keeping these drafts above the dialog preserves each entry across dismissals and locale changes.
-  const [drafts, setDrafts] = useState({ CANVAS: "", COMIC_DRAMA: "" });
+  const [creating, setCreating] = useState(false);
+  const [name, setName] = useState("");
   const [includeArchived, setIncludeArchived] = useState(false);
   const [search, setSearch] = useState("");
-  const name = mode ? drafts[mode] : "";
   const [aspectRatio, setAspectRatio] = useState<Project["aspectRatio"]>("LANDSCAPE_16_9");
   const currentUser = useQuery({ queryKey: ["auth", "me"], queryFn: getCurrentUser, retry: false });
   const projects = useInfiniteQuery({
@@ -109,12 +103,12 @@ export function ProjectsPage() {
     retry: false,
   });
   const create = useMutation({
-    mutationFn: ({ input }: { input: CreateProjectRequest; mode: CreationMode }) => createProject(input),
-    onSuccess: (project, { mode }) => {
+    mutationFn: createProject,
+    onSuccess: project => {
       queryClient.setQueryData(["projects", project.id], project);
       // A list refresh must not hold up entry into the project just created.
       void queryClient.invalidateQueries({ queryKey: ["projects"], exact: false });
-      navigate(`/projects/${project.id}${mode === "COMIC_DRAMA" ? "/comic-drama" : ""}`);
+      navigate(`/projects/${project.id}`);
     },
   });
   const loadedProjects = useMemo(
@@ -131,11 +125,8 @@ export function ProjectsPage() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!mode || create.isPending || !name.trim()) return;
-    create.mutate({
-      mode,
-      input: { name: name.trim(), aspectRatio: mode === "COMIC_DRAMA" ? COMIC_ASPECT : aspectRatio },
-    });
+    if (!creating || create.isPending || !name.trim()) return;
+    create.mutate({ name: name.trim(), aspectRatio });
   }
 
   function clearSearch() {
@@ -145,7 +136,7 @@ export function ProjectsPage() {
 
   function closeCreation() {
     if (create.isPending) return;
-    setMode(null);
+    setCreating(false);
     create.reset();
   }
 
@@ -154,11 +145,7 @@ export function ProjectsPage() {
       title={t("common.project")}
       actions={
         <div className="projects-create-actions">
-          <Button type="button" variant="outline" aria-haspopup="dialog" onClick={() => setMode("COMIC_DRAMA")}>
-            <FilmStrip data-icon="inline-start" aria-hidden />
-            {t("comicDrama.newProject")}
-          </Button>
-          <Button type="button" aria-haspopup="dialog" onClick={() => setMode("CANVAS")}>
+          <Button type="button" aria-haspopup="dialog" onClick={() => setCreating(true)}>
             <Plus data-icon="inline-start" aria-hidden />
             {t("projects.newProject")}
           </Button>
@@ -270,7 +257,7 @@ export function ProjectsPage() {
             icon={<img src={directorArt} className="projects-empty-art" alt="" draggable={false} />}
             title={t("projects.emptyTitle")}
             action={
-              <Button onClick={() => setMode("CANVAS")} aria-haspopup="dialog" type="button">
+              <Button onClick={() => setCreating(true)} aria-haspopup="dialog" type="button">
                 <Plus data-icon="inline-start" aria-hidden />
                 {t("projects.newProject")}
               </Button>
@@ -309,10 +296,10 @@ export function ProjectsPage() {
           </div>
         ) : null}
       </section>
-      {mode ? (
+      {creating ? (
         <FormDialog
           className="projects-create"
-          title={mode === "COMIC_DRAMA" ? t("comicDrama.newProject") : t("projects.newProject")}
+          title={t("projects.newProject")}
           onClose={closeCreation}
           onSubmit={submit}
           busy={create.isPending}
@@ -322,11 +309,7 @@ export function ProjectsPage() {
                 {t("common.cancel")}
               </Button>
               <Button loading={create.isPending} disabled={!name.trim()} type="submit">
-                {create.isPending
-                  ? t("common.creating")
-                  : mode === "COMIC_DRAMA"
-                    ? t("comicDrama.newProject")
-                    : t("projects.create")}
+                {create.isPending ? t("common.creating") : t("projects.create")}
               </Button>
             </>
           }
@@ -342,45 +325,35 @@ export function ProjectsPage() {
                   placeholder={t("projects.namePlaceholder")}
                   required
                   value={name}
-                  onChange={event => setDrafts({ ...drafts, [mode]: event.target.value })}
+                  onChange={event => setName(event.target.value)}
                 />
               </FieldLabel>
             </Field>
-            {mode === "COMIC_DRAMA" ? (
-              <div className="projects-comic-format">
-                <ProjectFrame aspectRatio={COMIC_ASPECT} />
-                <div>
-                  <strong>{t(ASPECTS[COMIC_ASPECT].label)}</strong>
-                  <p>{t("projects.comicFormat")}</p>
-                </div>
-              </div>
-            ) : (
-              <Field>
-                <FieldTitle>{t("projects.aspectRatio")}</FieldTitle>
-                <ToggleGroup
-                  className="projects-aspects"
-                  type="single"
-                  variant="outline"
-                  spacing={2}
-                  value={aspectRatio}
-                  aria-label={t("projects.aspectRatio")}
-                  disabled={create.isPending}
-                  onValueChange={value => {
-                    const next = ASPECT_OPTIONS.find(aspect => aspect === value);
-                    if (next) setAspectRatio(next);
-                  }}
-                >
-                  {ASPECT_OPTIONS.map(value => (
-                    <ToggleGroupItem key={value} value={value} aria-label={t(ASPECTS[value].label)}>
-                      <ProjectFrame aspectRatio={value} />
-                      <CheckCircle className="projects-aspect-check" weight="fill" aria-hidden />
-                      <span className="projects-aspect-label">{t(ASPECTS[value].label)}</span>
-                      <span className="projects-aspect-ratio">{ASPECTS[value].ratio}</span>
-                    </ToggleGroupItem>
-                  ))}
-                </ToggleGroup>
-              </Field>
-            )}
+            <Field>
+              <FieldTitle>{t("projects.aspectRatio")}</FieldTitle>
+              <ToggleGroup
+                className="projects-aspects"
+                type="single"
+                variant="outline"
+                spacing={2}
+                value={aspectRatio}
+                aria-label={t("projects.aspectRatio")}
+                disabled={create.isPending}
+                onValueChange={value => {
+                  const next = ASPECT_OPTIONS.find(aspect => aspect === value);
+                  if (next) setAspectRatio(next);
+                }}
+              >
+                {ASPECT_OPTIONS.map(value => (
+                  <ToggleGroupItem key={value} value={value} aria-label={t(ASPECTS[value].label)}>
+                    <ProjectFrame aspectRatio={value} />
+                    <CheckCircle className="projects-aspect-check" weight="fill" aria-hidden />
+                    <span className="projects-aspect-label">{t(ASPECTS[value].label)}</span>
+                    <span className="projects-aspect-ratio">{ASPECTS[value].ratio}</span>
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            </Field>
             {create.error ? <Notice tone="danger">{errorMessage(create.error)}</Notice> : null}
           </FieldGroup>
         </FormDialog>

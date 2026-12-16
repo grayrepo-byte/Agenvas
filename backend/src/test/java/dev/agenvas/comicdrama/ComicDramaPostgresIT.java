@@ -15,7 +15,6 @@ import dev.agenvas.artifact.application.ArtifactService;
 import dev.agenvas.artifact.domain.Artifact;
 import dev.agenvas.asset.application.AssetService;
 import dev.agenvas.bootstrap.AgenvasApplication;
-import dev.agenvas.canvas.application.CanvasService;
 import dev.agenvas.character.application.CharacterModels.CharacterContent;
 import dev.agenvas.character.application.CharacterModels.CharacterLook;
 import dev.agenvas.character.application.CharacterModels.CharacterView;
@@ -27,6 +26,8 @@ import dev.agenvas.comicdrama.application.ComicDramaOperations.Kind;
 import dev.agenvas.comicdrama.application.ComicDramaOperations.MediaRequest;
 import dev.agenvas.comicdrama.application.ComicDramaOperations.Proposal;
 import dev.agenvas.comicdrama.application.ComicDramaSampleService;
+import dev.agenvas.comicdrama.application.DramaProduction;
+import dev.agenvas.comicdrama.application.DramaProductionService;
 import dev.agenvas.comicdrama.application.ComicDramaService;
 import dev.agenvas.comicdrama.domain.ComicDramaWorkspace;
 import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.Chapter;
@@ -45,14 +46,8 @@ import dev.agenvas.project.application.ProjectService;
 import dev.agenvas.project.domain.Project;
 import dev.agenvas.provider.application.MediaCapabilityService;
 import dev.agenvas.shared.error.ApiProblemException;
-import dev.agenvas.storyboard.application.StoryboardService;
-import dev.agenvas.storyboard.domain.Storyboard.Role;
-import dev.agenvas.support.CanvasMediaFixture;
 import dev.agenvas.task.application.TaskService;
 import dev.agenvas.task.domain.Task;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.util.List;
@@ -61,7 +56,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
-import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -115,13 +109,11 @@ class ComicDramaPostgresIT {
     @Autowired
     AssetService assets;
     @Autowired
-    CanvasService canvas;
-    @Autowired
-    StoryboardService storyboards;
-    @Autowired
     CharacterService characters;
     @Autowired
     ComicDramaSampleService samples;
+    @Autowired
+    DramaProductionService production;
     @Autowired
     WebApplicationContext context;
     @Autowired
@@ -136,7 +128,26 @@ class ComicDramaPostgresIT {
         owner = jdbc.sql("select id from app_user where login_name='comic-drama-admin'").query(UUID.class).optional()
                 .map(id -> new AdminPrincipal(id, "comic-drama-admin"))
                 .orElseGet(() -> identities.setup("comic-drama-admin", "comic-drama-test-password-123"));
-        project = projects.create(owner.userId(), "Comic drama", Project.AspectRatio.PORTRAIT_9_16).id();
+        project = projects.createComicDrama(owner.userId(), "Comic drama").id();
+    }
+
+    @Test
+    void savesAndReopensAFullHundredEpisodeBoardBeyondTheFormerEightMiBLimit() {
+        String direction = "起幅看见水面反光，演员转身望向渡船，摄影机缓慢沿岸平移。".repeat(18);
+        var episodes = IntStream.range(0, 100).mapToObj(index -> {
+            var scene = new Scene(UUID.randomUUID(), "Pier", "Dock", "Morning", "The ferry leaves.", List.of());
+            var shots = IntStream.range(0, 60).mapToObj(at -> new Shot(UUID.randomUUID(), scene.id(), "Shot " + at,
+                    direction + at, "Tracking", 5000, List.of(), null, null, List.of(), null)).toList();
+            return new Episode(UUID.randomUUID(), "Episode " + index, "", "", BigDecimal.valueOf(300), List.of(),
+                    List.of(scene), shots, null);
+        }).toList();
+        var draft = document(List.of(), episodes);
+        assertThat(mapper.writeValueAsBytes(draft).length).isGreaterThan(8 * 1024 * 1024);
+        var saved = workbenches.save(owner.userId(), project, 0, draft);
+        assertThat(saved.version()).isOne();
+        var reopened = workbenches.get(owner.userId(), project).document();
+        assertThat(reopened.episodes()).hasSize(100);
+        assertThat(reopened.episodes().getLast().shots().getLast()).isEqualTo(episodes.getLast().shots().getLast());
     }
 
     @Test
@@ -181,7 +192,7 @@ class ComicDramaPostgresIT {
         assertThatThrownBy(() -> workbenches.save(owner.userId(), project, 0,
                 document(List.of(ch), List.of(episode(new Source(chapterId, 1, 1, 2))))))
                 .extracting(error -> ((ApiProblemException) error).code()).isEqualTo("COMIC_DRAMA_INVALID");
-        UUID other = projects.create(owner.userId(), "Other", Project.AspectRatio.PORTRAIT_9_16).id();
+        UUID other = projects.createComicDrama(owner.userId(), "Other").id();
         UUID otherSource = text(other, ch.text());
         var link = new Chapter(chapterId, 1, "Chapter", ch.text(), otherSource);
         assertThatThrownBy(() -> workbenches.save(owner.userId(), project, 0, document(List.of(link), List.of())))
@@ -204,22 +215,32 @@ class ComicDramaPostgresIT {
         assertThat(eventCount()).isEqualTo(1);
     }
 
+    /** Reference stills are optional library resources. The sample's edit is bound only to video. */
+    private List<UUID> sampleReferences() {
+        var frames = artifacts.listProject(owner.userId(), project).stream()
+                .filter(item -> item.artifact().kind() == Artifact.Kind.IMAGE)
+                .map(item -> item.resourceDefaultVersion().id()).toList();
+        assertThat(frames).hasSize(12);
+        return frames;
+    }
+
     @Test
     void storyboardUsesOnlyNamedVisualAssetsAndFreezesTheirNotesWithoutBindingMedia() {
         var user = owner.userId();
         var initial = samples.install(user, project, UUID.randomUUID(), 0, sample());
         var first = initial.document().episodes().getFirst();
-        var image = first.shots().getFirst().imageVersionId();
+        var references = sampleReferences();
+        var image = references.getFirst();
         var look = new CharacterLook(UUID.randomUUID(), "Journey", "Blue coat", "", "",
                 List.of(new CharacterView(image, "Front", "View metadata")));
         characters.save(user, project, UUID.randomUUID(), new SaveCharacter(UUID.randomUUID(), 0,
                 new CharacterContent("Traveler", "Short silver hair", List.of(look), null)));
         var scene = new Reference(UUID.randomUUID(), "Platform", ReferenceKind.SCENE,
-                first.shots().get(1).imageVersionId(), "Snow at night", List.of("Station", "Depot"));
+                references.get(1), "Snow at night", List.of("Station", "Depot"));
         var prop = new Reference(UUID.randomUUID(), "Lantern", ReferenceKind.PROP, image,
                 "Red silk", List.of());
         var unrelated = new Reference(UUID.randomUUID(), "Piano", ReferenceKind.PROP,
-                first.shots().get(2).imageVersionId(), "Unrelated note", List.of());
+                references.get(2), "Unrelated note", List.of());
         var document = new Document("", "", initial.document().chapters(), List.of(first),
                 List.of(scene, prop, unrelated));
         var saved = workbenches.save(user, project, initial.version(), document);
@@ -245,20 +266,21 @@ class ComicDramaPostgresIT {
     void pinsAProjectCharacterLookAndNarrativePreferenceInTheExactWorkbenchRevision() {
         var initial = samples.install(owner.userId(), project, UUID.randomUUID(), 0, sample());
         var first = initial.document().episodes().getFirst();
+        var references = sampleReferences();
         var shot = first.shots().getFirst();
         var character = UUID.randomUUID();
         var lookId = UUID.randomUUID();
         var look = new CharacterLook(lookId, "On the platform", "Blue coat", "", "",
-                List.of(new CharacterView(shot.imageVersionId(), "Front", "")));
+                List.of(new CharacterView(references.getFirst(), "Front", "")));
         var profile = characters.save(owner.userId(), project, character, new SaveCharacter(UUID.randomUUID(), 0,
                 new CharacterContent("Traveler", "", List.of(look), null)));
         var selection = new ComicDramaWorkspace.CharacterLook(profile.id(), profile.version(), lookId);
         var setting = new Reference(UUID.randomUUID(), "Platform", ReferenceKind.SCENE,
-                first.shots().get(1).imageVersionId(), "", List.of("Station"));
+                references.get(1), "", List.of("Station"));
         var prop = new Reference(UUID.randomUUID(), "Lantern", ReferenceKind.PROP,
-                first.shots().get(2).imageVersionId(), "Red paper", List.of());
+                references.get(2), "Red paper", List.of());
         var pinned = new Shot(shot.id(), shot.sceneId(), shot.title(), shot.description(), shot.framing(),
-                shot.durationMs(), shot.lineIds(), shot.imageVersionId(), null,
+                shot.durationMs(), shot.lineIds(), references.getFirst(), null,
                 List.of(setting.versionId(), prop.versionId()),
                 shot.appearanceBasis(), null, null, null, List.of(selection));
         var episode = new Episode(first.id(), first.title(), first.outline(), first.handoff(), first.targetSeconds(),
@@ -279,10 +301,10 @@ class ComicDramaPostgresIT {
                 binding.capabilityId(), binding.capabilityVersion(), null, null);
         var quote = operations.quote(owner.userId(), project, request);
         assertThat(quote.details().inputVersionIds()).containsExactly(setting.versionId(), prop.versionId(),
-                shot.imageVersionId());
+                references.getFirst());
         assertThat(quote.details().prompt()).contains("Traveler", "Blue coat").doesNotContain("Later revision");
 
-        var foreign = projects.create(owner.userId(), "Foreign workbench", Project.AspectRatio.PORTRAIT_9_16).id();
+        var foreign = projects.createComicDrama(owner.userId(), "Foreign workbench").id();
         var foreignShot = new Shot(UUID.randomUUID(), null, "Shot", "", "", 5000, List.of(), null, null, List.of(),
                 null, null, null, null, List.of(selection));
         var foreignEpisode = new Episode(UUID.randomUUID(), "Episode", "", "", BigDecimal.valueOf(45),
@@ -324,10 +346,10 @@ class ComicDramaPostgresIT {
     }
 
     @Test
-    void httpContractChecksAuthenticationAndPersistsStoryboardImportReceipt() throws Exception {
+    void httpContractSeparatesCanvasFromSeriesAndChecksAuthentication() throws Exception {
         var mvc = webAppContextSetup(context).apply(springSecurity()).build();
         var auth = authentication(new UsernamePasswordAuthenticationToken(owner, null, List.of()));
-        String base = "/api/v1/projects/" + project + "/comic-drama";
+        String base = "/api/v1/drama-studio/" + project;
         var target = episode();
         var second = episode();
         var draft = document(List.of(), List.of(target, second));
@@ -341,97 +363,66 @@ class ComicDramaPostgresIT {
         mvc.perform(put(base).with(auth).with(csrf()).contentType("application/json").content(body))
                 .andExpect(status().isConflict());
 
-        var source = text(project, "Scene 1");
-        var shot = new StoryboardService.ShotInput(UUID.randomUUID(), "S-1", "Station", "First shot",
-                "An empty platform",
-                "Is anyone there?", BigDecimal.valueOf(3), source, List.of(), List.of());
-        var board = storyboards.save(owner.userId(), project, new StoryboardService.Save(0, List.of(shot), null));
-        UUID key = UUID.randomUUID();
-        String url = base + "/episodes/" + target.id() + "/import-storyboard";
-        String importBody = "{\"expectedVersion\":1,\"storyboardVersion\":1}";
-        var response = mvc.perform(post(url).with(auth).with(csrf()).header("Idempotency-Key", key)
-                .contentType("application/json").content(importBody)).andExpect(status().isOk()).andReturn()
-                .getResponse();
-        var imported = mapper.readValue(response.getContentAsByteArray(), ComicDramaWorkspace.class);
-        assertThat(imported.document().episodes().getFirst().shots()).hasSize(1);
-        assertThat(imported.document().episodes().getFirst().shots().getFirst().sourceVersionId()).isEqualTo(source);
-        assertThat(imported.document().episodes().getFirst().shots().getFirst().id()).isNotEqualTo(shot.id());
-        assertThat(imported.document().episodes().getFirst().scenes().getFirst().lines().getFirst().text())
-                .isEqualTo(shot.dialogue());
-        assertThat(imported.document().episodes().get(1)).isEqualTo(second);
-
-        workbenches.save(owner.userId(), project, imported.version(), new Document("retouched", "", List.of(),
-                imported.document().episodes(), List.of()));
-        assertThat(workbenches.importStoryboard(owner.userId(), project, target.id(), key, 1, board.version()))
-                .isEqualTo(imported);
-        assertThat(workbenches.get(owner.userId(), project).document().style()).isEqualTo("retouched");
-        assertThat(storyboards.get(owner.userId(), project)).isEqualTo(board);
-        assertThat(eventCount()).isEqualTo(3);
-        assertThatThrownBy(
-                () -> workbenches.importStoryboard(owner.userId(), project, second.id(), key, 1, board.version()))
-                .extracting(error -> ((ApiProblemException) error).code()).isEqualTo("COMIC_DRAMA_VERSION_CONFLICT");
-    }
-
-    @Test
-    void importsTheFullLegacyLimitWithDistinctScenesAndExactReferences() throws Exception {
-        var target = episode();
-        var second = episode();
-        var workspace = workbenches.save(owner.userId(), project, 0, document(List.of(), List.of(target, second)));
-        var source = text(project, "Original text for the first shot");
-        var png = new ByteArrayOutputStream();
-        ImageIO.write(new BufferedImage(32, 32, BufferedImage.TYPE_INT_RGB), "png", png);
-        var asset = assets.archiveImage(owner.userId(), project, new ByteArrayInputStream(png.toByteArray()));
-        var image = artifacts.create(owner.userId(), project, Artifact.Kind.IMAGE, "Original keyframe",
-                mapper.createObjectNode().put("sourceType", "UPLOAD").put("assetId", asset.id().toString()));
-        var version = image.resourceDefaultVersion().id();
-        var canvasItem = CanvasMediaFixture.place(canvas, owner.userId(), project, image.artifact().id());
-        var selection = new StoryboardService.ProductionInput(Role.KEYFRAME, canvasItem, version, false);
-        var inputs = IntStream.rangeClosed(1, 200).mapToObj(index -> new StoryboardService.ShotInput(UUID.randomUUID(),
-                "S-" + index, "Scene " + index, "Shot " + index, "Scene description", "Spoken line " + index,
-                BigDecimal.valueOf(3), index == 1 ? source : null, index == 1 ? List.of(version) : List.of(),
-                index == 1 ? List.of(selection) : List.of())).toList();
-        var board = storyboards.save(owner.userId(), project, new StoryboardService.Save(0, inputs, null));
-        var command = UUID.randomUUID();
-
-        var imported = workbenches.importStoryboard(owner.userId(), project, target.id(), command,
-                workspace.version(), board.version());
-        var episode = imported.document().episodes().getFirst();
-        assertThat(episode.id()).isEqualTo(target.id());
-        assertThat(episode.scenes()).extracting(Scene::title)
-                .containsExactlyElementsOf(inputs.stream().map(StoryboardService.ShotInput::scene).toList());
-        assertThat(episode.shots()).extracting(Shot::title)
-                .containsExactlyElementsOf(inputs.stream().map(StoryboardService.ShotInput::title).toList());
-        assertThat(episode.shots()).extracting(Shot::sceneId)
-                .containsExactlyElementsOf(episode.scenes().stream().map(Scene::id).toList());
-        var first = episode.shots().getFirst();
-        assertThat(first.sourceVersionId()).isEqualTo(source);
-        assertThat(first.imageVersionId()).isEqualTo(version);
-        assertThat(first.referenceVersionIds()).containsExactly(version);
-        assertThat(first.id()).isNotEqualTo(inputs.getFirst().id());
-        assertThat(episode.scenes().getLast().lines()).extracting(Line::text).containsExactly("Spoken line 200");
-        assertThat(imported.document().episodes().getLast()).isEqualTo(second);
-        assertThat(workbenches.importStoryboard(owner.userId(), project, target.id(), command,
-                workspace.version(), board.version())).isEqualTo(imported);
-        assertThat(storyboards.get(owner.userId(), project)).isEqualTo(board);
+        var canvasProject = projects.create(owner.userId(), "Canvas", Project.AspectRatio.PORTRAIT_9_16);
+        mvc.perform(get("/api/v1/drama-studio/" + canvasProject.id()).with(auth)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/projects/" + project + "/snapshot").with(auth)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/projects/" + canvasProject.id() + "/comic-drama").with(auth))
+                .andExpect(status().isNotFound());
+        assertThat(projects.list(owner.userId(), false, null, 100).items())
+                .extracting(Project::id).contains(canvasProject.id()).doesNotContain(project);
     }
 
     @Test
     void installsAnOfflineSampleWithoutTasksAndReplaysTheOriginalDocumentAfterLaterEdits() throws Exception {
         var draft = sample();
+        var settings = new DramaProduction.Settings(DramaProduction.Mode.CONTINUOUS, 2, 30,
+                "16:9", "720P", false, null, 5, true);
+        var series = production.create(owner.userId(), UUID.randomUUID(),
+                new DramaProduction.Create("Sample", null, settings, false));
+        assertThat(series.sample()).isFalse();
+        project = series.id();
         var mvc = webAppContextSetup(context).apply(springSecurity()).build();
         var auth = authentication(new UsernamePasswordAuthenticationToken(owner, null, List.of()));
-        String url = "/api/v1/projects/" + project + "/comic-drama/sample";
+        var filtered = mvc.perform(get("/api/v1/drama-studio").with(auth).param("productionStatus", "IDLE")
+                .param("name", "sample")).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        assertThat(mapper.readTree(filtered).path("items").valueStream().map(item -> item.path("id").asText()))
+                .contains(project.toString());
+        mvc.perform(get("/api/v1/drama-studio").with(auth).param("productionStatus", "not-a-status"))
+                .andExpect(status().isBadRequest());
+        String url = "/api/v1/drama-studio/" + project + "/sample";
         var body = mapper.writeValueAsString(new SaveRequest(0L, draft));
         UUID command = UUID.randomUUID();
         var created = mvc.perform(post(url).with(auth).with(csrf()).header("Idempotency-Key", command)
+                .header("Accept-Language", "zh")
                 .contentType("application/json").content(body)).andExpect(status().isOk()).andReturn().getResponse();
         var sample = mapper.readValue(created.getContentAsByteArray(), ComicDramaWorkspace.class);
         assertThat(sample.version()).isEqualTo(1);
-        assertThat(sample.document().episodes().getFirst().edit().clips()).hasSize(6);
-        assertThat(sample.document().episodes().getLast().shots()).isEmpty();
-        assertThat(sample.document().episodes().getFirst().scenes().getFirst().lines())
-                .allMatch(line -> line.audioVersionId() != null);
-        assertThat(assets.listProjectAssets(owner.userId(), project)).hasSize(8);
+        var imported = production.info(owner.userId(), project);
+        assertThat(imported.sample()).isTrue();
+        assertThat(imported.shotCount()).isEqualTo(12);
+        assertThat(imported.episodeCount()).isEqualTo(2);
+        var versions = new java.util.HashSet<UUID>();
+        assertThat(sample.document().episodes()).hasSize(2).allSatisfy(episode -> {
+            assertThat(episode.edit().clips()).hasSize(6).allSatisfy(clip -> {
+                assertThat(clip.kind().name()).isEqualTo("VIDEO");
+                assertThat(clip.keepAudio()).isTrue();
+                assertThat(clip.frames()).isEqualTo(150);
+            });
+            assertThat(episode.edit().captions()).hasSize(2);
+            assertThat(episode.edit().musicVersionId()).isNotNull();
+            versions.add(episode.edit().musicVersionId());
+            assertThat(episode.shots()).hasSize(6).allSatisfy(shot -> {
+                assertThat(shot.imageVersionId()).isNull();
+                assertThat(shot.videoVersionId()).isNotNull();
+                versions.add(shot.videoVersionId());
+            });
+            assertThat(episode.scenes().getFirst().lines()).hasSize(2)
+                    .allSatisfy(line -> assertThat(line.audioVersionId()).isNull());
+        });
+        assertThat(artifacts.listProject(owner.userId(), project)).extracting(view -> view.artifact().title())
+                .contains("第 1 集 · 视频 1", "第 2 集 · 参考帧 2", "无人应答 · 原创配乐", "归航信标 · 原创配乐");
+        assertThat(versions).hasSize(14);
+        assertThat(assets.listProjectAssets(owner.userId(), project)).hasSize(26);
         assertThat(eventCount()).isEqualTo(1);
         assertThat(jdbc.sql("select count(*) from task where project_id = :project").param("project", project)
                 .query(Long.class).single()).isZero();
@@ -442,14 +433,18 @@ class ComicDramaPostgresIT {
         assertThat(mapper.readValue(replay.getContentAsByteArray(), ComicDramaWorkspace.class)).isEqualTo(sample);
         mvc.perform(post(url).with(auth).with(csrf()).header("Idempotency-Key", UUID.randomUUID())
                 .contentType("application/json").content(body)).andExpect(status().isConflict());
-        assertThat(assets.listProjectAssets(owner.userId(), project)).hasSize(8);
+        assertThat(assets.listProjectAssets(owner.userId(), project)).hasSize(26);
         assertThat(workbenches.get(owner.userId(), project).document().style()).isEqualTo("edited");
     }
 
     private Document sample() {
         var first = new Chapter(UUID.randomUUID(), 1, "Old station", "The last train arrived.", null);
         var next = new Chapter(UUID.randomUUID(), 1, "A new station", "Somewhere unfamiliar.", null);
-        var narrator = new Line(UUID.randomUUID(), "The last train arrived.", "", "", LineKind.NARRATION, null, null);
+        return document(List.of(first, next), List.of(sampleEpisode(first), sampleEpisode(next)));
+    }
+
+    private Episode sampleEpisode(Chapter chapter) {
+        var narrator = new Line(UUID.randomUUID(), chapter.text(), "", "", LineKind.NARRATION, null, null);
         var dialogue = new Line(UUID.randomUUID(), "You are here.", "Traveler", "", LineKind.DIALOGUE, null, null);
         var scene = new Scene(UUID.randomUUID(), "Old station", "Station", "Night", "A lantern lights up.",
                 List.of(narrator, dialogue));
@@ -458,10 +453,8 @@ class ComicDramaPostgresIT {
                         ? List.of(narrator.id())
                         : index == 2 ? List.of(dialogue.id()) : List.of(),
                 null, null, List.of(), null)).toList();
-        var episode = new Episode(UUID.randomUUID(), "First episode", "A lantern wakes", "", BigDecimal.valueOf(30),
-                List.of(new Source(first.id(), 1, 0, first.text().length())), List.of(scene), shots, null);
-        var second = episode(new Source(next.id(), 1, 0, next.text().length()));
-        return document(List.of(first, next), List.of(episode, second));
+        return new Episode(UUID.randomUUID(), chapter.title(), "A lantern wakes", "", BigDecimal.valueOf(30),
+                List.of(new Source(chapter.id(), 1, 0, chapter.text().length())), List.of(scene), shots, null);
     }
 
     private Document document(List<Chapter> chapters, List<Episode> episodes) {

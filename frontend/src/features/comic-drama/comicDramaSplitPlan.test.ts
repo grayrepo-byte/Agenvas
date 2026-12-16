@@ -11,7 +11,7 @@ function fixture(count: number) {
   const shots = Array.from({ length: count }, (_, i) => ({
     ...newShot(scene.id),
     title: String(i + 1),
-    imageVersionId: "image-" + i,
+    videoVersionId: "image-" + i,
   }));
   const episode = { ...newEpisode("过桥"), handoff: "门开了", scenes: [scene], shots };
   return {

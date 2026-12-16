@@ -25,7 +25,7 @@ import { ComicDramaMediaPanel } from "./ComicDramaMediaPanel";
 import { assembleDramaClips, EMPTY_EDIT } from "./comicDramaTimeline";
 import { appearanceBasis, videoDialogueBasis, visualNeedsReview } from "./ComicDramaShots";
 
-const PROJECT = "/api/v1/projects/project/comic-drama";
+const PROJECT = "/api/v1/drama-studio/project";
 const CAPABILITY = "2d73cfa3-ce86-40a7-9a05-de0c1339448d";
 const PRIVATE_PROMPT = "合成样稿中的提示词只用于预检展示";
 const TOKEN = "a".repeat(64);
@@ -370,7 +370,7 @@ describe("Comic drama media batches", () => {
     expect(called).toBe(2);
     refresh({ shotId, disabled: true });
     expect(confirm).not.toBeInTheDocument();
-    expect(screen.getByText("请先保存漫剧，再检查输入与费用。")).toBeVisible();
+    expect(screen.getByText("请先保存短剧，再检查输入与费用。")).toBeVisible();
     expect(quote).toBeDisabled();
     refresh({ shotId });
     expect(screen.queryByRole("button", { name: "确认生成 1 项" })).not.toBeInTheDocument();

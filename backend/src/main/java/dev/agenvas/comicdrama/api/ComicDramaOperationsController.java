@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/v1/projects/{projectId}/comic-drama")
+@RequestMapping("/api/v1/drama-studio/{projectId}")
 public class ComicDramaOperationsController {
     private final ComicDramaOperations operations;
 

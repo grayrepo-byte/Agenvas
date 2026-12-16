@@ -6,7 +6,6 @@ package dev.agenvas.db.tables;
 
 import dev.agenvas.db.Keys;
 import dev.agenvas.db.Public;
-import dev.agenvas.db.tables.ComicDramaStoryboardImport.ComicDramaStoryboardImportPath;
 import dev.agenvas.db.tables.Storyboard.StoryboardPath;
 import dev.agenvas.db.tables.records.StoryboardRevisionRecord;
 
@@ -170,19 +169,6 @@ public class StoryboardRevision extends TableImpl<StoryboardRevisionRecord> {
             _storyboard = new StoryboardPath(this, Keys.STORYBOARD_REVISION__FK_STORYBOARD_REVISION_PROJECT, null);
 
         return _storyboard;
-    }
-
-    private transient ComicDramaStoryboardImportPath _comicDramaStoryboardImport;
-
-    /**
-     * Get the implicit to-many join path to the
-     * <code>public.comic_drama_storyboard_import</code> table
-     */
-    public ComicDramaStoryboardImportPath comicDramaStoryboardImport() {
-        if (_comicDramaStoryboardImport == null)
-            _comicDramaStoryboardImport = new ComicDramaStoryboardImportPath(this, null, Keys.COMIC_DRAMA_STORYBOARD_IMPORT__COMIC_DRAMA_STORYBOARD_IMPORT_PROJECT_ID_STORYBOARD_VERSIO_FKEY.getInverseKey());
-
-        return _comicDramaStoryboardImport;
     }
 
     @Override

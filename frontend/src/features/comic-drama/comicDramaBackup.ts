@@ -17,8 +17,11 @@ let connection: Promise<IDBDatabase> | undefined;
 function database() {
   if (!connection) {
     connection = new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("agenvas-comic-drama", 1);
+      const request = indexedDB.open("agenvas-comic-drama", 2);
       request.onupgradeneeded = () => {
+        // The retired canvas editor used numerically unrelated revisions. Its local recovery
+        // copies cannot be applied to standalone series. This database is drama-only.
+        if (request.result.objectStoreNames.contains(STORE)) request.result.deleteObjectStore(STORE);
         const drafts = request.result.createObjectStore(STORE, { keyPath: "id" });
         drafts.createIndex("scope", "scope");
       };

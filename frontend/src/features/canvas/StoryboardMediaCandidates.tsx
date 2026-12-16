@@ -1,4 +1,4 @@
-import { AudioPlayer } from "./AudioPlayer";
+import { AudioPlayer } from "@/shared/ui/AudioPlayer";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import {
@@ -15,7 +15,7 @@ import { Button } from "../../shared/ui/primitives/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../../shared/ui/primitives/dialog";
 import { LoadingState } from "../../shared/ui/LoadingState";
 import { MediaPreviewDialog } from "./MediaPreviewDialog";
-import { readContentText } from "./artifactContent";
+import { readContentText } from "@/shared/media/artifactContent";
 import { productionNeedsReview, type ProductionInput, type ShotInput } from "./storyboardDraft";
 import {
   approvalMatchesShot,

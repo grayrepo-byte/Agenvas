@@ -18,7 +18,7 @@ import { EmptyState, Notice, Panel, StatusBadge } from "@/shared/ui/PagePrimitiv
 import { Select } from "@/shared/ui/Select";
 import { CollectionActions, DramaField, TextField } from "./ComicDramaControls";
 import { DramaResourcePreview, type ChosenResource } from "./ComicDramaResourcePicker";
-import { readContentText } from "../canvas/artifactContent";
+import { readContentText } from "@/shared/media/artifactContent";
 import {
   appendSceneLine,
   moveItem,
@@ -27,6 +27,7 @@ import {
   removeScene,
   replaceById,
   replaceSceneScript,
+  withLineKind,
   type DramaLine,
   type DramaScene,
 } from "./comicDramaDraft";
@@ -223,7 +224,7 @@ export function ComicDramaScript({
                               disabled={readOnly}
                               onChange={event => {
                                 const kind = LINE_KINDS.find(item => item === event.target.value);
-                                if (kind) patch({ kind });
+                                if (kind) patch(withLineKind(line, kind));
                               }}
                             >
                               {LINE_KINDS.map(kind => (

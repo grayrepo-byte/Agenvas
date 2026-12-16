@@ -10,7 +10,7 @@ import {
 import { t, useLocale } from "../../shared/i18n";
 import { Button } from "../../shared/ui/primitives/button";
 import { DropdownMenu, DropdownMenuGroup, DropdownMenuTrigger } from "../../shared/ui/primitives/dropdown-menu";
-import { readContentText } from "./artifactContent";
+import { readContentText } from "@/shared/media/artifactContent";
 import {
   CanvasVersionMenuContent,
   CanvasVersionMenuError,

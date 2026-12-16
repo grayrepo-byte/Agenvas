@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.agenvas.shared.crypto.Sha256;
 import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.Caption;
 import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.Clip;
 import dev.agenvas.comicdrama.domain.ComicDramaWorkspace.Edit;
@@ -59,7 +60,10 @@ class ComicDramaExportValidationTest {
         var episode = episode("欢迎回来");
         var wrongVisual = request();
         ((ObjectNode) wrongVisual.at("/shots/0")).put("imageVersionId", UUID.randomUUID().toString());
-        reject(episode, wrongVisual, "edit.clips");
+        reject(episode, wrongVisual, "edit.visualReview");
+        var substituted = request();
+        ((ObjectNode) substituted.at("/shots/0")).put("videoVersionId", UUID.randomUUID().toString());
+        reject(episode, substituted, "edit.clips");
 
         var wrongMusic = request();
         ((ObjectNode) wrongMusic.path("music")).put("volume", 0.9);
@@ -112,8 +116,8 @@ class ComicDramaExportValidationTest {
         request.putArray("shots").addObject().put("videoVersionId", video.toString())
                 .put("durationMs", 1_000).put("keepAudio", true).putArray("lines");
 
-        String videoBasis = mapper.writeValueAsString(List.of("Ink", "Video", "Corridor", "", List.of(),
-                List.of("Scene", "", "", ""), List.of()));
+        String videoBasis = Sha256.hex(mapper.writeValueAsString(List.of("Ink", "Video", "Corridor", "", List.of(),
+                List.of("Scene", "", "", ""), List.of())));
         var legacy = new Shot(first.id(), scene.id(), "Video", first.description(), first.framing(), 1_000,
                 List.of(lineId), null, video, List.of(), null, null, null, videoBasis);
         var episode = new Episode(UUID.randomUUID(), "Episode", "", "", BigDecimal.ONE, List.of(), List.of(scene),
@@ -141,8 +145,8 @@ class ComicDramaExportValidationTest {
         var request = mapper.createObjectNode();
         request.putArray("shots").addObject().put("videoVersionId", video.toString()).put("durationMs", 1_000)
                 .putArray("lines").addObject().put("audioVersionId", voice.toString());
-        String picture = mapper.writeValueAsString(List.of("Ink", "Video", "Corridor", "", List.of(),
-                List.of("Scene", "", "", ""), List.of()));
+        String picture = Sha256.hex(mapper.writeValueAsString(List.of("Ink", "Video", "Corridor", "", List.of(),
+                List.of("Scene", "", "", ""), List.of())));
         var candidate = new Shot(first.id(), scene.id(), "Video", "Corridor", "", 1_000, List.of(lineId), null, video,
                 List.of(), null, null, null, picture, List.of(),
                 mapper.writeValueAsString(List.of(List.of(lineId, "DIALOGUE", "Cast", "Old words"))));
@@ -164,16 +168,27 @@ class ComicDramaExportValidationTest {
         assertThat(accepted.dialogueCaptions().cues()).containsExactly(new DialogueCaption(0, 0, "New words"));
     }
 
+    @Test
+    void visualIdentityMatchesTheBrowserAcrossCjkEmojiQuotesAndLineBreaks() {
+        var shot = new Shot(UUID.randomUUID(), null, "雨夜", "站台\n\"灯火\"", "中景", 1000,
+                List.of(), null, null, List.of(), null);
+        var document = new dev.agenvas.comicdrama.domain.ComicDramaWorkspace.Document("Ink", "", List.of(), List.of(),
+                List.of()).withContinuity("红伞 🌧️");
+        assertThat(ComicDramaAppearance.basis(shot, episode("hello"), ComicDramaAppearance.direction(document), mapper))
+                .isEqualTo("73d0b96362cb8e651b297d4929e24add3afc692f5dc13271b60ea64676968e32");
+    }
+
     private Shot shot() {
         return new Shot(UUID.randomUUID(), null, "Panel", "Corridor", "", 1_000, List.of(lineId), UUID.randomUUID(),
-                null, List.of(), "[\"Ink\",\"Panel\",\"Corridor\",\"\",[],[],[]]");
+                UUID.randomUUID(), List.of(), null, null, null,
+                Sha256.hex("[\"Ink\",\"Panel\",\"Corridor\",\"\",[],[],[]]"));
     }
 
     private Episode episode(String text) {
         var scene = new Scene(UUID.randomUUID(), "Scene", "", "", "", List.of(new Line(lineId, text, "", "",
                 LineKind.NARRATION, voice, "[\"NARRATION\",\"\",\"欢迎回来\",\"cast-voice\"]")));
-        var clips = List.of(new Clip(first.id(), VisualKind.IMAGE, first.imageVersionId(), 0, 1_000, false),
-                new Clip(second.id(), VisualKind.IMAGE, second.imageVersionId(), 0, 1_000, false));
+        var clips = List.of(new Clip(first.id(), VisualKind.VIDEO, first.videoVersionId(), 0, 1_000, false),
+                new Clip(second.id(), VisualKind.VIDEO, second.videoVersionId(), 0, 1_000, false));
         var edit = new Edit(clips, music, new BigDecimal("0.2"), List.of(new Caption(lineId, "欢迎回家", 0, 1_000),
                 new Caption(UUID.randomUUID(), "A saved manual cue", 1100, 1900)));
         return new Episode(UUID.randomUUID(), "Episode", "", "", BigDecimal.ONE, List.of(), List.of(scene),
@@ -183,9 +198,9 @@ class ComicDramaExportValidationTest {
     private ObjectNode request() {
         var body = mapper.createObjectNode();
         var shots = body.putArray("shots");
-        shots.addObject().put("imageVersionId", first.imageVersionId().toString()).put("durationMs", 1_000)
+        shots.addObject().put("videoVersionId", first.videoVersionId().toString()).put("durationMs", 1_000)
                 .putArray("lines").addObject().put("audioVersionId", voice.toString());
-        shots.addObject().put("imageVersionId", second.imageVersionId().toString()).put("durationMs", 1_000)
+        shots.addObject().put("videoVersionId", second.videoVersionId().toString()).put("durationMs", 1_000)
                 .putArray("lines");
         body.putObject("music").put("audioVersionId", music.toString()).put("volume", new BigDecimal("0.2"));
         return body;

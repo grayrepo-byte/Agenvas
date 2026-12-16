@@ -11,8 +11,8 @@ import { VideoEditDialog } from "./VideoEditDialog";
 import { t } from "../../shared/i18n";
 import type { SubtitleDraft } from "./subtitles/subtitlesApi";
 const { subtitleDownloads } = vi.hoisted(() => ({ subtitleDownloads: [] as { text: string; format: string }[] }));
-vi.mock("./subtitles/subtitleExchange", async original => ({
-  ...(await original<typeof import("./subtitles/subtitleExchange")>()),
+vi.mock("@/shared/media/subtitleExchange", async original => ({
+  ...(await original<typeof import("@/shared/media/subtitleExchange")>()),
   downloadSubtitleFile: (text: string, format: string) => subtitleDownloads.push({ text, format }),
 }));
 let subtitleDrafts: SubtitleDraft[] = [];

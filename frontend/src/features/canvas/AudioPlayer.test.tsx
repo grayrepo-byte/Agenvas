@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "../../app/queryClient";
 import { clickControl } from "../../test/controls";
-import { AudioPlayer } from "./AudioPlayer";
+import { AudioPlayer } from "@/shared/ui/AudioPlayer";
 
 function showPlayer(description?: string) {
   return render(

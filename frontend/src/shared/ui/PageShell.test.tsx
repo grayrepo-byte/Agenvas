@@ -59,7 +59,7 @@ function showShell(path = "/projects") {
               </PageShell>
             }
           />
-          <Route path="/projects/:projectId/comic-drama" element={<PageShell title="漫剧工作台">漫剧内容</PageShell>} />
+          <Route path="/drama-studio" element={<PageShell title="AI 短剧工作台">短剧内容</PageShell>} />
           <Route path="/login" element={<h1>登录页</h1>} />
         </Routes>
       </MemoryRouter>
@@ -90,12 +90,13 @@ describe("PageShell", () => {
     );
   });
 
-  it("identifies the parent project location in the comic workspace and labels collapsed links on focus", async () => {
+  it("identifies the independent drama library and labels collapsed links on focus", async () => {
     useNavigationStore.setState({ collapsed: true });
-    showShell("/projects/demo/comic-drama");
+    showShell("/drama-studio");
     const projects = await screen.findByRole("link", { name: "项目" });
-    expect(projects).toHaveAttribute("aria-current", "location");
-    expect(screen.getByRole("heading", { name: "漫剧工作台" })).toBeVisible();
+    expect(projects).not.toHaveAttribute("aria-current");
+    expect(screen.getByRole("link", { name: "AI 短剧" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("heading", { name: "AI 短剧工作台" })).toBeVisible();
     const user = userEvent.setup();
     await user.tab();
     await user.tab();

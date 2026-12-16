@@ -32,7 +32,7 @@ export type ComicDramaQuotedMedia = Schemas["ComicDramaQuotedMedia"];
 export const COMIC_DRAMA_OPERATION_PAGE_SIZE = 60;
 
 function path(projectId: string) {
-  return `/api/v1/projects/${encodeURIComponent(projectId)}/comic-drama`;
+  return `/api/v1/drama-studio/${encodeURIComponent(projectId)}`;
 }
 
 export function getComicDrama(projectId: string, signal?: AbortSignal): Promise<ComicDramaWorkspace> {
@@ -79,19 +79,6 @@ export function getComicDramaChapterRevision(
   return readJson(
     `${path(projectId)}/chapters/${encodeURIComponent(chapterId)}/revisions/${version}`,
     t("api.errors.projectResourcesUnavailable"),
-  );
-}
-
-export function importComicDramaStoryboard(
-  projectId: string,
-  episodeId: string,
-  input: { expectedVersion: number; storyboardVersion: number },
-  commandKey: string,
-): Promise<ComicDramaWorkspace> {
-  return writeCommand(
-    `${path(projectId)}/episodes/${encodeURIComponent(episodeId)}/import-storyboard`,
-    input,
-    commandKey,
   );
 }
 
@@ -180,4 +167,147 @@ function writeCommand<T>(url: string, input: object, commandKey: string): Promis
     headers: { "Idempotency-Key": commandKey },
     body: JSON.stringify(input),
   });
+}
+
+export type DramaSeries = Schemas["DramaSeries"];
+export type DramaSeriesPage = Schemas["DramaSeriesPage"];
+export type CreateDramaSeries = Schemas["CreateDramaSeries"];
+export type DramaSettings = Schemas["DramaSettings"];
+export type DramaVideoModel = Schemas["DramaVideoModel"];
+export type DramaMaster = Schemas["DramaMaster"];
+export type DramaStage = Schemas["DramaStage"];
+export type DramaProduction = Schemas["DramaProduction"];
+export type DramaBatchQuote = Schemas["DramaBatchQuote"];
+export type DramaQuoteRequest = Schemas["DramaQuoteRequest"];
+export type DramaControl = Schemas["DramaControl"];
+
+export function listDramaSeries(
+  includeArchived: boolean,
+  cursor?: string,
+  signal?: AbortSignal,
+  name?: string,
+  productionStatus?: DramaProduction["status"],
+): Promise<DramaSeriesPage> {
+  const query = new URLSearchParams({ includeArchived: String(includeArchived), limit: "24" });
+  if (cursor) query.set("cursor", cursor);
+  if (name) query.set("name", name);
+  if (productionStatus) query.set("productionStatus", productionStatus);
+  return readJson(`/api/v1/drama-studio?${query}`, t("api.errors.projectResourcesUnavailable"), signal);
+}
+
+export function createDramaSeries(input: CreateDramaSeries, key: string): Promise<DramaSeries> {
+  return writeCommand("/api/v1/drama-studio", input, key);
+}
+
+export function getDramaSeries(projectId: string, signal?: AbortSignal): Promise<DramaSeries> {
+  return readJson(`${path(projectId)}/info`, t("api.errors.projectResourcesUnavailable"), signal);
+}
+
+export function renameDramaSeries(projectId: string, input: Schemas["RenameDramaSeries"]): Promise<DramaSeries> {
+  return writeJson(`${path(projectId)}/info`, { method: "PATCH", body: JSON.stringify(input) });
+}
+
+export function archiveDramaSeries(projectId: string, input: Schemas["ArchiveDramaSeries"]): Promise<DramaSeries> {
+  return writeJson(`${path(projectId)}/archive`, { method: "POST", body: JSON.stringify(input) });
+}
+
+export function getDramaProduction(projectId: string, signal?: AbortSignal): Promise<DramaProduction> {
+  return readJson(`${path(projectId)}/production`, t("api.errors.projectResourcesUnavailable"), signal);
+}
+
+export type DramaMediaIndex = Schemas["DramaMediaIndex"];
+
+export function getDramaMediaIndex(
+  projectId: string,
+  runVersion: number,
+  settledFrom?: number,
+  signal?: AbortSignal,
+): Promise<DramaMediaIndex> {
+  const query = new URLSearchParams({ runVersion: String(runVersion) });
+  if (settledFrom !== undefined) query.set("settledFrom", String(settledFrom));
+  return readJson(
+    `${path(projectId)}/production/media-index?${query}`,
+    t("api.errors.projectResourcesUnavailable"),
+    signal,
+  );
+}
+
+export function controlDramaProduction(projectId: string, input: DramaControl, key: string): Promise<DramaProduction> {
+  return writeCommand(`${path(projectId)}/production`, input, key);
+}
+
+export function getDramaVideoModels(
+  aspectRatio: DramaSettings["aspectRatio"],
+  signal?: AbortSignal,
+): Promise<DramaVideoModel[]> {
+  return readJson(
+    `/api/v1/drama-studio/video-models?${new URLSearchParams({ aspectRatio })}`,
+    t("api.errors.mediaSettingsUnavailable"),
+    signal,
+  );
+}
+
+/** Only the final, server-linked token approves the complete list. Never expose a partial
+ * price as an actionable quote. A settings change aborts the remaining page requests. */
+export async function quoteDramaProduction(
+  projectId: string,
+  input: DramaQuoteRequest,
+  signal?: AbortSignal,
+  onProgress?: (read: number, total: number) => void,
+): Promise<DramaBatchQuote> {
+  const nextPage = (afterToken?: string) =>
+    writeJson<DramaBatchQuote>(`${path(projectId)}/production/quote`, {
+      method: "POST",
+      signal,
+      body: JSON.stringify({ ...input, afterToken }),
+    });
+  signal?.throwIfAborted();
+  const first = await nextPage();
+  const total = first.items.length + first.remaining;
+  const items = [...first.items];
+  let last = first;
+  let mock = first.mock;
+  while (last.remaining > 0) {
+    onProgress?.(items.length, total);
+    signal?.throwIfAborted();
+    const next = await nextPage(last.token);
+    if (
+      !next.items.length ||
+      next.remaining < 0 ||
+      next.items.length + next.remaining !== last.remaining ||
+      next.token === last.token
+    )
+      throw new Error(t("drama.incompleteQuote"));
+    items.push(...next.items);
+    last = next;
+    mock ||= next.mock;
+  }
+  signal?.throwIfAborted();
+  return { ...first, items, token: last.token, mock, remaining: 0 };
+}
+
+export function dramaMasterPath(
+  projectId: string,
+  expectedVersion: number,
+  expectedProductionVersion: number,
+  format?: "mp4" | "srt",
+) {
+  const query = new URLSearchParams({
+    expectedVersion: String(expectedVersion),
+    expectedProductionVersion: String(expectedProductionVersion),
+  });
+  return `${path(projectId)}/master${format ? "." + format : ""}?${query}`;
+}
+
+export function getDramaMaster(
+  projectId: string,
+  expectedVersion: number,
+  expectedProductionVersion: number,
+  signal?: AbortSignal,
+): Promise<DramaMaster> {
+  return readJson(
+    dramaMasterPath(projectId, expectedVersion, expectedProductionVersion),
+    t("drama.masterUnavailable"),
+    signal,
+  );
 }
