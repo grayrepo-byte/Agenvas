@@ -54,4 +54,4 @@ Frontend API types are generated from [contracts/openapi.yaml](contracts/openapi
 - Ensure no API keys, user media, model-private reasoning, local `.env`, or generated credentials are committed.
 - Preserve existing user work and keep the Mock path operable without an external account or model.
 
-Security issues should not be posted with working exploits or secrets in public discussions. Follow [SECURITY.md](SECURITY.md): use GitHub's private vulnerability reporting only if the repository owner has enabled it. A verified private reporting channel remains a release blocker.
+Report vulnerabilities privately through [GitHub](https://github.com/grayrepo-byte/Agenvas/security/advisories/new). Keep exploits and secrets out of public discussions. See [SECURITY.md](SECURITY.md) for reporting instructions.
