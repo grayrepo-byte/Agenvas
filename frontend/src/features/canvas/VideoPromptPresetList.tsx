@@ -22,7 +22,8 @@ type Props = {
   onReset: () => void;
 };
 
-const MIN_ROW_HEIGHT = 104;
+// Match the compact option minimum. Wrapped translations are measured below.
+const MIN_ROW_HEIGHT = 76;
 const ROW_GAP = 6;
 const CARD_WIDTH = 212;
 const CARD_GAP = 8;

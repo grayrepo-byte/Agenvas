@@ -47,6 +47,37 @@ describe("calculateCanvasEditorViewport", () => {
     );
   });
 
+  it("keeps a portrait editor accessible when the full card cannot fit at explicit zoom", () => {
+    const options = input({
+      canvas: { width: 1024, height: 720 },
+      nodeSize: { width: 186, height: 330 },
+      currentZoom: 2,
+      minZoom: 2,
+      editorHeight: 0,
+      reserveEditor: 137,
+    });
+    const result = calculateCanvasEditorViewport(options);
+    expect(result.zoom).toBe(2);
+    const center = 360 - result.centerOffsetY * result.zoom;
+    expect(center + 330 + options.editorGap + 137).toBe(704);
+  });
+
+  it("preserves the top toolbar margin when a two-line editor fits under a portrait card", () => {
+    const options = input({
+      canvas: { width: 1280, height: 600 },
+      nodeSize: { width: 420, height: 600 },
+      currentZoom: 0.45,
+      minZoom: 0.45,
+      editorHeight: 0,
+      reserveEditor: 137,
+      topToolbarSpace: 144,
+    });
+    const result = calculateCanvasEditorViewport(options);
+    const center = 300 - result.centerOffsetY * result.zoom;
+    expect(center - 135 - options.topToolbarSpace).toBeCloseTo(options.margin);
+    expect(center + 135 + options.editorGap + 137).toBeLessThanOrEqual(600 - options.margin);
+  });
+
   it("accounts for node width when choosing the zoom", () => {
     const options = input({ canvas: { width: 400, height: 900 }, nodeSize: { width: 1000, height: 270 } });
     const result = calculateCanvasEditorViewport(options);

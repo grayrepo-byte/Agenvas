@@ -38,13 +38,17 @@ const projectId = "synthetic-canvas-editing";
 const now = "2026-10-23T00:00:00Z";
 const project: ProjectSnapshot["project"] = {
   id: projectId,
-  name: "Synthetic 100-node canvas · Большой творческий холст",
+  name:
+    options.has("overlap") || options.has("studio")
+      ? "雨夜车站 · 分镜练习"
+      : "Synthetic 100-node canvas · Большой творческий холст",
   status: "ACTIVE",
   aspectRatio: "LANDSCAPE_16_9",
   version: 0,
   createdAt: now,
   updatedAt: now,
 };
+const withDirector = options.has("editor-close") || options.has("studio");
 const syntheticDirector: Agent = {
   id: "synthetic-director",
   projectId,
@@ -102,6 +106,7 @@ function textItem(index: number): SyntheticArtifactItem {
   };
 }
 let items: SyntheticArtifactItem[] = Array.from({ length: 100 }, (_, index) => textItem(index));
+if (options.has("dense")) items = items.map(item => ({ ...item, x: 0, y: 0, title: "План на платформе", zIndex: 0 }));
 if (options.has("group-entry")) items = items.slice(0, 3);
 if (options.has("empty-creation")) items = [];
 if (options.has("initial-group"))
@@ -151,7 +156,7 @@ if (options.has("prompt-links")) {
   items[0]!.artifact.resourceDefaultVersion!.content = { format: "PLAIN_TEXT", text: "Common lighting" };
   items[1]!.artifact.resourceDefaultVersion!.content = { format: "PLAIN_TEXT", text: "Secondary tone" };
 }
-if (options.has("hand-drag")) {
+if (options.has("hand-drag") || options.has("overlap") || options.has("studio")) {
   const empty = textItem(1);
   empty.artifact.resourceDefaultVersion!.content = { format: "PLAIN_TEXT", text: "" };
   empty.title = "EMPTY TEXT";
@@ -176,6 +181,37 @@ if (options.has("hand-drag")) {
     empty,
     ...media,
     ...(options.has("motion-large") ? items.slice(4).map(item => ({ ...item, y: item.y + 310 })) : []),
+  ];
+}
+if (options.has("studio")) {
+  const [notes, draft, image, video] = items;
+  notes!.artifact.resourceDefaultVersion!.content = {
+    format: "PLAIN_TEXT",
+    text: "雨停了，末班车还没来。\n\n01　水洼里的站牌晃了一下。\n02　女孩合上伞，望向隧道。\n03　列车进站，车窗映出白色的伞。\n\n声音从远处的铁轨开始，最后只留下一声关门铃。",
+  };
+  items = [
+    { ...notes!, title: "第一幕 · 末班车" },
+    { ...draft!, title: "旁白草稿" },
+    { ...image!, title: "站台 · 灯光参考" },
+    { ...video!, title: "进站 · 推镜头" },
+  ];
+}
+if (options.has("overlap")) {
+  // Equal titles and extreme layers make DOM order and accidental selection boosts observable.
+  const [text, empty, image, video] = items;
+  text!.artifact.resourceDefaultVersion!.content = {
+    format: "PLAIN_TEXT",
+    text: "镜头缓缓推进，雨水从站台的玻璃上滑落。暂时只听见雨声。",
+  };
+  empty!.artifact.resourceDefaultVersion!.content = {
+    format: "PLAIN_TEXT",
+    text: "远处的列车驶入站台，灯光依次掠过长椅。",
+  };
+  items = [
+    { ...text!, title: "分镜笔记", x: 0, y: 0, zIndex: 1000 },
+    { ...empty!, title: "分镜笔记", locked: true, x: 0, y: 0, zIndex: 1000 },
+    { ...image!, title: "场景参考", x: 40, y: 72, zIndex: 1000 },
+    { ...video!, title: "片段预演", x: 460, y: 72, zIndex: -1000 },
   ];
 }
 if (options.has("editor-close"))
@@ -204,7 +240,10 @@ let groups: CanvasGroup[] = options.has("initial-group")
   : [];
 let connections: ProjectSnapshot["connections"] =
   options.has("prompt-links") ||
+  options.has("studio") ||
   options.has("hand-drag") ||
+  options.has("overlap") ||
+  options.has("dense") ||
   options.has("connection-drop") ||
   options.has("empty-creation") ||
   options.has("initial-group") ||
@@ -306,7 +345,33 @@ function mediaModel(kind: "IMAGE" | "VIDEO" | "AUDIO", acceptsImage = true): Med
     settings: {},
   };
 }
+const referenceTitles = [
+  "雨棚逆光",
+  "末班车窗",
+  "站台地面",
+  "雨夜的蓝色调",
+  "远处的信号灯",
+  "白色长伞",
+  "站名牌",
+  "列车进站",
+  "水面倒影",
+  "隧道",
+  "旧售票机",
+  "车票特写",
+  "雨衣",
+  "车站全景",
+];
+const referenceAssets = options.has("references")
+  ? referenceTitles.map((title, index) => {
+      const image = textItem(index + 100).artifact;
+      image.kind = "IMAGE";
+      image.title = title;
+      image.resourceDefaultVersion!.content = { sourceType: "UPLOAD", assetId: "synthetic-board-" + index };
+      return image;
+    })
+  : [];
 const defaultImageModel = mediaModel("IMAGE", false);
+if (referenceAssets.length) defaultImageModel.maxReferenceImages = referenceAssets.length;
 const videoModel = mediaModel("VIDEO");
 const mediaSettings: MediaSettings = {
   defaults: [{ kind: "IMAGE_GENERATION", capabilityId: defaultImageModel.id, version: 0 }],
@@ -326,6 +391,14 @@ const mediaSettings: MediaSettings = {
     },
   ],
 };
+if (options.has("studio")) {
+  defaultImageModel.name = "分镜草图 · Mock";
+  videoModel.name = "镜头预演 · Mock";
+  defaultImageModel.supportedImageAspectRatios = ["AUTO", "1:1", "3:4", "4:3", "9:16", "16:9"];
+  defaultImageModel.supportedImageResolutions = ["1K", "2K", "4K"];
+  defaultImageModel.supportsTransparentBackground = true;
+  mediaSettings.defaults.push({ kind: "VIDEO_GENERATION", capabilityId: videoModel.id, version: 0 });
+}
 if (options.has("empty-creation")) {
   defaultImageModel.supportedImageAspectRatios = ["AUTO", "9:16"];
   defaultImageModel.settings.defaultParameters = { aspectRatio: "9:16" };
@@ -358,6 +431,8 @@ const receipts = new Map<string, ReceiptRecord>();
 const editCommands = new Map<string, CanvasEditResponse>();
 const replayCommands = new Map<string, CanvasEditResponse>();
 let nextEditFailure: number | null = null;
+let editGate: Promise<void> | null = null;
+let releaseEdits: (() => void) | undefined;
 let nextTextFailure: number | null = null;
 let nextPlacementFailure: number | null = null;
 const copy = <T,>(value: T): T => structuredClone(value);
@@ -388,6 +463,23 @@ const diagnostics = {
       mediaDraftRecoveryCount: Object.keys(useCanvasStore.getState().mediaDraftRecoveries).length,
       receipts: [...receipts.values()].map(({ receipt }) => receipt),
     }),
+  // Long runs keep the same mounted editor. Release synthetic server snapshots between
+  // independent rounds so the test harness itself does not retain hundreds of full canvases.
+  clearRound: () => {
+    requests.length = edits.length = replays.length = 0;
+    receipts.clear();
+    editCommands.clear();
+    replayCommands.clear();
+  },
+  holdEdits: () => {
+    editGate = new Promise<void>(resolve => {
+      releaseEdits = resolve;
+    });
+  },
+  releaseEdits: () => {
+    releaseEdits?.();
+    editGate = null;
+  },
   failNextEdit: (status: number) => {
     nextEditFailure = status;
   },
@@ -607,7 +699,7 @@ window.fetch = async (input, init) => {
       project,
       canvas: { items },
       connections,
-      director: options.has("editor-close") ? syntheticDirector : null,
+      director: withDirector ? syntheticDirector : null,
       activeRun: null,
       activeTasks: [],
       unknownTasks: [],
@@ -729,6 +821,7 @@ window.fetch = async (input, init) => {
   } else if (path.endsWith("/canvas/edits") && method === "POST") {
     const request = JSON.parse(String(init?.body)) as CanvasEditRequest;
     edits.push(copy(request));
+    if (editGate) await editGate;
     value = persistEdit(request);
   } else if (/\/canvas\/edits\/[^/]+\/replay$/.test(path) && method === "POST") {
     const request = JSON.parse(String(init?.body)) as CanvasEditReplayRequest;
@@ -840,17 +933,19 @@ window.fetch = async (input, init) => {
     value = item.artifact;
   } else if (/\/artifacts\/[^/]+$/.test(path) && method === "GET")
     value = items.find(item => item.artifact.id === path.split("/").at(-1))?.artifact;
-  else if (path.endsWith("/artifacts") && method === "GET") value = { items: items.map(item => item.artifact) };
+  else if (path.endsWith("/artifacts") && method === "GET")
+    value = { items: [...items.map(item => item.artifact), ...referenceAssets] };
   else if (path.endsWith("/versions") && method === "GET")
     value = {
-      items: [items.find(item => item.artifact.id === path.split("/").at(-2))?.artifact.resourceDefaultVersion].filter(
-        Boolean,
-      ),
+      items: [
+        items.find(item => item.artifact.id === path.split("/").at(-2))?.artifact.resourceDefaultVersion ??
+          referenceAssets.find(item => item.id === path.split("/").at(-2))?.resourceDefaultVersion,
+      ].filter(Boolean),
     };
   else if (path.endsWith("/characters") && method === "GET") value = { characters: [], bindings: [] };
-  else if (options.has("editor-close") && path.endsWith("/conversations") && method === "GET")
+  else if (withDirector && path.endsWith("/conversations") && method === "GET")
     value = { items: [], currentConversationId: null, nextCursor: null };
-  else if (options.has("editor-close") && path.endsWith("/skill-binding") && method === "GET")
+  else if (withDirector && path.endsWith("/skill-binding") && method === "GET")
     value = { agentId: syntheticDirector.id, agentVersion: 0, skills: [] };
   else if (path.endsWith("/media-draft") && method === "GET") value = mediaDraft(path.split("/").at(-2)!);
   else if (path.endsWith("/media-draft") && method === "PUT") {
@@ -866,7 +961,9 @@ window.fetch = async (input, init) => {
         ...input,
         order,
         artifactId:
-          before.mediaInputs.find(existing => existing.versionId === input.versionId)?.artifactId ?? "synthetic-source",
+          before.mediaInputs.find(existing => existing.versionId === input.versionId)?.artifactId ??
+          referenceAssets.find(asset => asset.resourceDefaultVersionId === input.versionId)?.id ??
+          "synthetic-source",
         sources: before.mediaInputs.find(existing => existing.versionId === input.versionId)?.sources ?? [],
       })),
     };
@@ -875,12 +972,25 @@ window.fetch = async (input, init) => {
   } else if (path.endsWith("/media-versions") && method === "GET") value = { items: [] };
   else if (path.endsWith("/assets/synthetic-image") && method === "GET")
     value = { id: "synthetic-image", width: 330, height: 240 };
+  else if (
+    options.has("studio") &&
+    method === "GET" &&
+    [
+      "/api/v1/media-styles",
+      "/api/v1/media-templates",
+      "/api/v1/media-templates/third-party/sources",
+      "/api/v1/skills",
+    ].includes(path)
+  )
+    value = path.endsWith("/media-styles") ? [] : { items: [], nextCursor: null, total: 0 };
+  else if (options.has("studio") && method === "GET" && path.endsWith("/video-prompt-optimizations")) value = [];
   else if (path.endsWith("/settings/llm")) value = { configured: false, version: 0 };
   else if (path.endsWith("/settings/diagnostics")) value = { llmMode: "MOCK" };
   else if (path.endsWith("/settings/media-connections"))
     value =
       options.has("prompt-links") ||
       options.has("connection-drop") ||
+      options.has("studio") ||
       options.has("editor-close") ||
       options.has("empty-creation")
         ? mediaSettings

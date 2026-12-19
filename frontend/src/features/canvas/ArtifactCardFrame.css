@@ -47,11 +47,32 @@
   gap: 6px;
   max-width: calc(100% - 4px);
   height: var(--artifact-title-height);
+  /* An opaque, canvas-coloured backing keeps captions readable over another card or image. */
+  background: var(--ui-canvas-bg);
+  border-radius: var(--ui-radius-sm);
+  box-shadow: 0 0 0 3px var(--ui-canvas-bg);
   color: var(--ui-text-secondary);
   font-size: var(--artifact-title-font-size);
   font-weight: 500;
   letter-spacing: 0.01em;
   line-height: var(--artifact-title-height);
+}
+.canvas-caption-covered .artifact-card-title:not(:focus-within):not(:has(input)) {
+  opacity: 0;
+  pointer-events: none;
+}
+.artifact-caption-stack {
+  display: none;
+  flex: none;
+  color: var(--ui-text-muted);
+}
+.canvas-caption-stack .artifact-canvas-card:not(.is-selected) .artifact-caption-stack {
+  display: flex;
+}
+.canvas-caption-stack .artifact-card-title {
+  box-shadow:
+    0 0 0 4px var(--ui-canvas-bg),
+    0 1px 0 4px var(--ui-canvas-border);
 }
 .artifact-card-title-icon {
   display: flex;
@@ -93,7 +114,8 @@
   height: var(--artifact-title-height);
   line-height: var(--artifact-title-height);
   text-align: left;
-  cursor: text;
+  cursor: inherit;
+  user-select: none;
 }
 .artifact-card-title-editor .artifact-card-caption:is(:hover, :focus-visible) {
   text-decoration: underline dotted var(--ui-text-muted);
@@ -161,6 +183,10 @@
   .artifact-card-toolbar {
     max-width: min(54rem, calc(100vw - 48px));
   }
+}
+/* Portals share the screen with the editor. Their priority must not grow with the node count. */
+.react-flow__node-toolbar.artifact-actions-toolbar {
+  z-index: 1002 !important;
 }
 .react-flow__node-toolbar.artifact-card-toolbar-raised {
   z-index: 1003 !important;

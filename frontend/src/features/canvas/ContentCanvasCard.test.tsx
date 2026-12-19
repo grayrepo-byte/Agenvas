@@ -12,6 +12,7 @@ import { ContentCanvasCard } from "./ContentCanvasCard";
 
 vi.mock("@xyflow/react", () => ({
   Position: { Top: "top" },
+  useStore: () => 1,
   NodeToolbar: ({ children, isVisible }: { children: ReactNode; isVisible?: boolean }) =>
     isVisible !== false ? children : null,
 }));
@@ -66,17 +67,21 @@ function itemFor(value: Artifact): CanvasItem {
 function showCard(value: Artifact, selected = true, locked = false) {
   const onCanvasDoubleClick = vi.fn();
   const client = createQueryClient();
-  const card = (next: Artifact) => (
+  const card = (next: Artifact, active = selected) => (
     <QueryClientProvider client={client}>
       <div onDoubleClick={onCanvasDoubleClick}>
-        <ContentCanvasCard artifact={next} item={itemFor(next)} selected={selected} locked={locked}>
+        <ContentCanvasCard artifact={next} item={itemFor(next)} selected={active} locked={locked}>
           <span data-testid="resize-control" />
         </ContentCanvasCard>
       </div>
     </QueryClientProvider>
   );
   const result = render(card(value));
-  return { ...result, onCanvasDoubleClick, rerenderArtifact: (next: Artifact) => result.rerender(card(next)) };
+  return {
+    ...result,
+    onCanvasDoubleClick,
+    rerenderArtifact: (next: Artifact, active = selected) => result.rerender(card(next, active)),
+  };
 }
 
 describe("ContentCanvasCard", () => {
@@ -308,9 +313,30 @@ describe("ContentCanvasCard", () => {
     },
   );
 
+  it("allows dragging a paused draft and resumes the same editor only on explicit edit", async () => {
+    const source = artifact("TEXT", { format: "PLAIN_TEXT", text: "分镜" });
+    const { rerenderArtifact } = showCard(source);
+    const user = userEvent.setup();
+    await user.dblClick(screen.getByText("分镜"));
+    const editor = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "内容" });
+    await user.type(editor, "草稿");
+    editor.setSelectionRange(1, 3);
+    rerenderArtifact(source, false);
+    expect(editor).not.toBeVisible();
+    const preview = screen.getByText("分镜草稿", { selector: "p" });
+    expect(preview.closest(".nodrag")).toBeNull();
+    rerenderArtifact(source, true);
+    expect(editor).not.toBeVisible();
+    expect(screen.getByText("有未保存的修改", { selector: ".text-card-paused > span" })).toBeVisible();
+    await user.dblClick(preview);
+    expect(editor).toHaveFocus();
+    expect([editor.selectionStart, editor.selectionEnd]).toEqual([1, 3]);
+    expect(editor).toHaveValue("分镜草稿");
+  });
+
   it("enters editing from an empty text card on double-click", async () => {
     showCard(artifact("TEXT", { format: "PLAIN_TEXT", text: "" }), false);
-    await userEvent.dblClick(screen.getByText("写下想法，让创作开始"));
+    await userEvent.dblClick(screen.getByText("双击写下想法"));
     const editor = screen.getByRole("textbox", { name: "内容" });
     expect(editor).toHaveValue("");
     expect(editor).toHaveFocus();
@@ -334,10 +360,10 @@ describe("ContentCanvasCard", () => {
       resourceDefaultVersionId: null,
     };
     showCard(empty);
-    expect(screen.getByText("写下想法，让创作开始")).toBeInTheDocument();
+    expect(screen.getByText("双击写下想法")).toBeInTheDocument();
     expect(screen.getByText("暂无版本")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "编辑内容" })).toBeDisabled();
-    fireEvent.doubleClick(screen.getByText("写下想法，让创作开始"));
+    fireEvent.doubleClick(screen.getByText("双击写下想法"));
     expect(screen.queryByRole("textbox", { name: "内容" })).not.toBeInTheDocument();
   });
 
@@ -462,7 +488,7 @@ describe("ContentCanvasCard", () => {
         }),
       ),
     );
-    showCard(value);
+    const { rerenderArtifact } = showCard(value);
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "编辑内容" }));
     await user.type(screen.getByRole("textbox", { name: "内容" }), "，尚未保存");
@@ -471,5 +497,11 @@ describe("ContentCanvasCard", () => {
     expect(within(menu).getByText("请先保存或退出编辑，再切换版本。")).toBeVisible();
     expect(within(menu).getByRole("menuitem", { name: /v1/ })).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("textbox", { name: "内容" })).toHaveValue("第二版，尚未保存");
+    await user.keyboard("{Escape}");
+    rerenderArtifact(value, false);
+    rerenderArtifact(value, true);
+    await user.click(screen.getByRole("button", { name: /v2/ }));
+    const paused = await screen.findByRole("menu", { name: "文字版本" });
+    expect(within(paused).getByRole("menuitem", { name: /v1/ })).toHaveAttribute("aria-disabled", "true");
   });
 });

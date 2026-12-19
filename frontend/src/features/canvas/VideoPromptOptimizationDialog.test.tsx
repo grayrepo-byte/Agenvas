@@ -54,6 +54,14 @@ beforeEach(() =>
   ),
 );
 describe("VideoPromptOptimizationDialog", () => {
+  it("keeps the prompt and explicit action when no published Skills are available", async () => {
+    show();
+    await screen.findByText(/暂无已发布的 Skill/);
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    expect(screen.getByDisplayValue(prompt)).toBeVisible();
+    await waitFor(() => expect(screen.getByRole("button", { name: "开始优化" })).toBeEnabled());
+  });
+
   it.each(["READY", "RUNNING"] as const)("reflects the confirmed %s phase without another submission", async status => {
     server.use(http.get(path, () => HttpResponse.json([task(status)])));
     show();

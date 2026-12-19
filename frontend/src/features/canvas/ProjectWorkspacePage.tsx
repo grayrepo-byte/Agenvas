@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { ActivityIndicator } from "@/shared/ui/ActivityIndicator";
 import { LoadingState } from "@/shared/ui/LoadingState";
 import { createClientId } from "../../shared/lib/clientId";
@@ -43,13 +44,13 @@ import {
 } from "@/shared/ui/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ConnectionLineType,
   NodeResizer,
   NodeToolbar,
   Position,
   ReactFlow,
   SelectionMode,
   type Connection,
+  type ConnectionLineComponentProps,
   type Edge,
   type EdgeChange,
   type Node,
@@ -60,7 +61,17 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import "./WorkspaceStudio.css";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Link, Navigate, useParams, useLocation } from "react-router";
 import {
   HTTP_STATUS,
@@ -102,11 +113,12 @@ import { AgentChatDock } from "./AgentChatDock";
 import type { AgentChatRunRequest } from "./AgentChatPanel";
 import { CanvasErrorNotice } from "./CanvasErrorNotice";
 import { CanvasDotBackground } from "./CanvasDotBackground";
+import { EditorScrollContext } from "./useEditorScroll";
 import { CanvasEditorOverlay } from "./CanvasEditorOverlay";
 import { calculateCanvasEditorViewport, canvasFocusArea, centeredToolbarInset } from "./canvasEditorViewport";
 import { CanvasHandle } from "./CanvasHandle";
 import { CanvasPaneMenu } from "./CanvasPaneMenu";
-import { CanvasRelationEdge } from "./CanvasRelationEdge";
+import { CanvasConnectionPreview, CanvasRelationEdge } from "./CanvasRelationEdge";
 import { CanvasSettingsMenu } from "./CanvasSettingsMenu";
 import { CanvasSelectionCheckbox } from "./CanvasSelectionCheckbox";
 import { CanvasToolMenu, ToolHint } from "./CanvasToolMenu";
@@ -119,7 +131,7 @@ import { DirectorWorkbench } from "./DirectorWorkbench";
 import { MediaDraftEditor } from "./MediaDraftEditor";
 import { TextGenerationEditor } from "./TextGenerationEditor";
 import { displayCanvasRelations } from "./canvasEdgeDisplay";
-import { CANVAS_POINTER_THRESHOLD, useCanvasInteraction } from "./canvasInteraction";
+import { CANVAS_POINTER_THRESHOLD, useCanvasDragOrigin, useCanvasInteraction } from "./canvasInteraction";
 import { arrangeCanvas, CANVAS_ARRANGE_GAP } from "./arrangeCanvas";
 import {
   canvasConnectionForEdge,
@@ -129,7 +141,7 @@ import {
   promptInputConnection,
   projectCanvasRelations,
 } from "./canvasRelations";
-import { CANVAS_SELECTION_MODE, useCanvasStore } from "./canvasStore";
+import { CANVAS_SELECTION_MODE, useCanvasStore, type LayoutDraft } from "./canvasStore";
 import { CANVAS_MAX_SIZE, imageDraftAspectRatio, imageNodeResizeBounds, projectImageNodeSize } from "./imageNodeLayout";
 import {
   AUDIO_CARD_HEIGHT,
@@ -155,6 +167,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "../../shared/ui/primitives/dropdown-menu";
+import { canvasCardsOverlap, canvasCaptionLayers, nextCanvasZIndex, useCanvasStack } from "./canvasStack";
+import { CanvasOverlapMenu } from "./CanvasOverlapMenu";
 import { CanvasGroupNode, type CanvasGroupFlowNode } from "./CanvasGroupNode";
 import { CanvasGroupRenameDialog } from "./CanvasGroupActions";
 import {
@@ -199,10 +213,14 @@ type CreationMenu = {
 };
 /** Card under the pointer during a connection gesture; the drop lands on the card, not on an exact port. */
 type ConnectionTarget = { itemId: string; targetHandle: "artifact-input"; valid: boolean };
-const EDITOR_NODE_GAP = 32;
-const TEXT_EDITOR_NODE_GAP = 16;
+const EDITOR_NODE_GAP = 16;
+// Keep the letters under the pointer for the second press of a native double-click.
+const TEXT_BODY_FOCUS_DELAY = 230;
 const CANVAS_MIN_ZOOM = 0.25;
 const EDITOR_VIEWPORT_MARGIN = 16;
+// A fresh media editor initially measures only the loading message. Reserve
+// the two-line composer footprint before the draft and model catalog arrive.
+const MEDIA_EDITOR_BASE_HEIGHT = 137;
 const MAX_ARTIFACT_TITLE_LENGTH = 160;
 const CREATION_MENU_WIDTH = 208;
 /** Match the menu's title, rows, gaps and padding in styles.css so edge clamping stays accurate. */
@@ -236,6 +254,20 @@ const ARTIFACT_LABELS: Record<Artifact["kind"], string> = {
     return t("common.audio");
   },
 };
+
+// The base projection must ignore live drafts so only the moving nodes change per sample.
+function projectedCardSize(item: CanvasItem, ratio?: number, draft?: LayoutDraft, patch?: Partial<LayoutPatch>) {
+  const height = patch?.height ?? draft?.height;
+  const compactAudio =
+    item.artifact?.kind === "AUDIO" && item.selectedVersion && AUDIO_PLACEHOLDER_HEIGHTS.has(item.height);
+  return projectImageNodeSize(
+    {
+      width: patch?.width ?? draft?.width ?? item.width,
+      height: height ?? (compactAudio ? AUDIO_RESULT_CARD_HEIGHT : item.height),
+    },
+    ratio,
+  );
+}
 
 // Toolbar and empty-canvas actions center the final frame. Pointer and group actions anchor its top left.
 function creationOrigin(point: CreationPoint, size: { width: number; height: number }, centerAtPoint: boolean) {
@@ -286,6 +318,8 @@ type CanvasNodeData = {
   onResizeEnd: (itemId: string, layout: LayoutPatch) => void;
   onRemove: (item: CanvasItem) => void;
   onToggleLocked: (item: CanvasItem) => void;
+  onActiveBodyChange: (id: string | null) => void;
+  onPendingBodyChange: (id: string, pending: boolean) => void;
   onDuplicate: (item: CanvasItem) => void;
   onMakeMV: (item: CanvasItem) => void;
   onComposeVideo: (item: CanvasItem) => void;
@@ -294,6 +328,8 @@ type CanvasNodeData = {
   mediaAspectRatio: number | undefined;
   dragging: boolean;
   toolbarVisible: boolean;
+  resizable: boolean;
+  overlapAction?: ReactNode;
   multiSelecting: boolean;
   onToggleSelection: (itemId: string) => void;
   /** Connection gesture feedback: this card is under the pointer and will accept, or reject, the line. */
@@ -355,35 +391,39 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
   const groupDragOrigins = useRef(
     new Map<string, { x: number; y: number; members: { id: string; x: number; y: number }[] }>(),
   );
+  const [editorOffsets] = useState(() => new Map<string, number>());
   const editorFocusFrame = useRef<number | null>(null);
+  const bodyFocusTimer = useRef<number | null>(null);
   const boxSelectionActive = useRef(false);
   const keyboardDeletionPending = useRef(false);
   const canvasElement = useRef<HTMLElement>(null);
-  const viewportMotion = useCanvasViewportMotion(flow, canvasElement);
-  const cancelCameraMotion = useCallback(() => {
+  const currentUser = useQuery({ queryKey: ["auth", "me"], queryFn: getCurrentUser, retry: false });
+  const displaySettings = useCanvasDisplayPreferences(currentUser.data?.id, projectId);
+  const preferences = displaySettings.preferences;
+  const viewportMotion = useCanvasViewportMotion(flow, canvasElement, preferences.smoothNavigation);
+  const cancelPendingFocus = useCallback(() => {
+    if (bodyFocusTimer.current !== null) window.clearTimeout(bodyFocusTimer.current);
+    bodyFocusTimer.current = null;
     if (editorFocusFrame.current !== null) window.cancelAnimationFrame(editorFocusFrame.current);
     editorFocusFrame.current = null;
+  }, []);
+  const cancelCameraMotion = useCallback(() => {
+    cancelPendingFocus();
     viewportMotion.cancel();
-  }, [viewportMotion]);
-  useEffect(
-    () => () => {
-      if (editorFocusFrame.current !== null) window.cancelAnimationFrame(editorFocusFrame.current);
-    },
-    [],
-  );
+  }, [cancelPendingFocus, viewportMotion]);
+  useEffect(() => cancelPendingFocus, [cancelPendingFocus]);
   const focusNodeForEditing = useCallback(
-    (node: CanvasNode) => {
-      if (editorFocusFrame.current !== null) window.cancelAnimationFrame(editorFocusFrame.current);
-      editorFocusFrame.current = null;
+    (node: CanvasNode, requestedZoom?: number) => {
+      cancelPendingFocus();
       const instance = flow.current;
       if (!instance) return;
       const width = node.measured?.width ?? node.initialWidth ?? 0;
       const height = node.measured?.height ?? node.initialHeight ?? 0;
       const centerX = node.position.x + width / 2;
       const centerY = node.position.y + height / 2;
-      const currentZoom = instance.getZoom();
+      const currentZoom = requestedZoom ?? instance.getZoom();
       // Measure the mounted toolbar before placing any node in the upper canvas.
-      // Text also reserves its four-line editor; media focus keeps the user's zoom.
+      // Text also reserves its measured editor; media focus keeps the user's zoom.
       editorFocusFrame.current = window.requestAnimationFrame(() => {
         editorFocusFrame.current = null;
         const selection = useCanvasStore.getState();
@@ -395,10 +435,11 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
           return;
         const canvas = canvasElement.current?.querySelector(".react-flow");
         const bounds = canvas?.getBoundingClientRect();
-        const editor =
-          node.data.item.artifact?.kind === "TEXT"
-            ? canvas?.querySelector<HTMLElement>(".text-generation-editor")
-            : null;
+        const textFocus = requestedZoom === undefined && node.data.item.artifact?.kind === "TEXT";
+        const editor = canvas?.querySelector<HTMLElement>(".workspace-media-editor .media-draft-editor");
+        const measuredHeight = editor?.scrollHeight
+          ? editor.scrollHeight + editor.offsetHeight - editor.clientHeight
+          : 0;
         const anchor = [...(canvas?.querySelectorAll<HTMLElement>(".react-flow__node") ?? [])].find(
           element => element.dataset.id === node.id,
         );
@@ -436,20 +477,26 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
         const target = calculateCanvasEditorViewport({
           canvas: bounds,
           nodeSize: { width, height },
-          // With no measured text editor, use the current zoom as the lower bound
-          // so positioning alone cannot resize media or a still-mounting text node.
+          // Only ordinary text focus may reduce zoom. An explicit zoom request
+          // keeps its scale, even when the top of a tall card leaves the viewport.
           currentZoom,
-          minZoom: editor?.scrollHeight ? CANVAS_MIN_ZOOM : currentZoom,
-          editorHeight: editor?.scrollHeight ? editor.scrollHeight + editor.offsetHeight - editor.clientHeight : 0,
-          editorGap: editor ? TEXT_EDITOR_NODE_GAP : EDITOR_NODE_GAP,
+          minZoom: textFocus && measuredHeight ? CANVAS_MIN_ZOOM : currentZoom,
+          editorHeight: textFocus ? measuredHeight : 0,
+          reserveEditor: textFocus || !node.data.item.artifact ? 0 : Math.max(MEDIA_EDITOR_BASE_HEIGHT, measuredHeight),
+          editorGap: EDITOR_NODE_GAP,
           topToolbarSpace: toolbar ? headerInset + Math.max(0, anchor.getBoundingClientRect().top - toolbar.top) : 0,
           margin: EDITOR_VIEWPORT_MARGIN,
         });
         const offsetX = (bounds.left + bounds.width / 2 - (area.left + area.width / 2)) / target.zoom;
-        viewportMotion.center(centerX + offsetX, centerY + target.centerOffsetY, target.zoom);
+        viewportMotion.center(
+          centerX + offsetX,
+          centerY + target.centerOffsetY,
+          target.zoom,
+          requestedZoom === undefined ? "focus" : "zoom",
+        );
       });
     },
-    [viewportMotion],
+    [viewportMotion, cancelPendingFocus],
   );
   const { tool, setTool, spaceHeld, selecting } = useCanvasInteraction();
   const creationMenuElement = useRef<HTMLDivElement>(null);
@@ -497,12 +544,23 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
   const [groupDropTargetId, setGroupDropTargetId] = useState<string | null>(null);
   const dragGroupFrames = useRef<CanvasGroupProjection[]>([]);
   const saveState = useCanvasStore(state => state.saveState);
+  const [activeBodyId, setActiveBodyId] = useState<string | null>(null);
+  const pendingBodies = useRef(new Set<string>());
+  const [blockedRemoval, setBlockedRemoval] = useState<{ id: string; error: Error } | null>(null);
+  const onPendingBodyChange = useCallback((id: string, pending: boolean) => {
+    if (pending) pendingBodies.current.add(id);
+    else {
+      pendingBodies.current.delete(id);
+      setBlockedRemoval(current => (current?.id === id ? null : current));
+    }
+  }, []);
   const selectedIds = useCanvasStore(state => state.selectedIds);
   const selectionMode = useCanvasStore(state => state.selectionMode);
   const multiSelecting =
     selectionMode === CANVAS_SELECTION_MODE.MULTIPLE ||
     selectedIds.length > 1 ||
     selectedIds.some(id => canvasGroupIdFromNodeId(id) !== null);
+  const updateDrafts = useCanvasStore(state => state.updateDrafts);
   const updateDraft = useCanvasStore(state => state.updateDraft);
   const clearDraft = useCanvasStore(state => state.clearDraft);
   const setSaveState = useCanvasStore(state => state.setSaveState);
@@ -513,8 +571,6 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
     onError: setSaveError,
   };
   const setSelectedIds = useCanvasStore(state => state.setSelectedIds);
-  const currentUser = useQuery({ queryKey: ["auth", "me"], queryFn: getCurrentUser, retry: false });
-  const displaySettings = useCanvasDisplayPreferences(currentUser.data?.id, projectId);
   const snapshot = useQuery({
     queryKey: ["snapshot", projectId],
     queryFn: () => getProjectSnapshot(projectId),
@@ -547,26 +603,13 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
     initialDataUpdatedAt: () => snapshot.dataUpdatedAt,
     enabled: snapshot.isSuccess,
   });
+  const itemsById = useMemo(() => new Map(canvas.data?.items.map(item => [item.id, item])), [canvas.data?.items]);
+  const { ranks, raise } = useCanvasStack(canvas.data?.items);
+  const placementZIndex = useMemo(() => nextCanvasZIndex(canvas.data?.items), [canvas.data?.items]);
   const mediaRatios = useMediaNodeRatios(canvas.data?.items);
   const effectiveNodeSize = useCallback(
-    (item: CanvasItem, patch?: Partial<LayoutPatch>) => {
-      const draft = useCanvasStore.getState().drafts[item.id];
-      const storedHeight = patch?.height ?? draft?.height ?? item.height;
-      // A result has a compact player; preserve explicit user sizes and pending resize drafts.
-      const compactAudio =
-        item.artifact?.kind === "AUDIO" &&
-        item.selectedVersion &&
-        patch?.height === undefined &&
-        draft?.height === undefined &&
-        AUDIO_PLACEHOLDER_HEIGHTS.has(item.height);
-      return projectImageNodeSize(
-        {
-          width: patch?.width ?? draft?.width ?? item.width,
-          height: compactAudio ? AUDIO_RESULT_CARD_HEIGHT : storedHeight,
-        },
-        mediaRatios[item.id],
-      );
-    },
+    (item: CanvasItem, patch?: Partial<LayoutPatch>) =>
+      projectedCardSize(item, mediaRatios[item.id], useCanvasStore.getState().drafts[item.id], patch),
     [mediaRatios],
   );
   const organization = useCanvasOrganization({
@@ -625,7 +668,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
           fingerprint,
           createKey: createClientId(),
           itemId: createClientId(),
-          zIndex: canvas.data?.items.length ?? 0,
+          zIndex: placementZIndex,
           title: t(DEFAULT_TEXT_CARD_TITLE),
         };
       }
@@ -759,7 +802,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
         pending.placement = {
           ...creationOrigin(point, size, centerAtPoint),
           ...size,
-          zIndex: canvas.data?.items.length ?? 0,
+          zIndex: placementZIndex,
         };
       }
       if (!pending.artifactId) {
@@ -1005,9 +1048,9 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
         // Use projected heights so portrait media and resized cards remain clear.
         const layout = { ...current, x: targetX, y: Math.max(current.y, nextY) };
         nextY = layout.y + layout.height + CANVAS_ARRANGE_GAP.y;
-        updateDraft(item.id, layout);
         return { item, patch: layout };
       });
+      updateDrafts(new Map(updates.map(({ item, patch }) => [item.id, patch])));
       return saveLayout.mutateAsync(updates);
     },
   });
@@ -1018,7 +1061,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
       : { x: DEFAULT_CANVAS_ORIGIN, y: DEFAULT_CANVAS_ORIGIN };
   }
 
-  const saveLayoutMutate = saveLayout.mutate;
+  const saveGesture = saveLayout.saveGesture;
   const removeItemMutate = removeItem.mutate;
   const toggleLockedMutate = toggleLocked.mutate;
   const editAgentMutate = editAgent.mutate;
@@ -1044,16 +1087,16 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
 
   const handleResizeEnd = useCallback(
     (itemId: string, layout: LayoutPatch) => {
-      const item = canvas.data?.items.find(candidate => candidate.id === itemId);
-      if (!item) return;
+      const item = itemsById.get(itemId);
+      if (!item || item.locked) return;
       const effectiveLayout = { ...layout, ...effectiveNodeSize(item, layout) };
       updateDraft(itemId, effectiveLayout);
-      saveLayoutMutate({ item, patch: effectiveLayout });
+      saveGesture({ item, patch: effectiveLayout });
     },
-    [canvas.data?.items, effectiveNodeSize, saveLayoutMutate, updateDraft],
+    [itemsById, effectiveNodeSize, saveGesture, updateDraft],
   );
   const handleRemove = useCallback((item: CanvasItem) => removeItemMutate(item), [removeItemMutate]);
-  const handleDuplicate = useCallback((item: CanvasItem) => duplicateMediaItem.mutate(item), [duplicateMediaItem]);
+  const handleDuplicate = duplicateMediaItem.mutate;
   const handleToggleLocked = useCallback((item: CanvasItem) => toggleLockedMutate(item), [toggleLockedMutate]);
   const handleUpdateAgent = useCallback(
     (agent: Agent, name: string, instruction: string) => editAgentMutate({ agent, name, instruction }),
@@ -1065,6 +1108,13 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
    */
   const handleBeforeDelete = useCallback(
     async ({ nodes: deletedNodes, edges: deletedEdges }: { nodes: WorkspaceNode[]; edges: Edge[] }) => {
+      // Removing the card unmounts its in-memory body. Reject the whole gesture
+      // before any group, card or relation is touched. Never auto-publish a draft.
+      const pending = deletedNodes.find(node => pendingBodies.current.has(node.id));
+      if (pending) {
+        setBlockedRemoval({ id: pending.id, error: new Error(t("canvas.edit.draftsPending")) });
+        return false;
+      }
       // 移除卡片不动 Artifact 内容；服务端会同步清理以该卡片为端点的画布拓扑关系。
       const deletedIds = new Set(deletedNodes.map(node => node.id));
       const relations = deletedEdges.filter(edge => !deletedIds.has(edge.source) && !deletedIds.has(edge.target));
@@ -1106,6 +1156,12 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
    */
   const [connectionTarget, setConnectionTarget] = useState<ConnectionTarget | null>(null);
   const [connectGesture, setConnectGesture] = useState(false);
+  const connectionPreview = useCallback(
+    (props: ConnectionLineComponentProps<WorkspaceNode>) => (
+      <CanvasConnectionPreview {...props} card={connectionTarget} />
+    ),
+    [connectionTarget],
+  );
   const nodeActionsVisible = draggingIds.length === 0 && !connectGesture;
   const connectionSource = useRef<{ nodeId: string; handleId: string | null; media: ConnectionSource | null } | null>(
     null,
@@ -1270,87 +1326,62 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
     },
     [canvas.data?.items, effectiveNodeSize, openCreationMenu],
   );
+  const {
+    remember: rememberPress,
+    start: startDrag,
+    position: dragPosition,
+    finish: finishDrag,
+  } = useCanvasDragOrigin();
   const draggedMemberLayouts = useCallback(
     (moving: readonly WorkspaceNode[]): CanvasGroupMemberLayout[] =>
       moving.flatMap(node => {
-        const item = canvas.data?.items.find(candidate => candidate.id === node.id);
+        const item = itemsById.get(node.id);
+        const groupId = useCanvasStore.getState().drafts[node.id]?.groupId;
         return item && !item.locked
-          ? [{ id: item.id, groupId: item.groupId, ...node.position, ...effectiveNodeSize(item) }]
+          ? [
+              {
+                id: item.id,
+                groupId: groupId === undefined ? item.groupId : groupId,
+                ...dragPosition(node.position),
+                ...effectiveNodeSize(item),
+              },
+            ]
           : [];
       }),
-    [canvas.data?.items, effectiveNodeSize],
+    [itemsById, effectiveNodeSize, dragPosition],
   );
-  const nodes = useMemo<WorkspaceNode[]>(
-    () => [
-      ...organization.projection.groups.map((entry): CanvasGroupFlowNode => ({
-        id: entry.id,
-        type: "canvasGroup",
-        position: entry.position,
-        initialWidth: entry.width,
-        initialHeight: entry.height,
-        measured: { width: entry.width, height: entry.height },
-        style: { width: entry.width, height: entry.height, pointerEvents: "none" },
-        zIndex: entry.group.collapsed ? 1001 : 0,
-        dragHandle: ".canvas-group-drag-handle",
-        selected: selectedIds.includes(entry.id),
-        draggable:
-          selecting &&
-          !editing.error &&
-          !organization.busy &&
-          !saveLayout.isPending &&
-          entry.memberIds.every(id => !lockedItemIds.has(id)),
-        data: {
-          groupId: entry.group.id,
-          name: entry.group.name,
-          collapsed: entry.group.collapsed,
-          memberCount: entry.memberIds.length,
-          disabled: organization.busy || saveLayout.isPending,
-          dropTarget: groupDropTargetId === entry.group.id,
-          creationDisabled:
-            Boolean(editing.error) ||
-            addTextCard.isPending ||
-            addBlankMedia.isPending ||
-            entry.memberIds.length >= CANVAS_EDIT_ITEM_LIMIT,
-          onAdd: openGroupCreationMenu,
-          onRename: organization.renameGroup,
-          onToggle: id => {
-            void organization.toggleGroup(id).catch(() => undefined);
-          },
-          onDuplicate: id => {
-            void organization.duplicateGroup(id).catch(() => undefined);
-          },
-          onUngroup: id => {
-            void organization.ungroup(id).catch(() => undefined);
-          },
-        },
-      })),
-      ...(canvas.data?.items ?? []).map((item): CanvasNode => {
-        const draft = drafts[item.id];
-        const { width, height } = effectiveNodeSize(item, draft);
-        const member = organization.projection.members.get(item.id);
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const movingSet = useMemo(() => new Set(draggingIds), [draggingIds]);
+  // Expanded frames sit beneath the cards. Keep group headers accessible above resting
+  // cards and reserve a full band each for selection and movement, even past 1,000 items.
+  const layerSize = ranks.size + 1;
+  // Do not tear down an active pointer gesture if its predecessor fails mid-drag.
+  const canMove =
+    selecting &&
+    (draggingIds.length > 0 ||
+      (!editing.error && (saveLayout.savingGestures || (!organization.busy && !saveLayout.isPending))));
+  const makeMVMutate = makeMV.mutate;
+  // Keep the server projection separate from pointer samples. Unchanged cards keep both
+  // their React Flow object identity and the content callbacks while a neighbour moves.
+  const baseCards = useMemo<CanvasNode[]>(
+    () =>
+      (canvas.data?.items ?? []).map((item): CanvasNode => {
+        const { width, height } = projectedCardSize(item, mediaRatios[item.id]);
         return {
           id: item.id,
           type: "canvasCard",
           className: item.artifact ? `canvas-kind-${item.artifact.kind}` : undefined,
-          position: { x: draft?.x ?? item.x, y: draft?.y ?? item.y },
+          position: { x: item.x, y: item.y },
           // React Flow needs node dimensions, not only CSS sizes, before it will show a card.
           initialWidth: width,
           initialHeight: height,
           // Preserve measured dimensions across controlled-node projections so React Flow
           // keeps its DOM-measured handle bounds for edges and drag-to-connect.
           measured: { width, height },
-          style: { width, height, ...member?.style },
-          zIndex: item.zIndex + 1,
-          draggable:
-            selecting &&
-            !item.locked &&
-            !member?.collapsed &&
-            !editing.error &&
-            !organization.busy &&
-            !saveLayout.isPending,
-          selectable: selecting && !member?.collapsed,
-          focusable: selecting && !member?.collapsed,
-          selected: !member?.collapsed && selectedIds.includes(item.id),
+          style: { width, height },
+          draggable: canMove && !item.locked,
+          selectable: selecting,
+          focusable: selecting,
           data: {
             item,
             projectId,
@@ -1372,55 +1403,179 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
             onResizeEnd: handleResizeEnd,
             onRemove: handleRemove,
             onToggleLocked: handleToggleLocked,
+            onActiveBodyChange: setActiveBodyId,
+            onPendingBodyChange,
             onDuplicate: handleDuplicate,
-            onMakeMV: item => makeMV.mutate(item),
+            onMakeMV: makeMVMutate,
             onComposeVideo: item => requestVideoComposition([item]),
             onEditVideo: item => setVideoEditIds([item.id]),
             compositionDisabledReason,
             mediaAspectRatio: mediaRatios[item.id],
-            dragging: draggingIds.includes(item.id),
-            toolbarVisible: nodeActionsVisible && !multiSelecting,
+            dragging: false,
+            resizable: canMove && !item.locked,
+            toolbarVisible: false,
             multiSelecting,
             onToggleSelection: handleToggleSelection,
-            connectionTarget:
-              connectionTarget?.itemId === item.id ? (connectionTarget.valid ? "valid" : "invalid") : null,
+            connectionTarget: null,
           },
         };
       }),
-    ],
     [
       canvas.data?.items,
       characterNarrow,
-      organization,
-      lockedItemIds,
-      groupDropTargetId,
-      openGroupCreationMenu,
-      editing.error,
-      addTextCard.isPending,
-      addBlankMedia.isPending,
-      saveLayout.isPending,
       bindingsByItem,
       characters.data,
-      drafts,
-      draggingIds,
-      nodeActionsVisible,
+      canMove,
       multiSelecting,
       requestVideoComposition,
       compositionDisabledReason,
       handleToggleSelection,
-      effectiveNodeSize,
       handleRemove,
       handleResizeEnd,
       handleToggleLocked,
       handleDuplicate,
+      onPendingBodyChange,
       mediaRatios,
       project.data?.status,
       projectId,
-      selectedIds,
       selecting,
-      connectionTarget,
+      makeMVMutate,
     ],
   );
+  // A layer change updates the wrapper, while only the active cards need new contents.
+  const cards = useMemo(
+    () =>
+      baseCards.map((card): CanvasNode => {
+        const selected = selectedSet.has(card.id);
+        const dragging = movingSet.has(card.id);
+        const target = connectionTarget?.itemId === card.id ? connectionTarget : null;
+        const zIndex = (ranks.get(card.id) ?? 1) + (dragging ? 2 * layerSize : selected ? layerSize : 0);
+        if (!selected && !dragging && !target) return { ...card, selected, zIndex };
+        return {
+          ...card,
+          selected,
+          zIndex,
+          data: {
+            ...card.data,
+            dragging,
+            toolbarVisible: selected && nodeActionsVisible && !multiSelecting,
+            connectionTarget: target ? (target.valid ? "valid" : "invalid") : null,
+          },
+        };
+      }),
+    [baseCards, selectedSet, movingSet, connectionTarget, ranks, layerSize, nodeActionsVisible, multiSelecting],
+  );
+  const projectedNodes = useMemo<WorkspaceNode[]>(() => {
+    const groups = organization.projection.groups.map((entry): CanvasGroupFlowNode => ({
+      id: entry.id,
+      type: "canvasGroup",
+      position: entry.position,
+      initialWidth: entry.width,
+      initialHeight: entry.height,
+      measured: { width: entry.width, height: entry.height },
+      style: { width: entry.width, height: entry.height, pointerEvents: "none" },
+      // The expanded frame is painted separately behind the cards.
+      zIndex: layerSize,
+      dragHandle: ".canvas-group-drag-handle",
+      selected: selectedSet.has(entry.id),
+      draggable: canMove && entry.memberIds.every(id => !lockedItemIds.has(id)),
+      data: {
+        groupId: entry.group.id,
+        name: entry.group.name,
+        collapsed: entry.group.collapsed,
+        memberCount: entry.memberIds.length,
+        disabled: organization.busy || saveLayout.isPending,
+        dropTarget: groupDropTargetId === entry.group.id,
+        creationDisabled:
+          Boolean(editing.error) ||
+          addTextCard.isPending ||
+          addBlankMedia.isPending ||
+          entry.memberIds.length >= CANVAS_EDIT_ITEM_LIMIT,
+        onAdd: openGroupCreationMenu,
+        onRename: organization.renameGroup,
+        onToggle: id => {
+          void organization.toggleGroup(id).catch(() => undefined);
+        },
+        onDuplicate: id => {
+          void organization.duplicateGroup(id).catch(() => undefined);
+        },
+        onUngroup: id => {
+          void organization.ungroup(id).catch(() => undefined);
+        },
+      },
+    }));
+    const positioned = cards.map((card): CanvasNode => {
+      const draft = drafts[card.id];
+      const member = organization.projection.members.get(card.id);
+      if (!draft && !member?.collapsed) return card;
+      const size = effectiveNodeSize(card.data.item, draft);
+      return {
+        ...card,
+        position: { x: draft?.x ?? card.position.x, y: draft?.y ?? card.position.y },
+        initialWidth: size.width,
+        initialHeight: size.height,
+        measured: size,
+        style: { ...size, ...member?.style },
+        ...(member?.collapsed ? { selected: false, draggable: false, selectable: false, focusable: false } : {}),
+      };
+    });
+    const { covered, stacked } = canvasCaptionLayers(positioned.filter(node => node.style?.visibility !== "hidden"));
+    return [...groups, ...positioned.map(withCaption)];
+    function withCaption(node: CanvasNode) {
+      if (covered.has(node.id)) return { ...node, className: cn(node.className, "canvas-caption-covered") };
+      if (stacked.has(node.id)) return { ...node, className: cn(node.className, "canvas-caption-stack") };
+      return node;
+    }
+  }, [
+    cards,
+    drafts,
+    effectiveNodeSize,
+    organization,
+    lockedItemIds,
+    groupDropTargetId,
+    openGroupCreationMenu,
+    editing.error,
+    addTextCard.isPending,
+    addBlankMedia.isPending,
+    saveLayout.isPending,
+    canMove,
+    layerSize,
+    selectedSet,
+  ]);
+  const nodes = useMemo(() => {
+    if (multiSelecting || !nodeActionsVisible || !selectedIds.length) return projectedNodes;
+    const active = projectedNodes.find(node => node.id === selectedIds[0]);
+    if (active?.type !== "canvasCard" || !active.selected) return projectedNodes;
+    const overlaps = projectedNodes
+      .filter(
+        (node): node is CanvasNode =>
+          node.type === "canvasCard" && node.selectable !== false && canvasCardsOverlap(active, node),
+      )
+      .sort((a, b) => (ranks.get(b.id) ?? 0) - (ranks.get(a.id) ?? 0));
+    if (overlaps.length < 2) return projectedNodes;
+    const overlapAction = (
+      <CanvasOverlapMenu
+        activeId={active.id}
+        cards={overlaps.map(({ data: { item } }) => ({
+          item,
+          kindLabel: item.artifact ? ARTIFACT_LABELS[item.artifact.kind] : t("character.title"),
+        }))}
+        onPick={id => {
+          const target = overlaps.find(node => node.id === id);
+          if (!target) return;
+          setSelectedIds([id]);
+          const element = Array.from(
+            canvasElement.current?.querySelectorAll<HTMLElement>(".react-flow__node") ?? [],
+          ).find(node => node.dataset.id === id);
+          focusNodeForEditing(target);
+          return element;
+        }}
+      />
+    );
+    return projectedNodes.map(node =>
+      node === active ? { ...active, data: { ...active.data, overlapAction } } : node,
+    );
+  }, [projectedNodes, ranks, multiSelecting, nodeActionsVisible, selectedIds, setSelectedIds, focusNodeForEditing]);
   /**
    * Relation lines are projected from server data, but React Flow only applies selection changes itself for
    * uncontrolled edges: with a controlled `edges` prop it reports them through `onEdgesChange` and expects
@@ -1451,9 +1606,9 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
         const position = positions.get(item.id);
         if (!position) return [];
         const patch = { ...position, ...effectiveNodeSize(item) };
-        updateDraft(item.id, patch);
         return [{ item, patch }];
       });
+      updateDrafts(new Map(updates.map(({ item, patch }) => [item.id, patch])));
       await saveLayout.saveInBatches(updates);
       // Map insertion order is the arrangement order, independent of the API's item order.
       return positions.keys().next().value;
@@ -1497,7 +1652,10 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
           projectedRelations,
           [...selectedIds, ...organization.selectedItems.map(item => item.id)],
           selectedEdgeIds,
-          displaySettings.preferences,
+          {
+            alwaysShowConnections: preferences.alwaysShowConnections,
+            connectionFlowEnabled: preferences.connectionFlowEnabled,
+          },
         ),
         organization.projection.collapsedNodeByMemberId,
       ),
@@ -1507,7 +1665,8 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
       organization.selectedItems,
       selectedIds,
       selectedEdgeIds,
-      displaySettings.preferences,
+      preferences.alwaysShowConnections,
+      preferences.connectionFlowEnabled,
     ],
   );
   const handleEdgesChange = useCallback((changes: EdgeChange<Edge>[]) => {
@@ -1520,6 +1679,37 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
       }
       return [...next];
     });
+  }, []);
+
+  // React Flow moves focused selections on arrow down without emitting a drag stop.
+  // Collect the final positions for a whole key repeat and keep the selection for the next nudge.
+  const nudges = useRef<Map<string, LayoutDraft> | null>(null);
+  const finishNudge = useEffectEvent(() => {
+    const pending = nudges.current;
+    nudges.current = null;
+    if (!pending?.size) return;
+    const batch = [...pending].flatMap(([id, patch]) => {
+      const item = itemsById.get(id);
+      return item && !item.locked ? [{ item, patch }] : [];
+    });
+    if (batch.length) {
+      raise(new Set(batch.map(({ item }) => item.id)));
+      saveGesture(batch);
+    }
+  });
+  useEffect(() => {
+    const release = (event: KeyboardEvent) => {
+      if (event.key.startsWith("Arrow")) finishNudge();
+    };
+    const finish = () => finishNudge();
+    window.addEventListener("keyup", release, true);
+    window.addEventListener("pointerdown", finish, true);
+    window.addEventListener("blur", finish);
+    return () => {
+      window.removeEventListener("keyup", release, true);
+      window.removeEventListener("pointerdown", finish, true);
+      window.removeEventListener("blur", finish);
+    };
   }, []);
 
   /**
@@ -1539,7 +1729,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
             if (groupId)
               (canvas.data?.items ?? []).filter(item => item.groupId === groupId).forEach(item => next.delete(item.id));
             else {
-              const member = canvas.data?.items.find(item => item.id === change.id);
+              const member = itemsById.get(change.id);
               if (member?.groupId) next.delete(canvasGroupNodeId(member.groupId));
             }
             next.add(change.id);
@@ -1553,29 +1743,48 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
             ? CANVAS_SELECTION_MODE.MULTIPLE
             : CANVAS_SELECTION_MODE.SINGLE
           : mode;
-        if (nextMode !== mode || ids.length !== current.length || ids.some(id => !current.includes(id))) {
+        if (nextMode !== mode || ids.length !== current.length || current.some(id => !next.has(id))) {
           setSelectedIds(ids, nextMode);
         }
       }
+      const patches = new Map<string, LayoutDraft>();
       for (const change of changes) {
         if (change.type === "position" && change.position) {
           if (canvasGroupIdFromNodeId(change.id)) {
             const origin = groupDragOrigins.current.get(change.id);
-            if (origin)
-              for (const member of origin.members) {
-                updateDraft(member.id, {
-                  x: member.x + change.position.x - origin.x,
-                  y: member.y + change.position.y - origin.y,
+            if (nudges.current) {
+              const frame = organization.projection.groups.find(entry => entry.id === change.id);
+              if (!frame) continue;
+              for (const id of frame.memberIds) {
+                const member = itemsById.get(id);
+                if (!member || member.locked) continue;
+                const draft = useCanvasStore.getState().drafts[id];
+                patches.set(id, {
+                  x: (draft?.x ?? member.x) + change.position.x - frame.position.x,
+                  y: (draft?.y ?? member.y) + change.position.y - frame.position.y,
                 });
               }
-          } else updateDraft(change.id, change.position);
+            } else if (origin) {
+              const position = dragPosition(change.position);
+              for (const member of origin.members) {
+                patches.set(member.id, {
+                  x: member.x + position.x - origin.x,
+                  y: member.y + position.y - origin.y,
+                });
+              }
+            }
+          } else patches.set(change.id, { ...patches.get(change.id), ...dragPosition(change.position) });
         } else if (change.type === "dimensions" && change.dimensions && change.resizing) {
           // DOM measurements reflect the current projection; only a resize gesture is a draft.
-          updateDraft(change.id, change.dimensions);
+          patches.set(change.id, { ...patches.get(change.id), ...change.dimensions });
         }
       }
+      if (patches.size) {
+        updateDrafts(patches);
+        if (nudges.current) for (const [id, patch] of patches) nudges.current.set(id, patch);
+      }
     },
-    [setSelectedIds, updateDraft, canvas.data?.items],
+    [setSelectedIds, updateDrafts, canvas.data?.items, itemsById, organization.projection.groups, dragPosition],
   );
   /** 移动或缩放画布即放弃当前焦点；程序化的 fitView（event 为 null）不参与，否则会上演选中后立刻被清掉。 */
   const clearSelection = useCallback(() => {
@@ -1619,8 +1828,14 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
         return;
       if (action === "delete") {
         const instance = flow.current;
-        const selectedNodes = nodes.filter(node => node.selected);
+        // Keyboard focus can precede React Flow's selection update. Never fall
+        // through to deleting an endpoint while navigating a relation.
+        const target = event.target instanceof Element ? event.target : null;
+        if (target?.closest("button, a, [role='button']")) return;
+        const focusedEdge = target?.closest(".react-flow__edge");
+        const selectedNodes = focusedEdge ? [] : nodes.filter(node => node.selected);
         const selectedEdges = relationEdges.filter(edge => edge.selected);
+        if (focusedEdge && !selectedEdges.some(edge => edge.id === focusedEdge.getAttribute("data-id"))) return;
         if (!instance || (!selectedNodes.length && !selectedEdges.length)) return;
         keyboardDeletionPending.current = true;
         void instance
@@ -1797,11 +2012,40 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
   const layoutErrorIds = (
     Array.isArray(saveLayout.variables) ? saveLayout.variables : saveLayout.variables ? [saveLayout.variables] : []
   ).map(({ item }) => item.id);
+  const severalBatches = saveLayout.pausedBatches > 1;
+  const locateFailedLayout = layoutErrorIds.some(id => itemsById.has(id))
+    ? () => locateFeedbackNodes(layoutErrorIds)
+    : undefined;
   const connectionErrorIds = [connectInput.variables?.source, connectInput.variables?.target].filter(
     (id): id is string => Boolean(id),
   );
   const editorOpen =
-    !multiSelecting && draggingIds.length === 0 && selectedItems.length === 1 && Boolean(selectedItems[0]?.artifact);
+    !multiSelecting &&
+    draggingIds.length === 0 &&
+    selectedItems.length === 1 &&
+    selectedItems[0]?.id !== activeBodyId &&
+    Boolean(selectedItems[0]?.artifact);
+  // Returning from inline editing can reveal a prompt for an off-centre node.
+  // Preserve the camera when it fits. Normal selection and typing must not recenter again.
+  const previousBody = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const last = previousBody.current;
+    previousBody.current = activeBodyId;
+    if (!last || activeBodyId || !editorOpen || selectedItems[0]?.id !== last) return;
+    const canvas = canvasElement.current?.querySelector(".react-flow")?.getBoundingClientRect();
+    const editor = canvasElement.current?.querySelector<HTMLElement>(".text-generation-editor");
+    if (!canvas?.width || !editor) return;
+    const box = editor.getBoundingClientRect();
+    if (
+      box.left >= canvas.left + EDITOR_VIEWPORT_MARGIN &&
+      box.right <= canvas.right - EDITOR_VIEWPORT_MARGIN &&
+      box.top + editor.scrollHeight <= canvas.bottom - EDITOR_VIEWPORT_MARGIN
+    )
+      return;
+    const node = nodes.find(candidate => candidate.id === last);
+    if (node?.type === "canvasCard") focusNodeForEditing(node);
+  }, [activeBodyId, editorOpen, selectedItems, nodes, focusNodeForEditing]);
+
   // Only the empty-state chooser replaces the central controls. The rail and
   // pointer menus stay anchored independently of where their nodes will land.
   const centeredChooser = creationMenu?.centerAtPoint && !creationMenu.fromRail;
@@ -1841,7 +2085,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
               title: (file.name.replace(/\.[^.]+$/, "").trim() || file.name).slice(0, MAX_ARTIFACT_TITLE_LENGTH),
               createKey: createClientId(),
               itemId: createClientId(),
-              zIndex: canvas.data?.items.length ?? 0,
+              zIndex: placementZIndex,
             };
             uploadProgress.current = intent;
             uploadMedia.mutate(intent);
@@ -2001,7 +2245,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                 <ProjectResourceBrowser
                   projectId={projectId}
                   position={canvasCenter}
-                  zIndex={canvas.data?.items.length ?? 0}
+                  zIndex={placementZIndex}
                   onPlacing={canvasMutationFeedback.onMutate}
                   onPlaceError={setSaveError}
                   onPlaced={(_, itemId) => {
@@ -2024,8 +2268,18 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
           aria-label={t("canvas.workspace.canvasTitle")}
           ref={canvasElement}
           onPointerDownCapture={cancelCameraMotion}
+          onMouseDownCapture={event => rememberPress(event.nativeEvent)}
+          onTouchStartCapture={event => rememberPress(event.nativeEvent)}
           onWheelCapture={cancelCameraMotion}
           onKeyDownCapture={event => {
+            if (
+              canMove &&
+              !draggingIds.length &&
+              event.key.startsWith("Arrow") &&
+              event.target instanceof Element &&
+              event.target.matches(".react-flow__node.selected, .react-flow__nodesselection-rect")
+            )
+              nudges.current ??= new Map();
             if (
               ["Escape", " ", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key) &&
               !(
@@ -2071,7 +2325,17 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
               </CanvasErrorNotice>
             ) : null}
             {editing.error ? (
-              <CanvasErrorNotice error={editing.error} title={t("canvas.edit.failed")} message={editing.error.message}>
+              <CanvasErrorNotice
+                error={editing.error}
+                title={
+                  severalBatches
+                    ? t("canvas.edit.layoutPaused", { count: saveLayout.pausedBatches })
+                    : t("canvas.edit.failed")
+                }
+                message={editing.error.message}
+                dismissible={false}
+                onLocate={saveLayout.error ? locateFailedLayout : undefined}
+              >
                 <Button
                   variant="ghost"
                   size="xs"
@@ -2079,14 +2343,14 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                   onClick={() => {
                     void editing
                       .retry()
-                      .then(() => {
-                        saveLayout.reset();
+                      .then(saved => {
+                        saveLayout.resumeAfterRetry(saved);
                         organization.clearActionError();
                       })
                       .catch(() => undefined);
                   }}
                 >
-                  {t("canvas.edit.retry")}
+                  {severalBatches ? t("canvas.edit.resumeLayouts") : t("canvas.edit.retry")}
                 </Button>
                 <Button
                   variant="ghost"
@@ -2100,7 +2364,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                     void queryClient.invalidateQueries({ queryKey: ["canvas-editor", projectId] });
                   }}
                 >
-                  {t("canvas.edit.discardPending")}
+                  {severalBatches ? t("canvas.edit.discardLayouts") : t("canvas.edit.discardPending")}
                 </Button>
               </CanvasErrorNotice>
             ) : organization.actionError ? (
@@ -2219,16 +2483,12 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                 </Button>
               </CanvasErrorNotice>
             ) : null}
-            {saveLayout.error ? (
+            {saveLayout.error && !editing.error && !editing.busy ? (
               <CanvasErrorNotice
                 error={saveLayout.error}
                 title={feedbackTitle(t("canvas.feedback.saveLayout"), layoutErrorIds)}
                 message={workspaceErrorMessage(saveLayout.error)}
-                onLocate={
-                  layoutErrorIds.some(id => canvas.data?.items.some(item => item.id === id))
-                    ? () => locateFeedbackNodes(layoutErrorIds)
-                    : undefined
-                }
+                onLocate={locateFailedLayout}
               />
             ) : null}
             {characterNotice ? (
@@ -2282,6 +2542,14 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                 </Button>
               </CanvasErrorNotice>
             ) : null}
+            {blockedRemoval ? (
+              <CanvasErrorNotice
+                error={blockedRemoval.error}
+                title={feedbackTitle(t("common.unsavedChanges"), [blockedRemoval.id])}
+                message={t("canvas.edit.draftsPending")}
+                onLocate={() => locateFeedbackNodes([blockedRemoval.id])}
+              />
+            ) : null}
             {removeItem.error ? (
               <CanvasErrorNotice
                 error={removeItem.error}
@@ -2312,7 +2580,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
             autoPanOnNodeFocus={false}
             colorMode="dark"
             connectOnClick={false}
-            connectionLineType={ConnectionLineType.Bezier}
+            connectionLineComponent={connectionPreview}
             connectionRadius={CANVAS_CONNECTION_RADIUS}
             deleteKeyCode={null}
             edges={relationEdges}
@@ -2345,8 +2613,9 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
             onConnect={connection => connectInputMutate(connection)}
             onConnectEnd={handleConnectEnd}
             onConnectStart={handleConnectStart}
+            zIndexMode="manual"
             selectNodesOnDrag={false}
-            onNodeDragStart={(_, node, moving) => {
+            onNodeDragStart={(event, node, moving) => {
               const origins = new Map<
                 string,
                 { x: number; y: number; members: { id: string; x: number; y: number }[] }
@@ -2355,13 +2624,13 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
               for (const current of moving?.length ? moving : [node]) {
                 const groupId = canvasGroupIdFromNodeId(current.id);
                 if (groupId) {
-                  const members = (canvas.data?.items ?? [])
-                    .filter(item => item.groupId === groupId)
-                    .map(item => ({
-                      id: item.id,
-                      x: useCanvasStore.getState().drafts[item.id]?.x ?? item.x,
-                      y: useCanvasStore.getState().drafts[item.id]?.y ?? item.y,
-                    }));
+                  // A prior drop into this group can still be awaiting its receipt.
+                  const frame = organization.projection.groups.find(entry => entry.id === current.id);
+                  const members = (frame?.memberIds ?? []).flatMap(id => {
+                    const item = itemsById.get(id);
+                    const draft = useCanvasStore.getState().drafts[id];
+                    return item ? [{ id, x: draft?.x ?? item.x, y: draft?.y ?? item.y }] : [];
+                  });
                   origins.set(current.id, { ...current.position, members });
                   members.forEach(member => ids.add(member.id));
                 } else ids.add(current.id);
@@ -2369,7 +2638,19 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
               groupDragOrigins.current = origins;
               dragGroupFrames.current = organization.projection.groups;
               setGroupDropTargetId(null);
+              raise(ids);
               setDraggingIds([...ids]);
+              if (startDrag(event, flow.current?.getZoom() ?? 1)) {
+                // A short flick can contain just one move before release.
+                handleNodesChange(
+                  (moving?.length ? moving : [node]).map(current => ({
+                    type: "position",
+                    id: current.id,
+                    position: current.position,
+                    dragging: true,
+                  })),
+                );
+              }
             }}
             onNodeDrag={(_, node, moving) => {
               const target = groupDragOrigins.current.size
@@ -2390,15 +2671,16 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
               const updates = new Map<string, { item: CanvasItem; patch: LayoutPatch }>();
               for (const moved of moving?.length ? moving : [node]) {
                 const origin = groupDragOrigins.current.get(moved.id);
+                const position = dragPosition(moved.position);
                 const members = origin
                   ? origin.members.map(member => ({
                       id: member.id,
-                      x: member.x + moved.position.x - origin.x,
-                      y: member.y + moved.position.y - origin.y,
+                      x: member.x + position.x - origin.x,
+                      y: member.y + position.y - origin.y,
                     }))
-                  : [{ id: moved.id, ...moved.position }];
+                  : [{ id: moved.id, ...position }];
                 for (const member of members) {
-                  const item = canvas.data?.items.find(candidate => candidate.id === member.id);
+                  const item = itemsById.get(member.id);
                   if (!item || item.locked) continue;
                   const patch = {
                     x: member.x,
@@ -2406,16 +2688,20 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                     ...effectiveNodeSize(item),
                     ...(target ? { groupId: target.group.id } : {}),
                   };
-                  updateDraft(item.id, patch);
                   updates.set(item.id, { item, patch });
                 }
               }
+              finishDrag();
               groupDragOrigins.current.clear();
               dragGroupFrames.current = [];
               setGroupDropTargetId(null);
               setDraggingIds([]);
               clearSelection();
-              if (updates.size) void saveLayout.saveInBatches([...updates.values()]).catch(() => undefined);
+              if (updates.size) {
+                const batch = [...updates.values()];
+                updateDrafts(new Map(batch.map(({ item, patch }) => [item.id, patch])));
+                saveGesture(batch);
+              }
             }}
             onNodeClick={(event, node) => {
               if (!selecting || event.metaKey || event.ctrlKey || event.shiftKey) return;
@@ -2428,7 +2714,16 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                 return;
               // An ordinary click explicitly focuses a card, even if it was the only box-selected card.
               setSelectedIds([node.id]);
-              if (node.type === "canvasCard") focusNodeForEditing(node);
+              if (node.type !== "canvasCard") return;
+              if (
+                event.detail > 0 &&
+                event.target instanceof Element &&
+                event.target.closest(".content-card-body, .content-card-empty")
+              ) {
+                cancelPendingFocus();
+                if (event.detail === 1)
+                  bodyFocusTimer.current = window.setTimeout(() => focusNodeForEditing(node), TEXT_BODY_FOCUS_DELAY);
+              } else focusNodeForEditing(node);
             }}
             onPaneClick={clearSelection}
             onSelectionStart={() => {
@@ -2484,6 +2779,8 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
               "controls.interactive.ariaLabel": t("canvas.workspace.toggleInteraction"),
               "minimap.ariaLabel": t("canvas.workspace.minimap"),
             }}
+            panOnScroll={preferences.panOnScroll}
+            zoomOnScroll={!preferences.panOnScroll}
             zoomOnDoubleClick={false}
           >
             {editorOpen && selectedItems[0]?.artifact ? (
@@ -2492,54 +2789,78 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                 nodeId={selectedItems[0].id}
                 isVisible
                 position={Position.Bottom}
-                offset={selectedItems[0].artifact.kind === "TEXT" ? TEXT_EDITOR_NODE_GAP : EDITOR_NODE_GAP}
+                offset={EDITOR_NODE_GAP}
                 style={{
                   // Keep the editor mounted while connecting so unsaved prompts survive the gesture.
                   display: connectGesture ? "none" : undefined,
                 }}
                 className="workspace-media-toolbar nodrag nowheel nopan"
               >
-                <CanvasEditorOverlay>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={t("canvas.workspace.closeEditor")}
-                    className="workspace-bottom-close"
-                    onClick={closeSelectionEditor}
-                    type="button"
-                  >
-                    <X size={15} />
-                  </Button>
-                  {selectedItems[0].artifact.kind === "IMAGE" ||
-                  selectedItems[0].artifact.kind === "VIDEO" ||
-                  selectedItems[0].artifact.kind === "AUDIO" ? (
-                    <MediaDraftEditor
-                      key={selectedItems[0].id}
-                      artifact={selectedItems[0].artifact}
-                      canvasItemId={selectedItems[0].id}
-                      onOpenAgentConversation={
-                        selectedItems[0].artifact.kind === "AUDIO" && selectedItems[0].selectedVersionId
-                          ? () => {
-                              const source = selectedItems[0];
-                              if (source) openAudioConversation.mutate(source);
-                            }
-                          : undefined
-                      }
-                      openingAgentConversation={openAudioConversation.isPending}
-                    />
-                  ) : null}
-                  {selectedItems[0].artifact.kind === "TEXT" ? (
-                    <TextGenerationEditor
-                      key={selectedItems[0].artifact.id}
-                      artifact={selectedItems[0].artifact}
-                      canvasItemId={selectedItems[0].id}
-                    />
-                  ) : null}
-                </CanvasEditorOverlay>
+                <EditorScrollContext value={{ offsets: editorOffsets, itemId: selectedItems[0].id }}>
+                  <CanvasEditorOverlay>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={t("canvas.workspace.closeEditor")}
+                      className="workspace-bottom-close"
+                      onClick={closeSelectionEditor}
+                      type="button"
+                    >
+                      <X size={15} />
+                    </Button>
+                    {selectedItems[0].artifact.kind === "IMAGE" ||
+                    selectedItems[0].artifact.kind === "VIDEO" ||
+                    selectedItems[0].artifact.kind === "AUDIO" ? (
+                      <MediaDraftEditor
+                        key={selectedItems[0].id}
+                        artifact={selectedItems[0].artifact}
+                        canvasItemId={selectedItems[0].id}
+                        onOpenAgentConversation={
+                          selectedItems[0].artifact.kind === "AUDIO" && selectedItems[0].selectedVersionId
+                            ? () => {
+                                const source = selectedItems[0];
+                                if (source) openAudioConversation.mutate(source);
+                              }
+                            : undefined
+                        }
+                        openingAgentConversation={openAudioConversation.isPending}
+                      />
+                    ) : null}
+                    {selectedItems[0].artifact.kind === "TEXT" ? (
+                      <TextGenerationEditor
+                        key={selectedItems[0].id}
+                        artifact={selectedItems[0].artifact}
+                        canvasItemId={selectedItems[0].id}
+                      />
+                    ) : null}
+                  </CanvasEditorOverlay>
+                </EditorScrollContext>
               </NodeToolbar>
             ) : null}
-            <CanvasDotBackground />
-            <CanvasViewportControls hasNodes={nodes.length > 0} editorOpen={editorOpen} navigation={viewportMotion} />
+            <CanvasDotBackground
+              background={preferences.background}
+              spacing={preferences.spacing}
+              dotFeedback={preferences.dotFeedback}
+            />
+            <CanvasViewportControls
+              hasNodes={nodes.length > 0}
+              editorOpen={editorOpen}
+              onFit={editorOpen ? clearSelection : undefined}
+              editorZoom={
+                editorOpen && selectedItems[0]
+                  ? {
+                      itemId: selectedItems[0].id,
+                      apply: zoom => {
+                        const id = selectedItems[0]?.id;
+                        const node = id ? flow.current?.getNode(id) : undefined;
+                        if (node?.type === "canvasCard") focusNodeForEditing(node, zoom);
+                        else viewportMotion.zoomTo(zoom);
+                      },
+                    }
+                  : undefined
+              }
+              navigation={viewportMotion}
+            />
           </ReactFlow>
           {canvas.isSuccess && nodes.length === 0 && !snapshot.isPending && !creationMenu && !paneMenu ? (
             <Empty className="canvas-empty-state">
@@ -2673,13 +2994,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                 <Cube />
               </Button>
             </ToolHint>
-            <CanvasSettingsMenu
-              preferences={displaySettings.preferences}
-              onPreferenceChange={displaySettings.setPreference}
-              persistenceError={displaySettings.persistenceError}
-              onRetrySave={displaySettings.retrySave}
-              disabled={!displaySettings.ready}
-            />
+            <CanvasSettingsMenu {...displaySettings} editorOpen={editorOpen} />
           </CanvasToolMenu>
           {storyboardOpen ? (
             <StoryboardWorkbench
@@ -2853,7 +3168,13 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                   variant="ghost"
                   size="sm"
                   className="rounded-full"
-                  disabled={selectedItems.length < 2 || alignSelected.isPending}
+                  disabled={
+                    selectedItems.length < 2 ||
+                    alignSelected.isPending ||
+                    organization.busy ||
+                    saveLayout.isPending ||
+                    Boolean(editing.error)
+                  }
                   onClick={() => alignSelected.mutate()}
                   type="button"
                 >
@@ -2917,7 +3238,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
             projectId={projectId}
             point={characterPlacement.point}
             initialProfileId={characterPlacement.profileId}
-            zIndex={canvas.data?.items.length ?? 0}
+            zIndex={placementZIndex}
             readOnly={characterNarrow || project.data?.status !== "ACTIVE"}
             readOnlyHint={characterNarrow ? t("canvas.workspace.viewportHint") : undefined}
             onClose={() => setCharacterPlacement(null)}
@@ -2972,7 +3293,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
   );
 }
 
-const CanvasCardNode = memo(function CanvasCardNode({ data, selected }: NodeProps<CanvasNode>) {
+function CanvasCardContents({ data, selected }: NodeProps<CanvasNode>) {
   useLocale();
   const halo = data.connectionTarget ? (
     <span className={`canvas-connection-halo canvas-connection-halo--${data.connectionTarget}`} />
@@ -2996,6 +3317,7 @@ const CanvasCardNode = memo(function CanvasCardNode({ data, selected }: NodeProp
           projectId={data.projectId}
           selected={selected || data.dragging}
           toolbarVisible={data.toolbarVisible}
+          overlapAction={data.overlapAction}
           onEdit={() => data.onEditCharacter(data.item)}
           onDuplicate={() => data.onDuplicate(data.item)}
           onRemove={() => data.onRemove(data.item)}
@@ -3005,7 +3327,7 @@ const CanvasCardNode = memo(function CanvasCardNode({ data, selected }: NodeProp
           onConnectTarget={targetId => data.onConnectCharacterTarget(data.item.id, targetId)}
         >
           <NodeResizer
-            isVisible={selected && data.toolbarVisible && !data.item.locked && !data.characterReadOnly}
+            isVisible={selected && data.toolbarVisible && data.resizable && !data.characterReadOnly}
             minWidth={320}
             minHeight={300}
             onResizeEnd={(_, layout) => data.onResizeEnd(data.item.id, layout)}
@@ -3020,9 +3342,10 @@ const CanvasCardNode = memo(function CanvasCardNode({ data, selected }: NodeProp
     selected: selected || data.dragging,
     locked: data.item.locked,
     toolbarVisible: data.toolbarVisible,
+    overlapAction: data.overlapAction,
     children: (
       <NodeResizer
-        isVisible={selected && data.toolbarVisible && !data.item.locked}
+        isVisible={selected && data.toolbarVisible && data.resizable}
         {...(data.mediaAspectRatio === undefined
           ? {
               minHeight: MIN_ARTIFACT_CARD_SIZE,
@@ -3053,7 +3376,14 @@ const CanvasCardNode = memo(function CanvasCardNode({ data, selected }: NodeProp
           compositionDisabledReason={data.compositionDisabledReason}
         />
       ) : (
-        <ContentCanvasCard {...cardProps} onDuplicate={() => data.onDuplicate(data.item)} />
+        <ContentCanvasCard
+          {...cardProps}
+          // A double click can still arrive when the post-drag click was suppressed.
+          onEditStart={() => useCanvasStore.getState().setSelectedIds([data.item.id])}
+          onActiveBodyChange={data.onActiveBodyChange}
+          onPendingBodyChange={data.onPendingBodyChange}
+          onDuplicate={() => data.onDuplicate(data.item)}
+        />
       )}
       {data.characterLabel ? (
         <div className="pointer-events-none absolute bottom-1 left-1 flex max-w-full flex-wrap gap-1">
@@ -3065,7 +3395,13 @@ const CanvasCardNode = memo(function CanvasCardNode({ data, selected }: NodeProp
       ) : null}
     </>
   );
-});
+}
+
+// Position and size live on React Flow's wrapper, outside the card contents.
+const CanvasCardNode = memo(
+  CanvasCardContents,
+  (previous, next) => previous.data === next.data && previous.selected === next.selected,
+);
 
 function isWorkspaceConnectionValid(items: CanvasItem[], connection: Connection | Edge) {
   return characterConnectionForGesture(items, connection) !== null || isCanvasConnectionValid(items, connection);
@@ -3076,8 +3412,8 @@ const nodeTypes = { canvasCard: CanvasCardNode, canvasGroup: CanvasGroupNode };
 function SaveBadge({ state, animated }: { state: "saved" | "saving" | "failed" | "conflict"; animated: boolean }) {
   useLocale();
   const labels = {
-    saved: t("common.saved"),
-    saving: t("common.saving"),
+    saved: t("canvas.workspace.layoutSaved"),
+    saving: t("canvas.workspace.layoutSaving"),
     failed: t("canvas.workspace.saveFailed"),
     conflict: t("canvas.workspace.contentConflict"),
   };

@@ -1,3 +1,4 @@
+import { nextCanvasZIndex } from "./canvasStack";
 import { EditorFeedbackRow } from "./EditorFeedbackRow";
 import { createClientId } from "../../shared/lib/clientId";
 import { ArrowsOutSimple, MagicWand, Translate } from "@/shared/ui/icons";
@@ -178,7 +179,7 @@ function PromptToolDialog({
             y: (source?.y ?? 0) + TEXT_NODE_WIDTH,
             width: TEXT_NODE_WIDTH,
             height: TEXT_NODE_HEIGHT,
-            zIndex: canvas.items.length,
+            zIndex: nextCanvasZIndex(canvas.items),
             locked: false,
           },
         ]);

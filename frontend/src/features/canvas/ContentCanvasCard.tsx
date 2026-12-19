@@ -1,7 +1,7 @@
 import { CopySimple, LinkSimple, PencilSimple, Stack, TextT, X } from "@/shared/ui/icons";
 import { PlaceholderIcon } from "@/shared/ui/PlaceholderIcon";
 import type { MouseEvent, ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { Artifact, CanvasItem } from "../../shared/api/client";
 import { t, useLocale } from "../../shared/i18n";
 import { Button } from "../../shared/ui/primitives/button";
@@ -25,7 +25,11 @@ type ContentCanvasCardProps = {
   selected: boolean;
   toolbarVisible?: boolean;
   locked: boolean;
+  overlapAction?: ReactNode;
   children: ReactNode;
+  onEditStart?: () => void;
+  onPendingBodyChange?: (itemId: string, pending: boolean) => void;
+  onActiveBodyChange?: (itemId: string | null) => void;
   onDuplicate?: () => void;
 };
 
@@ -43,8 +47,12 @@ export function ContentCanvasCard({
   item,
   selected,
   toolbarVisible,
+  overlapAction,
   locked,
   children,
+  onEditStart,
+  onPendingBodyChange,
+  onActiveBodyChange,
   onDuplicate,
 }: ContentCanvasCardProps) {
   useLocale();
@@ -52,19 +60,39 @@ export function ContentCanvasCard({
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const editorControlsRef = useRef<TextCanvasEditorHandle>(null);
   const [editingState, setEditingState] = useState<TextEditingState | null>(null);
-  useEffect(() => {
-    if (editingText) editorRef.current?.focus();
+  const pendingBody = Boolean(editingState?.dirty || editingState?.busy);
+  const keepEditor = editingText || pendingBody;
+  useLayoutEffect(() => {
+    if (!pendingBody || !onPendingBodyChange) return;
+    onPendingBodyChange(item.id, true);
+    return () => onPendingBodyChange(item.id, false);
+  }, [pendingBody, item.id, onPendingBodyChange]);
+  // Deselecting releases the body for dragging. Keep dirty editors mounted so
+  // the native undo stack, selection and save guard survive a trip to another card.
+  useLayoutEffect(() => {
+    if (!selected) setEditingText(false);
+  }, [selected]);
+  useLayoutEffect(() => {
+    if (!keepEditor || !selected) return;
+    onActiveBodyChange?.(item.id);
+    return () => onActiveBodyChange?.(null);
+  }, [keepEditor, selected, item.id, onActiveBodyChange]);
+  useLayoutEffect(() => {
+    if (editingText) editorRef.current?.focus({ preventScroll: true });
   }, [editingText]);
-  const content = artifact.resourceDefaultVersion?.content;
+  const displayedArtifact = keepEditor && editingState ? editingState.artifact : artifact;
+  const content = displayedArtifact.resourceDefaultVersion?.content;
   const { label, icon: Icon } = TEXT_PRESENTATION;
   const text = readText(content, "text");
-  const header = readText(content, "format") === "MARKDOWN" ? "Markdown" : t("text.card.body");
-  const references = artifact.resourceDefaultVersion?.inputReferences.length ?? 0;
+  const isMarkdown = readText(content, "format") === "MARKDOWN";
+  const header = isMarkdown ? "Markdown" : t("text.card.body");
+  const references = displayedArtifact.resourceDefaultVersion?.inputReferences.length ?? 0;
   const emptyText = !text.trim();
 
   function beginEditing(event: MouseEvent<HTMLElement>) {
     event.stopPropagation();
     if (!hasCurrentVersion(artifact)) return;
+    onEditStart?.();
     setEditingText(true);
     editorRef.current?.focus();
   }
@@ -77,16 +105,14 @@ export function ContentCanvasCard({
       selected={selected}
       locked={locked}
       toolbarVisible={toolbarVisible}
-      toolbarStage={emptyText ? "draft" : "result"}
+      overlapAction={overlapAction}
+      toolbarStage={emptyText || editingState?.dirty ? "draft" : "result"}
       editableTitle={{ projectId: artifact.projectId, item }}
       className="content-canvas-card"
       toolbar={
         <>
-          {hasCurrentVersion(artifact) ? (
-            <TextVersionPicker
-              artifact={editingText && editingState ? editingState.artifact : artifact}
-              disabled={editingText && Boolean(editingState?.dirty || editingState?.busy)}
-            />
+          {hasCurrentVersion(displayedArtifact) ? (
+            <TextVersionPicker artifact={displayedArtifact} disabled={pendingBody} />
           ) : (
             <span className="text-card-count">
               <Stack size={12} aria-hidden />
@@ -95,7 +121,7 @@ export function ContentCanvasCard({
                 : t("text.card.noVersion")}
             </span>
           )}
-          {!editingText ? (
+          {!keepEditor ? (
             <SaveToLibraryButton projectId={artifact.projectId} itemId={item.id} disabled={emptyText} />
           ) : null}
           {onDuplicate ? (
@@ -122,9 +148,10 @@ export function ContentCanvasCard({
       }
     >
       {children}
-      {hasCurrentVersion(artifact) && editingText ? (
+      {hasCurrentVersion(artifact) && keepEditor ? (
         <TextCanvasEditor
           artifact={artifact}
+          onResume={editingText ? undefined : beginEditing}
           canvasItemId={item.id}
           locked={locked}
           ref={editorControlsRef}
@@ -137,15 +164,17 @@ export function ContentCanvasCard({
         />
       ) : (
         <>
-          <div className="content-card-bar">
-            <h3 title={header}>{header}</h3>
-            {references > 0 ? (
-              <span className="content-card-chip">
-                <LinkSimple size={12} aria-hidden />
-                {t("text.card.referenceCount", { "0": references })}
-              </span>
-            ) : null}
-          </div>
+          {isMarkdown || references > 0 ? (
+            <div className="content-card-bar">
+              <h3 title={header}>{header}</h3>
+              {references > 0 ? (
+                <span className="content-card-chip">
+                  <LinkSimple size={12} aria-hidden />
+                  {t("text.card.referenceCount", { "0": references })}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
           {emptyText ? (
             <div className="content-card-empty nowheel" onDoubleClick={beginEditing}>
               <PlaceholderIcon kind="text" />
@@ -159,8 +188,8 @@ export function ContentCanvasCard({
               aria-label={t("text.card.bodyLabel", { "0": label })}
               onDoubleClick={beginEditing}
             >
-              {/* Native selection belongs to the written text; the surrounding blank surface can move the node. */}
-              <p className="content-card-text nodrag nopan">{text}</p>
+              {/* Reading and editing have separate gestures. Only the actual editor owns text selection. */}
+              <p className="content-card-text">{text}</p>
             </div>
           )}
         </>

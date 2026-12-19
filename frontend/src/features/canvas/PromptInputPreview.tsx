@@ -20,7 +20,16 @@ export function PromptInputPreview({
           {t("media.promptInputs.count", { "0": inputs.length })}
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="canvas-prompt-inputs nodrag nopan nowheel" side="top" align="start">
+      <PopoverContent
+        className="canvas-prompt-inputs nodrag nopan nowheel"
+        side="top"
+        align="start"
+        onCloseAutoFocus={event => {
+          // Escape may be followed immediately by Tab or a click on a relation.
+          // Don't steal that newer focus when the exit animation finishes.
+          if (document.activeElement && document.activeElement !== document.body) event.preventDefault();
+        }}
+      >
         <p>{t("media.promptInputs.hint")}</p>
         <ol>
           {inputs.map(input => (

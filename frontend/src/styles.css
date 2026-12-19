@@ -250,6 +250,8 @@ button:disabled {
 
 .workspace-canvas {
   position: relative;
+  --canvas-director-size: 440px;
+  --canvas-side-space: var(--ui-canvas-gutter);
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -346,19 +348,6 @@ button:disabled {
 .workspace-settings-trigger:disabled {
   opacity: 0.5;
 }
-.workspace-settings-menu {
-  width: 290px;
-}
-.workspace-settings-menu .workspace-settings-check {
-  display: grid;
-  place-items: center;
-  width: 16px;
-  flex-shrink: 0;
-}
-.workspace-settings-menu button strong,
-.workspace-settings-menu button small {
-  display: block;
-}
 .workspace-canvas.is-select-tool .react-flow__pane {
   cursor: default;
 }
@@ -375,23 +364,73 @@ button:disabled {
   pointer-events: none;
 }
 
+.workspace-canvas:has(> .agent-chat-dock .agent-chat-dock-panel:not([hidden])) {
+  --canvas-side-space: calc(var(--ui-canvas-gutter) + var(--canvas-director-size) + 12px);
+}
+.workspace-canvas:has(> .agent-chat-dock .agent-chat-dock-panel--expanded:not([hidden])) {
+  --canvas-director-size: 760px;
+}
+@media (min-width: 1024px) {
+  /* Keep the shortcuts and map buttons reachable even beside the wide director. */
+  .workspace-canvas:has(> .agent-chat-dock .agent-chat-dock-panel--expanded:not([hidden])) {
+    --canvas-director-size: min(760px, calc(100vw - 300px));
+  }
+}
+/* Use the free lane above the zoom dock, clear of the overview and director. */
 .workspace-selection-toolbar {
+  --selection-left: var(--ui-canvas-gutter);
   position: absolute;
   z-index: 10;
-  bottom: 1rem;
-  left: 50%;
-  transform: translateX(-50%);
+  bottom: var(--overview-bottom);
+  inset-inline: var(--selection-left) var(--canvas-side-space);
+  margin-inline: auto;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   width: max-content;
-  max-width: calc(100% - 2rem);
+  max-width: calc(100% - var(--selection-left) - var(--canvas-side-space));
+  max-height: calc(100% - var(--workspace-header-height) - var(--overview-bottom));
+  overflow: auto;
   padding: 6px 8px;
   border: 1px solid var(--ui-canvas-border);
   border-radius: var(--ui-canvas-toolbar-radius);
   background: var(--ui-canvas-chrome);
   box-shadow: var(--ui-canvas-shadow-raised);
+}
+/* With the director open, keep count and close together above the action rows. */
+.workspace-canvas:has(.agent-chat-dock-panel:not([hidden])) .workspace-selection-toolbar {
+  --selection-left: calc(var(--ui-canvas-gutter) + 60px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  row-gap: 2px;
+}
+.workspace-canvas:has(.agent-chat-dock-panel:not([hidden])) .workspace-selection-toolbar > [data-slot="separator"] {
+  display: none;
+}
+.workspace-canvas:has(.agent-chat-dock-panel:not([hidden])) .workspace-selection-actions {
+  grid-area: 2/1/3/-1;
+  justify-content: flex-start;
+}
+.workspace-canvas:has(.agent-chat-dock-panel:not([hidden])) .workspace-selection-actions button {
+  white-space: normal;
+  max-width: 100%;
+  min-height: var(--ui-control-height-compact);
+  height: auto;
+}
+.workspace-canvas:has(.agent-chat-dock-panel:not([hidden])) .workspace-selection-count {
+  white-space: normal;
+  padding: 0 4px;
+}
+.workspace-canvas:has(.canvas-overview) .workspace-selection-toolbar {
+  --selection-left: calc(var(--ui-canvas-gutter) + 216px);
+}
+.workspace-canvas:has(.canvas-overview):has(.agent-chat-dock-panel--expanded:not([hidden]))
+  .workspace-selection-toolbar {
+  --selection-left: calc(var(--ui-canvas-gutter) + 60px);
+  bottom: calc(var(--overview-bottom) + 164px);
+  max-height: calc(100% - var(--workspace-header-height) - var(--overview-bottom) - 164px);
 }
 
 .workspace-selection-count {
@@ -440,7 +479,15 @@ button:disabled {
   box-shadow: none;
 }
 
-/* NodeToolbar follows the selected node's elevated z-index, which can exceed 1002.
+/* Allow room for video tools in the header and mode selection in the footer. */
+.workspace-media-editor:has(.media-draft-mode-anchor) {
+  --ui-canvas-editor-min-width: 40rem;
+}
+.workspace-media-editor:has(.text-generation-editor) {
+  --ui-canvas-editor-max-width: 40rem;
+}
+
+/* The editor shares its stacking context with the selected node's actions.
    Keep the editor's stacking context and upward-opening parameters above node actions,
    leaving the next layer for the director and higher layers for global dialogs. */
 .react-flow__node-toolbar.workspace-media-toolbar {
@@ -449,8 +496,10 @@ button:disabled {
 
 .workspace-editor-content > .workspace-bottom-close {
   z-index: 2;
-  top: 10px;
-  right: 12px;
+  top: 5px;
+  right: 4px;
+  width: 30px;
+  height: 30px;
 }
 
 /* 外层是 React Flow 的几何盒，中心必须留在卡片边框上，尺寸要小——React Flow
@@ -574,11 +623,11 @@ button:disabled {
 }
 
 /* 连接线随落点合法性变色，不必等松手才知道能不能连。 */
-.workspace-shell .react-flow__connection.invalid .react-flow__connection-path {
+.workspace-shell .react-flow__connection-path[data-drop="invalid"] {
   stroke: var(--canvas-handle-invalid);
 }
 
-.workspace-shell .react-flow__connection.valid .react-flow__connection-path {
+.workspace-shell .react-flow__connection-path[data-drop="valid"] {
   stroke: var(--accent);
 }
 
@@ -1585,13 +1634,13 @@ button:disabled {
 .canvas-feedback {
   position: absolute;
   z-index: 5;
-  top: 1rem;
-  left: 50%;
-  transform: translateX(-50%);
+  top: var(--workspace-header-height);
+  inset-inline: var(--ui-canvas-gutter) var(--canvas-side-space);
+  margin-inline: auto;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  width: min(28rem, calc(100% - 2rem));
+  width: min(28rem, calc(100% - var(--ui-canvas-gutter) - var(--canvas-side-space)));
   max-height: 40%;
   overflow-y: auto;
   pointer-events: none;
@@ -1602,17 +1651,30 @@ button:disabled {
 }
 .canvas-error-notice .ui-notice {
   margin: 0;
+  padding: 10px 12px;
   overflow-wrap: anywhere;
+}
+.canvas-error-notice .ui-notice > div {
+  flex: 1;
+}
+.canvas-error-notice [data-slot="alert-description"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.canvas-error-notice .canvas-error-actions {
+  margin: 0 0 0 auto;
 }
 .canvas-error-notice .ui-notice p {
   margin: 0;
 }
 .canvas-error-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 0.5rem;
-  margin-top: 0.4rem;
 }
 
 .canvas-message {

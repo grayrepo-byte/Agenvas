@@ -10,6 +10,7 @@ type DraftFields = Pick<SaveMediaDraftRequest, "mentions">;
 export type PromptReference = SaveMediaDraftRequest["mediaInputs"][number] & {
   label: string;
   thumbnailUrl?: string;
+  description?: string;
 };
 export function referenceThumbnailKind(role: PromptReference["role"]) {
   return role === "AUDIO_REFERENCE" ? "audio" : role === "VIDEO_REFERENCE" ? "video" : "image";
@@ -18,7 +19,8 @@ const MENTION_MENU_MIN_TOP = 30;
 const MENTION_MENU_OFFSET = 8;
 const MENTION_MENU_MARGIN = 16;
 const MENTION_MENU_HEIGHT_LIMIT = 300;
-const MIN_PROMPT_ROWS = 3;
+const MENTION_MENU_WIDTH = 285;
+const MIN_PROMPT_ROWS = 2;
 const PROMPT_DELIMITERS = new RegExp(`(${MENTION_MARKER}|\n)`, "u");
 
 function readPromptEditor(root: HTMLElement) {
@@ -113,6 +115,8 @@ export function PromptMentionEditor({
 }) {
   useLocale();
   const editorRef = useRef<HTMLDivElement>(null);
+  const revealCaret = useRef(false);
+  const listRef = useRef<HTMLDivElement>(null);
   const triggerRange = useRef<Range | null>(null);
   const presentationRef = useRef("");
   const [menu, setMenu] = useState<{
@@ -132,17 +136,46 @@ export function PromptMentionEditor({
         [reference.versionId, reference.role, reference.label, reference.thumbnailUrl, reference.color].join(":"),
       )
       .join("|");
-    if (
-      current.prompt !== prompt ||
-      JSON.stringify(current.mentions) !== JSON.stringify(mentions) ||
-      presentationRef.current !== presentation
-    ) {
+    if (current.prompt !== prompt || JSON.stringify(current.mentions) !== JSON.stringify(mentions)) {
       renderPromptEditor(editor, prompt, mentions, references);
-      presentationRef.current = presentation;
+    } else if (presentationRef.current !== presentation && mentions.length) {
+      // A reorder only renumbers tokens. Keep surrounding text nodes, caret and native undo intact.
+      editor.querySelectorAll<HTMLElement>("[data-mention-version]").forEach(token => {
+        const reference = references.find(
+          item => item.versionId === token.dataset.mentionVersion && item.role === token.dataset.mentionRole,
+        );
+        if (reference) token.replaceWith(mentionToken(reference));
+      });
     }
+    presentationRef.current = presentation;
   }, [prompt, mentions, references]);
 
-  usePromptContentHeight(editorRef, MIN_PROMPT_ROWS);
+  const inlineLayout = mentions.length
+    ? JSON.stringify(
+        mentions.map(mention => {
+          const ref = references.find(item => item.versionId === mention.versionId && item.role === mention.role);
+          return ref && [ref.label, Boolean(ref.thumbnailUrl)];
+        }),
+      )
+    : "";
+  usePromptContentHeight(editorRef, prompt, MIN_PROMPT_ROWS, inlineLayout);
+  // Content measurement restores the pre-edit scroll offset. Reveal the caret
+  // after a local edit, without moving the canvas or interrupting manual review.
+  useLayoutEffect(() => {
+    if (!revealCaret.current) return;
+    revealCaret.current = false;
+    const editor = editorRef.current;
+    if (!editor || document.activeElement !== editor || editor.scrollHeight <= editor.clientHeight) return;
+    const selection = window.getSelection();
+    const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+    if (!range?.collapsed || !editor.contains(range.startContainer) || !range.getBoundingClientRect) return;
+    const caret = range.getBoundingClientRect();
+    if (!caret.height) return;
+    const bounds = editor.getBoundingClientRect();
+    const inset = parseFloat(getComputedStyle(editor).paddingBlockStart) || 0;
+    if (caret.bottom > bounds.bottom - inset) editor.scrollTop += Math.ceil(caret.bottom - bounds.bottom + inset);
+    else if (caret.top < bounds.top + inset) editor.scrollTop -= Math.ceil(bounds.top + inset - caret.top);
+  });
 
   useLayoutEffect(() => {
     if (readOnly) {
@@ -150,6 +183,23 @@ export function PromptMentionEditor({
       setMenu(null);
     }
   }, [readOnly]);
+
+  // Typing stays in the prompt. cmdk cannot scroll on these external arrow events.
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!menu || !list) return;
+    const item = list.querySelectorAll<HTMLElement>('[role="option"]')[menu.selected];
+    if (!item) return;
+    const viewport = list.getBoundingClientRect();
+    const selected = item.getBoundingClientRect();
+    if (selected.bottom > viewport.bottom) list.scrollTop += Math.ceil(selected.bottom - viewport.bottom);
+    else if (selected.top < viewport.top) list.scrollTop -= Math.ceil(viewport.top - selected.top);
+  }, [menu]);
+
+  function dismissMenu() {
+    triggerRange.current = null;
+    setMenu(null);
+  }
 
   function update(event: FormEvent<HTMLDivElement>) {
     if (readOnly) return;
@@ -159,6 +209,7 @@ export function PromptMentionEditor({
       renderPromptEditor(editor, prompt, mentions, references);
       return;
     }
+    revealCaret.current = true;
     onChange(value.prompt, value.mentions);
     const selection = window.getSelection();
     const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
@@ -190,7 +241,10 @@ export function PromptMentionEditor({
         maxHeight = Math.min(MENTION_MENU_HEIGHT_LIMIT, upward ? above : below);
         top = upward ? caret.top - bounds.top - MENTION_MENU_OFFSET : caret.bottom - bounds.top + MENTION_MENU_OFFSET;
       }
-      setMenu({ left: Math.max(0, caret.left - bounds.left), top, selected: 0, upward, maxHeight });
+      const left = overlay
+        ? Math.min(caret.left, window.innerWidth - MENTION_MENU_MARGIN - MENTION_MENU_WIDTH) - bounds.left
+        : caret.left - bounds.left;
+      setMenu({ left: Math.max(0, left), top, selected: 0, upward, maxHeight });
     } else {
       triggerRange.current = null;
       setMenu(null);
@@ -203,10 +257,16 @@ export function PromptMentionEditor({
     const range = triggerRange.current;
     if (!editor || !range) return;
     const container = range.startContainer;
-    if (container.nodeType === Node.TEXT_NODE && range.startOffset > 0) {
-      range.setStart(container, range.startOffset - 1);
-      range.deleteContents();
+    if (
+      !editor.contains(container) ||
+      container.nodeType !== Node.TEXT_NODE ||
+      container.textContent?.[range.startOffset - 1] !== "@"
+    ) {
+      dismissMenu();
+      return;
     }
+    range.setStart(container, range.startOffset - 1);
+    range.deleteContents();
     const token = mentionToken(reference);
     range.insertNode(token);
     range.setStartAfter(token);
@@ -216,6 +276,7 @@ export function PromptMentionEditor({
     selection?.addRange(range);
     editor.focus();
     const value = readPromptEditor(editor);
+    revealCaret.current = true;
     onChange(value.prompt, value.mentions);
     triggerRange.current = null;
     setMenu(null);
@@ -226,7 +287,12 @@ export function PromptMentionEditor({
     if (!menu) return;
     if (event.key === "Escape") {
       event.preventDefault();
-      setMenu(null);
+      event.stopPropagation();
+      dismissMenu();
+      return;
+    }
+    if (["ArrowLeft", "ArrowRight", "Home", "End", "Tab"].includes(event.key)) {
+      dismissMenu();
       return;
     }
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -259,6 +325,12 @@ export function PromptMentionEditor({
         suppressContentEditableWarning
         data-placeholder={placeholder}
         onInput={update}
+        onBlur={event => {
+          if (menu && !listRef.current?.contains(event.relatedTarget)) dismissMenu();
+        }}
+        onPointerDown={() => {
+          if (menu) dismissMenu();
+        }}
         onKeyDown={onKeyDown}
       />
       {menu && !readOnly ? (
@@ -269,20 +341,21 @@ export function PromptMentionEditor({
           aria-label={t("media.mentions.imageReferences")}
           style={{
             left: menu.left,
+            width: MENTION_MENU_WIDTH,
             top: menu.top,
             maxHeight: menu.maxHeight,
             transform: menu.upward ? "translateY(-100%)" : undefined,
           }}
         >
-          <CommandList label={t("media.mentions.imageReferences")}>
-            <CommandGroup heading="Image">
+          <CommandList ref={listRef} label={t("media.mentions.imageReferences")}>
+            <CommandGroup>
               {references.map((reference, index) => (
                 <CommandItem
                   key={reference.versionId}
                   value={reference.versionId}
                   role="option"
                   aria-selected={index === menu.selected}
-                  aria-label={`${reference.label} ${reference.versionId}`}
+                  aria-label={`${reference.label} ${reference.description ?? reference.versionId}`}
                   onMouseDown={event => event.preventDefault()}
                   onSelect={() => insert(reference)}
                 >
@@ -290,6 +363,11 @@ export function PromptMentionEditor({
                     <MediaThumbnail kind={referenceThumbnailKind(reference.role)} src={reference.thumbnailUrl} />
                   </span>
                   <span>{reference.label}</span>
+                  {reference.description ? (
+                    <span className="media-draft-mention-description" title={reference.description}>
+                      {reference.description}
+                    </span>
+                  ) : null}
                 </CommandItem>
               ))}
             </CommandGroup>

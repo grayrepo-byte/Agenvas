@@ -52,9 +52,9 @@ type CanvasInteractionState = {
   clearTextGenerationIntent: (key: string, intentKey: string) => void;
   clearTextGenerationDrafts: () => void;
   updateDraft: (itemId: string, patch: LayoutDraft) => void;
+  updateDrafts: (patches: ReadonlyMap<string, LayoutDraft>) => void;
+  clearSubmittedDrafts: (submitted: readonly { itemId: string; draft: LayoutDraft | undefined }[]) => void;
   clearDraft: (itemId: string) => void;
-  /** A response acknowledges only the draft captured for that request, never a later edit. */
-  clearDraftIfUnchanged: (itemId: string, submitted: LayoutDraft | undefined) => void;
   setSelectedIds: (itemIds: string[], mode?: CanvasSelectionMode) => void;
   setSaveState: (saveState: SaveState) => void;
 };
@@ -129,15 +129,27 @@ export const useCanvasStore = create<CanvasInteractionState>(set => ({
         [itemId]: { ...state.drafts[itemId], ...patch },
       },
     })),
+  // One atomic notification per pointer sample, even for a whole group. The draft object
+  // itself remains the acknowledgement token, including when coordinates happen to repeat.
+  updateDrafts: patches =>
+    set(state => {
+      if (!patches.size) return state;
+      const drafts = { ...state.drafts };
+      for (const [id, patch] of patches) drafts[id] = { ...drafts[id], ...patch };
+      return { drafts };
+    }),
+  clearSubmittedDrafts: submitted =>
+    set(state => {
+      let drafts = state.drafts;
+      for (const { itemId, draft } of submitted) {
+        if (!draft || drafts[itemId] !== draft) continue;
+        if (drafts === state.drafts) drafts = { ...state.drafts };
+        delete drafts[itemId];
+      }
+      return drafts === state.drafts ? state : { drafts };
+    }),
   clearDraft: itemId =>
     set(state => {
-      const { [itemId]: ignored, ...remaining } = state.drafts;
-      void ignored;
-      return { drafts: remaining };
-    }),
-  clearDraftIfUnchanged: (itemId, submitted) =>
-    set(state => {
-      if (!submitted || state.drafts[itemId] !== submitted) return state;
       const { [itemId]: ignored, ...remaining } = state.drafts;
       void ignored;
       return { drafts: remaining };

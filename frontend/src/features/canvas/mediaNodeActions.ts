@@ -1,3 +1,4 @@
+import { nextCanvasZIndex } from "./canvasStack";
 import { t } from "../../shared/i18n";
 import {
   applyCanvasCommands,
@@ -60,7 +61,7 @@ export async function prepareMediaNode(
         y: source?.y ?? 0,
         width: kind === "AUDIO" ? AUDIO_CARD_WIDTH : VISUAL_MEDIA_CARD_WIDTH,
         height: kind === "AUDIO" ? AUDIO_CARD_HEIGHT : VISUAL_MEDIA_CARD_HEIGHT,
-        zIndex: canvas.items.length,
+        zIndex: nextCanvasZIndex(canvas.items),
         locked: false,
       },
     ]);

@@ -33,10 +33,13 @@
   padding: var(--ui-space-2) var(--ui-space-5) var(--ui-space-4);
   overscroll-behavior: contain;
   cursor: inherit;
-  user-select: text;
-  -webkit-user-select: text;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
+.content-canvas-card > .content-card-body:not(.content-card-bar + *) {
+  padding: 14px 16px;
+}
 .content-card-body:focus-visible {
   outline: none;
   background: var(--ui-action-surface);
@@ -44,13 +47,20 @@
 }
 .content-card-text {
   margin: 0;
-  cursor: text;
+  cursor: inherit;
   overflow-wrap: anywhere;
   color: var(--ui-text);
   font-size: var(--ui-editor-text-size);
   font-weight: 400;
   line-height: var(--ui-editor-line-height);
   white-space: pre-wrap;
+}
+/* A multiselect check covers only the first line. Keep all subsequent lines full width. */
+.canvas-selection-checkbox ~ .content-canvas-card > .content-card-body:not(.content-card-bar + *) .content-card-text {
+  text-indent: 26px;
+}
+.canvas-selection-checkbox ~ .content-canvas-card .content-card-bar {
+  padding-inline-start: 42px;
 }
 .content-card-sources {
   display: flex;
@@ -109,11 +119,28 @@
   min-height: 0;
   flex-direction: column;
 }
+.text-card-editor[hidden] {
+  display: none;
+}
+.text-card-paused {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.text-card-paused .content-card-text {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.text-card-paused > .text-card-count {
+  margin-top: auto;
+}
 .text-card-editor-body {
   position: relative;
   display: flex;
   flex-direction: column;
-  padding: 18px 20px;
+  gap: 5px;
+  padding: 14px 16px 4px;
 }
 .content-canvas-card .text-card-editor-body textarea {
   box-sizing: border-box;
@@ -134,8 +161,30 @@
   box-shadow: none;
 }
 .text-card-editor-footer {
-  overflow: visible;
   flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 6px 10px 10px;
+  overflow: visible;
+}
+.text-card-editor-footer > .text-card-count {
+  font-variant-numeric: tabular-nums;
+  margin-inline: 4px auto;
+}
+:is(.text-card-editor-body, .text-card-paused) > .text-card-count {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  font-size: var(--ui-text-xs);
+  color: var(--ui-text-muted);
+}
+:is(.text-card-editor-body, .text-card-paused) > .text-card-count::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ui-warning);
 }
 .text-card-editor-footer .ui-select {
   width: auto;
@@ -148,9 +197,6 @@
 }
 .text-card-editor-footer .content-card-locked {
   margin-left: 0;
-}
-.text-card-save {
-  margin-left: auto;
 }
 .text-card-version-picker {
   position: relative;
@@ -180,9 +226,7 @@
   color: var(--ui-danger);
 }
 .text-card-saved {
-  position: absolute;
-  right: 20px;
-  bottom: 10px;
+  flex: none;
   color: var(--ui-success);
   font-size: 10px;
 }

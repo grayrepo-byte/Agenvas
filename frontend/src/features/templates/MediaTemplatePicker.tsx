@@ -155,7 +155,10 @@ function MediaTemplateCatalog({
     }
   }
   return (
-    <div className="media-template-catalog">
+    <div
+      className="media-template-catalog"
+      data-empty={(tab !== "third-party" && query.isSuccess && !query.data.length) || undefined}
+    >
       <div className="media-template-toolbar">
         {system ? (
           <Field>
@@ -488,7 +491,7 @@ export function MediaTemplatePicker(context: TemplatePickerContext) {
   return (
     <Dialog
       title={context.targetKind === "IMAGE" ? t("templates.imageTitle") : t("templates.videoTitle")}
-      className="media-template-picker"
+      className="media-template-picker ui-dialog--picker"
       busy={busy}
       onClose={context.onClose}
       onSubmit={event => event.preventDefault()}

@@ -553,8 +553,7 @@ describe("MediaDraftEditor", () => {
     const entry = await screen.findByRole("button", { name: "运镜" });
     await waitFor(() => expect(entry).toBeEnabled());
     await user.click(entry);
-    const dialog = await screen.findByRole("dialog", { name: "镜头语言库" });
-    await user.click(within(dialog).getByRole("button", { name: "追加到提示词" }));
+    await user.click(await screen.findByRole("button", { name: "追加到提示词" }));
     const preset = VIDEO_PROMPT_PRESETS.find(item => item.id === "over-the-shoulder")!;
     await waitFor(() => expect(saves.at(-1)?.prompt).toBe(appendVideoPrompt(original.prompt, preset.prompt)));
     expect(saves.at(-1)).toMatchObject({
@@ -627,7 +626,7 @@ describe("MediaDraftEditor", () => {
     await waitFor(() => expect(entry).toBeEnabled());
     expect(screen.getByRole("textbox", { name: "视频提示词" })).toHaveTextContent("Synthetic default camera scene");
     await user.click(entry);
-    await user.click(screen.getByRole("button", { name: "追加到提示词" }));
+    await user.click(await screen.findByRole("button", { name: "追加到提示词" }));
     const preset = VIDEO_PROMPT_PRESETS.find(item => item.id === "over-the-shoulder")!;
     await waitFor(() =>
       expect(saves.at(-1)?.prompt).toBe(appendVideoPrompt("Synthetic default camera scene", preset.prompt)),
@@ -671,7 +670,7 @@ describe("MediaDraftEditor", () => {
       const entry = screen.getByRole("button", { name: "运镜" });
       expect(entry).toBeEnabled();
       await user.click(entry);
-      await user.click(screen.getByRole("button", { name: "追加到提示词" }));
+      await user.click(await screen.findByRole("button", { name: "追加到提示词" }));
     } finally {
       release();
     }
@@ -757,7 +756,7 @@ describe("MediaDraftEditor", () => {
     const entry = await screen.findByRole("button", { name: "运镜" });
     await waitFor(() => expect(entry).toBeEnabled());
     await user.click(entry);
-    expect(screen.getByRole("button", { name: "追加到提示词" })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "追加到提示词" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "取消" }));
     expect(screen.getByRole("textbox", { name: "视频提示词" })).toHaveTextContent(initialDraft.prompt);
     await act(async () => {
@@ -809,7 +808,7 @@ describe("MediaDraftEditor", () => {
     const entry = await screen.findByRole("button", { name: "运镜" });
     await waitFor(() => expect(entry).toBeEnabled());
     await user.click(entry);
-    await user.click(screen.getByRole("button", { name: "追加到提示词" }));
+    await user.click(await screen.findByRole("button", { name: "追加到提示词" }));
     await screen.findByRole("button", { name: "重试保存" });
     const preset = VIDEO_PROMPT_PRESETS.find(item => item.id === "over-the-shoulder")!;
     const expectedPrompt = appendVideoPrompt(initialDraft.prompt, preset.prompt);
@@ -844,6 +843,7 @@ describe("MediaDraftEditor", () => {
     const editor = screen.getByLabelText(t("media.editor.title"));
     expect(editor).toHaveAttribute("data-reference-panel", String(hasInputs));
     if (hasInputs) expect(screen.getByRole("listitem")).toBeInTheDocument();
+    else expect(screen.queryByRole("button", { name: "添加图片输入" })).not.toBeInTheDocument();
     expect(saves).toHaveLength(0);
   });
 
@@ -3315,6 +3315,30 @@ describe("MediaDraftEditor", () => {
     await waitFor(() => expect(seed).toBeDisabled());
   });
 
+  it("shows model-fixed dimensions without redundant choices and preserves them on batch edits", async () => {
+    const capability: MediaCapability = {
+      ...imageCapability,
+      supportedImageAspectRatios: ["9:16"],
+      supportedImageResolutions: ["2K"],
+      supportedImageQualities: [],
+    };
+    const { saves } = setup({
+      settings: { ...settings, connections: [{ ...settings.connections[0]!, capabilities: [capability] }] },
+      draft: { ...initialDraft, capabilityId: capability.id },
+    });
+    const user = userEvent.setup();
+    await waitFor(() => expect(screen.getByRole("button", { name: "运行" })).toBeEnabled());
+    await user.click(screen.getByRole("button", { name: "尺寸与画质" }));
+    const picker = within(screen.getByRole("dialog", { name: "尺寸与画质设置" }));
+    expect(picker.getByText("9:16")).toBeVisible();
+    expect(picker.getByText("2K")).toBeVisible();
+    expect(picker.queryByRole("radio", { name: /9:16|2K/ })).not.toBeInTheDocument();
+    await user.click(picker.getByRole("radio", { name: "2" }));
+    await waitFor(() =>
+      expect(saves.at(-1)?.parameters).toMatchObject({ aspectRatio: "9:16", resolution: "2K", generationCount: 2 }),
+    );
+  });
+
   it("lets creators select and save both extended GPT Image 2.6 quality levels", async () => {
     const capability: MediaCapability = {
       ...imageCapability,
@@ -4452,12 +4476,20 @@ describe("MediaDraftEditor", () => {
     );
     const movedFirst = screen.getByLabelText("海边灯塔 · v1，序号 2");
     const movedSecond = screen.getByLabelText("海边灯塔 · v2，序号 1");
+    expect(movedFirst).toHaveFocus();
     expect(movedFirst).toHaveAttribute("data-reorderable", "true");
     fireEvent.pointerDown(movedFirst, { button: 0 });
     fireEvent.pointerUp(movedSecond, { button: 0 });
     await waitFor(() =>
       expect(saves.at(-1)?.mediaInputs.map(input => input.versionId)).toEqual(["image-v1", "image-v2"]),
     );
+
+    // Local removals can be batched in the same autosave window.
+    fireEvent.click(within(movedFirst).getByRole("button"));
+    const removeSecond = within(movedSecond).getByRole("button");
+    expect(removeSecond).toBeEnabled();
+    fireEvent.click(removeSecond);
+    await waitFor(() => expect(saves.at(-1)?.mediaInputs).toEqual([]));
   });
 
   it("persists image ratio, resolution, quality, count and transparency", async () => {

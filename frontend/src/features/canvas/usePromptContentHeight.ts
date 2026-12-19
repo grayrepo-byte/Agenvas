@@ -1,10 +1,17 @@
 import { useCallback, useLayoutEffect, type RefObject } from "react";
 
+import { useEditorScroll } from "./useEditorScroll";
+
 /** Size the prompt's flex basis from its rendered contents, including wrapping and mention chips.
  * minimumRows defines its natural minimum; the panel owns the available-height limit.
  * Measuring never moves the caret or rebuilds text.
  */
-export function usePromptContentHeight(ref: RefObject<HTMLElement | null>, minimumRows = 1) {
+export function usePromptContentHeight(
+  ref: RefObject<HTMLElement | null>,
+  text: string,
+  minimumRows = 1,
+  inlineLayout = "",
+) {
   const measure = useCallback(() => {
     const editor = ref.current;
     const shell = editor?.closest<HTMLElement>(".media-draft-prompt-shell");
@@ -25,7 +32,10 @@ export function usePromptContentHeight(ref: RefObject<HTMLElement | null>, minim
   }, [minimumRows, ref]);
 
   // Run after the editor's own layout effect has applied external text or mention changes.
-  useLayoutEffect(measure);
+  // Inline labels can change wrapping without changing the prompt. Menu navigation,
+  // parameter changes and save receipts do not need a synchronous reflow.
+  useLayoutEffect(measure, [measure, text, inlineLayout]);
+  useEditorScroll(ref, "scrollTop");
   useLayoutEffect(() => {
     const editor = ref.current;
     if (!editor) return;

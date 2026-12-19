@@ -18,6 +18,11 @@ await chmod(screenshots, 0o700);
 const production = !process.argv.includes("--dev");
 const insecureHttp = process.argv.includes("--insecure-http");
 const httpHost = "agenvas-http.test";
+const stackOnly = process.argv.includes("--stack-only");
+const stressOnly = process.argv.includes("--stress-only");
+const continuousOnly = process.argv.includes("--continuous-only");
+const enduranceMinutes = Number(process.argv.find(arg => arg.startsWith("--endurance-minutes="))?.split("=")[1] ?? 0);
+assert.ok(Number.isFinite(enduranceMinutes) && enduranceMinutes >= 0 && enduranceMinutes <= 300);
 const motionOnly = process.argv.includes("--motion-only");
 const taskMotionOnly = process.argv.includes("--task-motion-only");
 const backgroundOnly = process.argv.includes("--background-only");
@@ -237,8 +242,8 @@ async function text(selector, value) {
   await cdp("Input.insertText", { text: value });
   await waitFor((target, expected) => document.querySelector(target)?.value === expected, selector, value);
 }
-async function screenshot(name) {
-  const image = await cdp("Page.captureScreenshot", { format: "png" });
+async function screenshot(name, clip) {
+  const image = await cdp("Page.captureScreenshot", { format: "png", clip });
   if (name) await writeFile(join(screenshots, `${name}.png`), Buffer.from(image.data, "base64"), { mode: 0o600 });
   return image.data;
 }
@@ -364,6 +369,42 @@ async function dragFromPoint(start, dx, dy) {
     button: "left",
     clickCount: 1,
   });
+}
+async function checkSelectionSpace() {
+  const issues = await page(() => {
+    const bar = document.querySelector(".workspace-selection-toolbar");
+    if (!bar) return ["missing"];
+    const area = bar.getBoundingClientRect();
+    const notice = document.querySelector(".canvas-error-notice")?.getBoundingClientRect();
+    const conflicts = [];
+    for (const selector of [
+      ".workspace-header-identity",
+      ".workspace-header-actions",
+      ".agent-chat-dock",
+      ".canvas-viewport-dock",
+      ".canvas-overview",
+      ".workspace-tool-rail",
+    ]) {
+      const other = document.querySelector(selector)?.getBoundingClientRect();
+      if (!other?.width) continue;
+      for (const rect of [area, notice]) {
+        if (
+          rect &&
+          rect.left < other.right &&
+          rect.right > other.left &&
+          rect.top < other.bottom &&
+          rect.bottom > other.top
+        )
+          conflicts.push(selector);
+      }
+    }
+    const zoom = document.querySelector(".canvas-viewport-dock").getBoundingClientRect();
+    const director = document.querySelector(".agent-chat-dock").getBoundingClientRect();
+    if (zoom.right > director.left) conflicts.push("zoom buttons under director");
+    if (bar.scrollWidth > bar.clientWidth + 1 || !area.width) conflicts.push("overflow");
+    return conflicts;
+  });
+  assert.deepEqual(issues, []);
 }
 async function checkLayout() {
   const layout = await page(() => {
@@ -582,6 +623,7 @@ async function runDragRegression(baseUrl) {
     { kind: "EMPTY_TEXT", id: "synthetic-card-1", region: ".content-card-empty" },
     { kind: "EMPTY_TEXT_ICON", id: "synthetic-card-1", region: textIcon, icon: textIcon, surface: true },
     { kind: "TEXT_LINE", id: "synthetic-card-0", region: ".content-card-text", textLine: true },
+    { kind: "TEXT_CAPTION", id: "synthetic-card-0", region: ".artifact-card-caption" },
     { kind: "TEXT_TITLE", id: "synthetic-card-0", region: ".artifact-card-title-icon" },
     { kind: "TEXT_BORDER", id: "synthetic-card-0", region: ".artifact-canvas-card", border: true },
   ];
@@ -649,10 +691,12 @@ async function runDragRegression(baseUrl) {
         tool,
         kind: probe.kind,
         region: probe.region,
+        zoom: before.zoom,
         viewport: { x: after.x - before.x, y: after.y - before.y },
         item: { x: afterItem.x - beforeItem.x, y: afterItem.y - beforeItem.y },
         saves: (await evidence()).edits.length,
         selection: await page(() => window.getSelection()?.toString() ?? ""),
+        editing: await page(() => Boolean(document.querySelector(".text-card-editor, .workspace-media-editor"))),
       };
       observations.push(observation);
       console.log(`Canvas drag probe: ${JSON.stringify(observation)}`);
@@ -666,7 +710,8 @@ async function runDragRegression(baseUrl) {
     assert.deepEqual(probe.item, { x: 0, y: 0 }, "Hand tool never persists a node move");
   }
   for (const probe of observations.filter(
-    probe => probe.tool === "select" && ["IMAGE", "VIDEO", "TEXT_TITLE", "TEXT_BORDER"].includes(probe.kind),
+    probe =>
+      probe.tool === "select" && ["IMAGE", "VIDEO", "TEXT_TITLE", "TEXT_CAPTION", "TEXT_BORDER"].includes(probe.kind),
   )) {
     assert.ok(
       Math.abs(probe.item.x) > 1 && Math.abs(probe.item.y) > 1,
@@ -675,9 +720,17 @@ async function runDragRegression(baseUrl) {
     assert.equal(probe.saves, 1, "A finished drag persists one layout edit");
   }
   const textSelection = observations.find(probe => probe.tool === "select" && probe.kind === "TEXT_LINE");
-  assert.deepEqual(textSelection.item, { x: 0, y: 0 }, "Selecting actual document text never drags the node");
-  assert.equal(textSelection.saves, 0, "Text selection never persists layout");
-  assert.ok(textSelection.selection.length > 0, "Native document text selection remains available");
+  for (const probe of observations.filter(entry => entry.tool === "select")) {
+    assert.ok(Math.abs(probe.item.x * probe.zoom - 100) < 1.5, "Complete horizontal drag: " + JSON.stringify(probe));
+    assert.ok(
+      Math.abs(probe.item.y * probe.zoom - (probe.kind === "TEXT_LINE" ? 0 : 65)) < 1.5,
+      "Complete vertical drag: " + JSON.stringify(probe),
+    );
+  }
+  assert.equal(textSelection.saves, 1, "Text-line drag persists exactly one layout");
+  assert.equal(textSelection.selection, "", "Dragging does not leave a browser text range behind");
+  assert.equal(textSelection.editing, false, "Dragging must not open either editor");
+  assert.deepEqual(textSelection.viewport, { x: 0, y: 0 });
   await navigate(baseUrl);
   await click(`button[aria-label=${JSON.stringify(message("canvas.workspace.fitView"))}]`);
   await waitForStableViewport();
@@ -1779,7 +1832,7 @@ async function runEditorCloseRegression(baseUrl) {
     await page(
       async (item, zoom, editorTop) => {
         const canvas = document.querySelector(".react-flow").getBoundingClientRect();
-        const gap = item.artifact.kind === "TEXT" ? 16 : 32;
+        const gap = 16;
         await window.__agenvasCanvasEditingFixture.setViewport(
           {
             x: canvas.width - 120 - (item.x + item.width / 2) * zoom,
@@ -1856,7 +1909,7 @@ async function runEditorCloseRegression(baseUrl) {
       "The editor retains its horizontal node anchor",
     );
     assert.ok(
-      Math.abs(editor.top - node.bottom - (item.artifact.kind === "TEXT" ? 16 : 32)) < 1,
+      Math.abs(editor.top - node.bottom - 16) < 1,
       "The editor stays below its node rather than shifting upward",
     );
     return layout;
@@ -1938,9 +1991,14 @@ async function runEditorCloseRegression(baseUrl) {
   assert.deepEqual(await viewport(), beforeResize, "Window narrowing does not move the camera");
   await closeByPointer(original[0]);
 
-  // Constrained panels really scroll; their close control remains outside that scroll.
+  // The compact image editor fits in the 144px previously needed to force a scroll.
+  await openAtEdge(original[0], 1.8, 400);
+  const compact = await closeLayout(original[0]);
+  assert.ok(compact.scrollHeight <= compact.clientHeight + 1, "The short image draft fits without panel scrolling");
+  await closeByPointer(original[0]);
+  // Leave 100px to exercise actual scrolling with the close control outside the scroll area.
   for (const item of original) {
-    await openAtEdge(item, 1.8, 400);
+    await openAtEdge(item, 1.8, 444);
     const beforeScroll = await closeLayout(item);
     assert.ok(beforeScroll.scrollHeight > beforeScroll.clientHeight, `Short ${item.artifact.kind} panel is scrollable`);
     await page(() => {
@@ -2071,6 +2129,1417 @@ async function runEditorCloseRegression(baseUrl) {
   );
 }
 
+async function runTextSequenceRegression(baseUrl) {
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+  await cdp("Page.navigate", { url: new URL(route + "?studio", baseUrl).href });
+  await ready(4);
+  await waitForStableViewport();
+  const target = card("synthetic-card-0");
+  const start = await page(selector => {
+    const rect = document.querySelector(selector).getBoundingClientRect();
+    return { x: rect.x + 18, y: rect.y + 14 };
+  }, target + " .content-card-text");
+  const before = await viewport();
+  // Dispatch both physical presses at the original letters. A single event
+  // with clickCount=2 would miss a camera shift caused by the first click.
+  await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", ...start });
+  for (const clickCount of [1, 2]) {
+    if (clickCount === 2) await pause(150);
+    for (const type of ["mousePressed", "mouseReleased"])
+      await cdp("Input.dispatchMouseEvent", { type, ...start, button: "left", clickCount });
+  }
+  await waitForStableViewport();
+  const actual = await page(() => ({
+    editing: document.activeElement?.matches(".text-card-editor textarea"),
+    panels: document.querySelectorAll(".workspace-media-editor").length,
+  }));
+  await screenshot("text-physical-double-click");
+  console.log("Double click", { before, after: await viewport(), ...actual });
+  assert.deepEqual(actual, { editing: true, panels: 0 });
+  assert.deepEqual(await viewport(), before, "A second press cancels the pending focus before the camera moves");
+  await key("Escape", "Escape", 0, 27);
+  await waitFor(() => !!document.querySelector(".text-generation-editor"));
+  await waitForStableViewport();
+  await click(target + " .content-card-text");
+  await waitFor(
+    x =>
+      Math.abs(
+        new DOMMatrixReadOnly(getComputedStyle(document.querySelector(".react-flow__viewport")).transform).m41 - x,
+      ) > 10,
+    before.x,
+  );
+  await waitForStableViewport();
+  await click(target + " .artifact-card-caption", { clicks: 2 });
+  await waitFor(() => document.activeElement?.matches(".artifact-card-title-input"));
+  await key("Escape", "Escape", 0, 27);
+  assert.deepEqual((await evidence()).edits, []);
+  assert.deepEqual(runtimeErrors, []);
+  console.log("Text sequence browser passed: " + screenshots);
+}
+
+async function runSettings(baseUrl) {
+  const panel = ".workspace-settings-menu",
+    trigger = ".workspace-settings-trigger";
+  const load = async (width, height, lang = "zh") => {
+    await cdp("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    await cdp("Page.navigate", { url: new URL(route + "?studio&references&locale=" + lang, baseUrl).href });
+    await ready(4);
+    await waitForStableViewport();
+    await waitFor(sel => document.querySelector(sel)?.disabled === false, trigger);
+  };
+  async function open(name) {
+    await click(trigger);
+    await waitFor(sel => document.querySelector(sel)?.dataset.state === "open", panel);
+    await pause(250);
+    const box = await page(s => {
+      const el = document.querySelector(s),
+        rect = el.getBoundingClientRect(),
+        body = el.querySelector(".canvas-settings-body");
+      return {
+        x: rect.left - 10,
+        y: rect.top - 10,
+        width: rect.width + 20,
+        height: rect.height + 20,
+        scale: 1,
+        overflow: body.scrollWidth - body.clientWidth,
+        scroll: body.scrollHeight - body.clientHeight,
+      };
+    }, panel);
+
+    const { overflow, scroll, ...clip } = box;
+    await screenshot(name, clip);
+    await screenshot(name + "-canvas");
+    assert.ok(overflow <= 1, name + " overflow " + overflow);
+    assert.ok(
+      await page(s => {
+        const bounds = document.querySelector(s).getBoundingClientRect();
+        const dock = document.querySelector(".canvas-viewport-dock").getBoundingClientRect();
+        return bounds.top >= 67 && bounds.bottom <= dock.top - 4;
+      }, panel),
+      "settings avoid the zoom dock with or without an editor",
+    );
+    assert.ok(
+      clip.y + 10 >= 67 && clip.y + clip.height - 10 <= (await page(() => innerHeight - 71)),
+      name + " leaves header and zoom dock clear",
+    );
+    if (name === "settings" || name === "settings-restored" || name === "settings-editing")
+      assert.ok(scroll <= 1, name + " scroll " + scroll);
+  }
+  const choose = key => clickNamed(panel + " button", "canvas.settings." + key);
+  const esc = async () => {
+    await key("Escape", "Escape", 0, 27);
+    await waitFor(sel => !document.querySelector(sel), panel);
+  };
+  const wheel = async (spot, deltaY) => {
+    await cdp("Input.dispatchMouseEvent", { type: "mouseWheel", ...spot, deltaX: 0, deltaY });
+    await waitForStableViewport();
+  };
+  const background = async () =>
+    page(() => document.querySelector(".canvas-dot-background")?.dataset.pattern ?? "plain");
+  const blank = async () =>
+    page(() =>
+      [
+        { x: 140, y: 180 },
+        { x: 890, y: 450 },
+        { x: 555, y: 310 },
+        { x: 120, y: 300 },
+        { x: 910, y: 320 },
+      ].find(({ x, y }) => document.elementFromPoint(x, y)?.classList.contains("react-flow__pane")),
+    );
+  await load(1280, 800);
+  await open("settings");
+  assert.equal(await background(), "dots");
+  await click(panel + " [role=switch]");
+  assert.ok(await page(() => !document.querySelector(".canvas-dot-pointer")));
+  await choose("plain");
+  assert.equal(await background(), "plain");
+  await choose("grid");
+  await choose("spacing48");
+  await choose("pan");
+  assert.equal(await background(), "grid");
+  assert.equal(await page(() => document.querySelector(".canvas-settings-body [role=switch]").disabled), true);
+  await pause(200);
+  await screenshot("settings-grid");
+  await esc();
+  await waitFor(s => document.activeElement === document.querySelector(s), trigger);
+  await load(1024, 600);
+  await open("settings-restored");
+  assert.equal(await background(), "grid");
+  assert.ok(await page(() => !!document.querySelector(".canvas-dot-background pattern path")));
+  assert.ok(
+    Math.abs(
+      Number(await page(() => document.querySelector(".canvas-dot-background pattern").getAttribute("width"))) -
+        48 * (await viewport()).zoom,
+    ) < 0.05,
+  );
+  await esc();
+  const before = await viewport();
+  const spot = await blank();
+  assert.ok(spot, "Blank canvas for wheel");
+  await wheel(spot, 130);
+  const after = await viewport();
+  assert.equal(after.zoom, before.zoom);
+  assert.ok(Math.abs(before.y - after.y) > 20, "Wheel pans without zooming");
+  await click(card("synthetic-card-2") + " .artifact-card-title-icon");
+  await waitForStableViewport();
+  const prompt = ".media-draft-prompt";
+  await click(prompt);
+  const longText = "黄昏时分，镜头沿着雨中的站台缓缓向前移动。".repeat(90);
+  await cdp("Input.insertText", { text: longText });
+  await pause(200);
+  const editing = await viewport();
+  await wheel(await point(prompt), -600);
+  assertViewport(await viewport(), editing, "Scrolling a prompt never pans the canvas");
+  await open("settings-editing");
+  await choose("reset");
+  await esc();
+  assert.equal(await background(), "dots");
+  assert.ok(await page(() => !!document.querySelector(".canvas-dot-pointer")));
+  assert.equal(await page(sel => document.querySelector(sel)?.textContent, prompt), longText);
+  const zoomSpot = await blank();
+  assert.ok(zoomSpot);
+  await wheel(zoomSpot, 150);
+  assert.ok((await viewport()).zoom < editing.zoom, "Reset brings wheel zoom back");
+  assert.deepEqual((await evidence()).edits, []);
+  assert.deepEqual((await evidence()).generationRequests, []);
+  await load(1024, 510, "ru");
+  await open("settings-ru");
+  const body = ".canvas-settings-body";
+  const start = await viewport();
+  await wheel(await point(body), 400);
+  assertViewport(await viewport(), start, "Settings scroll separately");
+  assert.ok(await page(s => document.querySelector(s).scrollTop > 0, body));
+  await screenshot("settings-ru-scroll");
+  await esc();
+  assert.deepEqual(runtimeErrors, []);
+  for (const language of ["en", "ja"]) {
+    await load(1152, 720, language);
+    await open("settings-" + language);
+    await esc();
+  }
+  assert.deepEqual(runtimeErrors, []);
+  console.log("Settings passed: " + screenshots);
+}
+
+async function runWorkbench(baseUrl) {
+  const caption = i => card("synthetic-card-" + i) + " .artifact-card-title-icon";
+  const panel = ".media-draft-editor",
+    prompt = ".media-draft-prompt";
+  const load = async (width = 1024, height = 720) => {
+    await cdp("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    await cdp("Page.navigate", { url: new URL(route + "?studio&references", baseUrl).href });
+    await ready(4);
+    await waitForStableViewport();
+  };
+  async function checkSession() {
+    const state = await evidence();
+    assert.deepEqual(state.unexpected, []);
+    assert.deepEqual(state.generationRequests, []);
+    assert.deepEqual(runtimeErrors, []);
+  }
+  async function checkEditor(label) {
+    const layout = await page(sel => {
+      const rect = s => document.querySelector(s).getBoundingClientRect();
+      const node = rect(".react-flow__node.selected"),
+        editor = rect(sel),
+        dock = rect(".canvas-viewport-dock");
+      const accessible = [".media-draft-prompt", ".workspace-bottom-close", ".media-draft-run"].every(s => {
+        const box = rect(s),
+          hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        return (
+          !!hit?.closest(s) ||
+          (s === ".media-draft-run" && document.querySelector(s).disabled && !!hit?.closest(".media-draft-toolbar"))
+        );
+      });
+      return {
+        center: Math.abs(editor.left + editor.width / 2 - node.left - node.width / 2),
+        gap: editor.top - node.bottom,
+        height: editor.height,
+        visible: editor.bottom <= innerHeight - 15 && editor.left >= 0 && editor.right <= innerWidth,
+        clear: editor.left >= dock.right || editor.bottom <= dock.top || editor.right <= dock.left,
+        accessible,
+      };
+    }, panel);
+    assert.ok(
+      layout.center < 1.5 &&
+        Math.abs(layout.gap - 16) < 1.5 &&
+        layout.height >= 130 &&
+        layout.visible &&
+        layout.clear &&
+        layout.accessible,
+      label + " " + JSON.stringify(layout),
+    );
+  }
+  async function captureEditor(name) {
+    await pause(110);
+    await checkEditor(name);
+    await screenshot(name);
+  }
+  async function menu(trigger, name) {
+    const popup = '[role="dialog"]:not([hidden]):not(.agent-chat-dock-panel), .media-draft-parameters, [role=menu]';
+    await click(trigger);
+    if (name === "presets") await waitFor(() => !!document.querySelector(".video-presets-dialog"));
+    if (name === "template") await waitFor(() => !!document.querySelector(".media-template-catalog[data-empty]"));
+    await waitFor(s => !!document.querySelector(s), popup);
+    await pause(220);
+    const bounds = await page(s => {
+      const box = document.querySelector(s).getBoundingClientRect();
+      return { x: box.x, y: box.y, width: box.width, height: box.height };
+    }, popup);
+    assert.ok(
+      bounds.x >= 0 &&
+        bounds.y >= 0 &&
+        bounds.width > 0 &&
+        bounds.height > 0 &&
+        bounds.x + bounds.width <= 1025 &&
+        bounds.y + bounds.height <= 721,
+      name + " " + JSON.stringify(bounds),
+    );
+    if (name === "template") assert.equal(Math.round(bounds.width), 680, "Empty template catalog stays compact");
+    if (name === "mode" || name === "sources") {
+      const dockTop = await page(() => document.querySelector(".canvas-viewport-dock").getBoundingClientRect().top);
+      assert.ok(bounds.y + bounds.height < dockTop, "Menu leaves the zoom dock clear");
+    }
+    if (name === "presets") {
+      const count = await page(() => {
+        const box = document.querySelector(".video-presets-virtual-list").getBoundingClientRect();
+        return [...document.querySelectorAll(".video-preset-option")].filter(option => {
+          const row = option.getBoundingClientRect();
+          return row.top >= box.top && row.bottom <= box.bottom;
+        }).length;
+      });
+      assert.ok(count >= 5, "Visible camera presets: " + count);
+    }
+    await screenshot(name);
+    await key("Escape", "Escape", 0, 27);
+    await pause(225);
+    await checkEditor(name + " after Escape");
+  }
+  // Rapid button input and reopening a tall image at maximum zoom.
+  await load();
+  await screenshot("start");
+  await click(caption(2));
+  await waitForStableViewport();
+  await click(prompt);
+  await cdp("Input.insertText", { text: "雨后站台，灯箱的倒影落在潮湿的石板上。" });
+  await menu(".media-draft-model-trigger", "model");
+  await menu(".media-draft-reference-add", "sources");
+  await click(".media-draft-parameters-anchor button");
+  await click(await namedSelector(".media-draft-aspect-grid button", "9:16"));
+  await key("Escape", "Escape", 0, 27);
+  await waitForStableViewport();
+  await captureEditor("portrait");
+  const zoom = await namedSelector("button", message("canvas.workspace.zoomIn"));
+  const spot = await point(zoom);
+  for (let i = 0; i < 4; i++) {
+    for (const type of ["mousePressed", "mouseReleased"])
+      await cdp("Input.dispatchMouseEvent", { type, ...spot, button: "left", clickCount: 1 });
+    await pause(48);
+  }
+  await waitForStableViewport();
+  assert.equal((await viewport()).zoom, 2);
+  await captureEditor("rapid");
+
+  await click(".workspace-bottom-close");
+  await pause(100);
+  await dragFromPoint({ x: 400, y: 312 }, 0, 0);
+  await waitForStableViewport();
+  await captureEditor("reselect");
+
+  assert.equal(
+    await page(sel => document.querySelector(sel).textContent, prompt),
+    "雨后站台，灯箱的倒影落在潮湿的石板上。",
+  );
+  await clickNamed("button", "canvas.viewport.resetZoom");
+  await waitForStableViewport();
+  await captureEditor("reset");
+  await checkSession();
+
+  // Dismiss one layer at a time, including the first lazy-loaded preset gallery.
+  await load();
+  await click(caption(3));
+  await waitForStableViewport();
+  await click(prompt);
+  await cdp("Input.insertText", { text: "列车进站，低机位跟拍，前景的一把白伞从右边掠过。" });
+  await menu(".media-draft-mode-trigger", "mode");
+  await menu(".media-draft-parameters-anchor button", "video-options");
+  await menu(".media-draft-tab", "presets");
+  await menu(".media-draft-tab:nth-child(2)", "optimize");
+  await menu(".media-draft-tab:nth-child(3)", "role");
+  await menu(".media-draft-tab:nth-child(4)", "template");
+  await menu(await namedSelector(".media-draft-toolbar button", message("styles.choose")), "style");
+  await captureEditor("video");
+  await checkSession();
+
+  // The target starts behind the long text prompt. Connect, drag and switch at a new scale.
+  await load();
+  await click(caption(0));
+  await waitForStableViewport();
+  await click(prompt);
+  const longText = Array.from(
+    { length: 18 },
+    (_, i) => "第" + (i + 1) + "镜  回到站牌下，推近一把白色的伞，雨水沿着伞骨流下。",
+  ).join("\n");
+  await cdp("Input.insertText", { text: longText });
+  await waitFor(sel => document.querySelector(sel).scrollHeight > document.querySelector(sel).clientHeight, prompt);
+  await page(sel => (document.querySelector(sel).scrollTop = 80), prompt);
+  await captureEditor("text");
+  const src = card("synthetic-card-0") + " .canvas-handle--out";
+  const dest = card("synthetic-card-2");
+  await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", ...(await point(caption(0))) });
+  const start = await page(sel => {
+    const r = document.querySelector(sel + " .canvas-handle-home").getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }, src);
+
+  const target = await page(sel => {
+    const rect = document.querySelector(sel).getBoundingClientRect();
+    return { x: rect.left + 36, y: rect.top + 62 };
+  }, dest);
+  assert.ok(await page(({ x, y }) => !!document.elementFromPoint(x, y)?.closest(".media-draft-editor"), target));
+  await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", ...start });
+  await cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...start, button: "left", clickCount: 1 });
+  for (let step = 1; step <= 10; step++) {
+    await cdp("Input.dispatchMouseEvent", {
+      type: "mouseMoved",
+      x: start.x + ((target.x - start.x) * step) / 10,
+      y: start.y + ((target.y - start.y) * step) / 10,
+      button: "left",
+      buttons: 1,
+    });
+    await pause(16);
+  }
+  const snapped = await page(() => {
+    const path = document.querySelector(".react-flow__connection-path");
+    return { d: path.getAttribute("d"), stroke: getComputedStyle(path).stroke };
+  });
+  // Finish well outside the native handle radius, on the target card itself.
+  const middle = { x: target.x + 126, y: target.y + 42 };
+  await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", ...middle, button: "left", buttons: 1 });
+  await pause(80);
+  await screenshot("connecting");
+  const preview = await page(() => {
+    const path = document.querySelector(".react-flow__connection-path");
+    const cards = [...document.querySelectorAll(".react-flow__node")].map(el => el.getBoundingClientRect());
+    const length = path.getTotalLength();
+    const transform = path.getScreenCTM();
+    for (let i = 1; i < 100; i++) {
+      const { x, y } = path.getPointAtLength((length * i) / 100).matrixTransform(transform);
+      if (cards.some(rect => x > rect.left + 2 && x < rect.right - 2 && y > rect.top + 2 && y < rect.bottom - 2))
+        return { hit: { x, y }, d: path.getAttribute("d") };
+    }
+    return { hit: null, d: path.getAttribute("d"), stroke: getComputedStyle(path).stroke };
+  });
+  assert.ok(
+    await page(
+      ({ x, y }, sel) =>
+        !!document.querySelector(".react-flow__connection") &&
+        document.querySelector(".media-draft-prompt")?.offsetHeight === 0 &&
+        !!document.elementFromPoint(x, y)?.closest(sel),
+      middle,
+      dest,
+    ),
+    "Connection reaches the covered node",
+  );
+  await cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...middle, button: "left", clickCount: 1 });
+  await waitForStableViewport();
+  await captureEditor("connected");
+  assert.equal(preview.hit, null, JSON.stringify(preview));
+  assert.equal(preview.d, snapped.d, "Moving onto the card does not dislodge the preview");
+  assert.equal(preview.stroke, snapped.stroke, "A valid card retains the port highlight");
+  assert.equal(
+    await page(() => document.querySelector(".react-flow__edge-path")?.getAttribute("d")),
+    preview.d,
+    "The saved line follows its preview",
+  );
+  const { connections } = await evidence();
+  assert.equal(connections.length, 1);
+  assert.equal(connections[0].relationType, "PROMPT_INPUT");
+  assert.equal(connections[0].sourceCanvasItemId, "synthetic-card-0");
+  assert.equal(connections[0].targetCanvasItemId, "synthetic-card-2");
+  assert.deepEqual(
+    await page(s => {
+      const input = document.querySelector(s);
+      return [input.value, input.scrollTop];
+    }, prompt),
+    [longText, 80],
+  );
+  await drag(card("synthetic-card-0") + " .content-card-text", -137, 25, true);
+  await pause(250);
+  await screenshot("dragged");
+  assert.ok(await page(sel => !document.querySelector(sel), panel));
+  assert.ok((await evidence()).edits.length > 0);
+  await click(caption(2));
+  await waitForStableViewport();
+  await captureEditor("linked-image");
+  await click(caption(3));
+  await waitForStableViewport();
+  await captureEditor("switch-video");
+  const wheelPoint = await page(() =>
+    [
+      { x: 902, y: 590 },
+      { x: 160, y: 180 },
+      { x: 180, y: 525 },
+    ].find(({ x, y }) => document.elementFromPoint(x, y)?.classList.contains("react-flow__pane")),
+  );
+  assert.ok(wheelPoint);
+  await cdp("Input.dispatchMouseEvent", { type: "mouseWheel", ...wheelPoint, deltaX: 0, deltaY: 320 });
+  await waitForStableViewport();
+  assert.ok((await viewport()).zoom < 0.95);
+  assert.ok(await page(sel => !document.querySelector(sel), panel));
+  for (const index of [0, 3, 2, 0]) {
+    const pos = await page(
+      sel => {
+        const card = document.querySelector(sel),
+          box = card.getBoundingClientRect();
+        for (const dy of [0.25, 0.5, 0.76, 0.95])
+          for (const dx of [0.1, 0.85, 0.28, 0.95]) {
+            const x = box.left + box.width * dx,
+              y = box.top + box.height * dy;
+            const hit = document.elementFromPoint(x, y);
+            if (card.contains(hit) && !hit.closest("button,.nodrag,input,textarea")) return { x, y };
+          }
+      },
+      card("synthetic-card-" + index),
+    );
+    assert.ok(pos, "Visible card " + index);
+    await dragFromPoint(pos, 0, 0);
+    await pause(280);
+    await waitForStableViewport();
+    await captureEditor("cycle-" + index);
+    if (index === 0) assert.equal(await page(s => document.querySelector(s).value, prompt), longText);
+  }
+  await checkSession();
+  console.log("Workbench passed: " + screenshots);
+}
+
+async function runReferenceSession(baseUrl) {
+  const row = ".media-draft-reference-list",
+    tile = ".media-draft-reference-chip",
+    prompt = ".media-draft-prompt",
+    dialog = ".media-draft-references",
+    action = ".media-draft-reference-actions button:last-child";
+  const image = card("synthetic-card-2") + " .artifact-card-title-icon",
+    video = card("synthetic-card-3") + " .artifact-card-title-icon";
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 1024, height: 720, deviceScaleFactor: 1, mobile: false });
+  await cdp("Page.navigate", { url: new URL(route + "?studio&references", baseUrl).href });
+  await ready(4);
+  await waitForStableViewport();
+  await click(image);
+  await waitForStableViewport();
+  async function capturePanel(name, selector) {
+    await screenshot(
+      name,
+      await page(sel => {
+        const { x, y, width, height } = document.querySelector(sel).getBoundingClientRect();
+        return {
+          x: Math.floor(x) - 14,
+          y: Math.floor(y) - 14,
+          width: Math.ceil(width) + 28,
+          height: Math.ceil(height) + 28,
+          scale: 1,
+        };
+      }, selector),
+    );
+  }
+  const positions = () =>
+    page(
+      (prompt, row) => [document.querySelector(prompt).scrollTop, document.querySelector(row).scrollLeft],
+      prompt,
+      row,
+    );
+  const firstThree = () =>
+    page(sel => [...document.querySelectorAll(sel)].slice(0, 3).map(el => el.ariaLabel.split(" · ")[0]), tile);
+  const pickerBounds = () =>
+    page(
+      (dialog, action) => {
+        const top = document.querySelector(dialog).getBoundingClientRect().top;
+        const bottom = document.querySelector(action).getBoundingClientRect().bottom;
+        return { top, bottom, visible: top >= 0 && bottom <= innerHeight };
+      },
+      dialog,
+      action,
+    );
+  async function reveal(selector) {
+    await page(s => document.querySelector(s).scrollIntoView({ block: "nearest", inline: "nearest" }), selector);
+    await click(selector);
+  }
+  async function add(indices, total) {
+    await click(".media-draft-reference-add");
+    await clickNamed('[role="menuitem"]', "media.editor.chooseResources");
+    await waitFor(() => document.querySelectorAll(".media-draft-reference-option").length === 14);
+    const bounds = await pickerBounds();
+    assert.ok(bounds.visible);
+    if (total === 14) {
+      const search = dialog + " input[type=search]";
+      await click(search);
+      await cdp("Input.insertText", { text: "车站全景" });
+      await waitFor(() => document.querySelectorAll(".media-draft-reference-option").length === 1);
+      assert.deepEqual(await pickerBounds(), bounds);
+      await page(sel => document.querySelector(sel).select(), search);
+      await key("Backspace", "Backspace", 0, 8);
+      await waitFor(() => document.querySelectorAll(".media-draft-reference-option").length === 14);
+    }
+    for (const index of indices) await reveal(".media-draft-reference-option:nth-child(" + index + ")");
+    assert.deepEqual(await pickerBounds(), bounds);
+    assert.equal(
+      await page(() => document.querySelectorAll(".media-draft-reference-option[aria-checked=true]").length),
+      total,
+    );
+    await screenshot("choices-" + total);
+    if (total === 14) await capturePanel("picker-detail", dialog);
+    await click(action);
+    await waitFor((sel, count) => document.querySelectorAll(sel).length === count, tile, total);
+    await waitFor(sel => !document.querySelector(sel), dialog);
+    await waitForStableViewport();
+  }
+  await add([3, 1], 2);
+  await click(prompt);
+  const lines = [
+    "雨夜，末班车驶入山间小站。画幅竖向，低机位。",
+    "从积水的倒影起笔，远处的站牌只露出一个角。",
+    "屋檐占画面上方三分之一，保留横梁上的旧漆痕。",
+    "站台尽头的信号灯由红转绿，光晕很淡。",
+    "前景是一把靠在木椅上的白伞，伞面沾满水珠。",
+    "雨衣下摆贴着湿漉漉的长裤，人物背对镜头。",
+    "人物朝右侧转头，视线落在轨道尽头。",
+    "灯光从画面右侧扫过，留下两条细长的反光。",
+    "车头还在隧道深处，金属声越来越近。",
+    "雨幕被风推向左侧，站牌上的字逐渐清晰。",
+    "镜头缓慢推近，白伞留在画面边缘。",
+    "列车驶入站台，车身挡住远处的灯。",
+    "车窗里映出一排空座位，顶灯轻轻闪了一下。",
+    "站台地面保留水洼和灯光倒影，构图参考",
+    "白色长伞从左下角入画，伞尖有一滴悬着的雨水。",
+    "车门打开，暖光落在站台的黄色警戒线上。",
+    "镜头向右平移，跟随人物经过售票机。",
+    "风吹起外套下摆，露出口袋里的半张旧车票。",
+    "给车票一个近景，边缘泛白，有折痕。",
+    "雨水沿着纸面滑落，墨迹慢慢晕开。",
+    "焦点从车票移向玻璃后的站台时钟。",
+    "秒针跳过十二点，车厢里只剩一个人。",
+    "关门时有一瞬间的黑场，保留玻璃上的反射。",
+    "列车启动，背景的立柱一根根划过。",
+    "窗外路灯在人物侧脸留下交替的明暗。",
+    "远景里，雨棚的轮廓逐渐缩小。",
+    "镜头回到木椅，白伞还在原处。",
+    "最后一盏灯熄灭，雨滴打散地上的倒影。",
+    "全片以靛蓝和低饱和灰绿为主，车厢内保留暖黄。",
+    "颗粒细，保留暗部层次，雨丝要能看清方向。",
+    "人物的雨衣、发型和肩宽在各个镜头保持一致。",
+    "结尾停留两秒，只听到远处列车和雨棚滴水声。",
+  ]
+    .map((text, i) => String(i + 1).padStart(2, "0") + "　" + text)
+    .join("\n");
+  await cdp("Input.insertText", { text: lines });
+  await waitFor(() => document.querySelector(".media-draft-prompt").textContent.includes("32　"));
+  await waitFor(() => {
+    const prompt = document.querySelector(".media-draft-prompt");
+    return (
+      prompt.getBoundingClientRect().top >=
+        document.querySelector(".media-draft-reference-row").getBoundingClientRect().bottom &&
+      prompt.scrollTop + prompt.clientHeight >= prompt.scrollHeight - 2
+    );
+  });
+  await screenshot("writing");
+  await add([2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], 14);
+  await screenshot("fourteen");
+  const wheelPoint = await point(row);
+  await cdp("Input.dispatchMouseEvent", { type: "mouseWheel", ...wheelPoint, deltaX: 0, deltaY: -700 });
+  await waitFor(sel => document.querySelector(sel).scrollLeft === 0, row);
+  const start = await point(tile);
+  await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", ...start });
+  await pause(160);
+  assert.equal(
+    await page(({ x, y }) => !!document.elementFromPoint(x, y).closest(".media-draft-reference-remove"), start),
+    false,
+  );
+  assert.deepEqual(await firstThree(), ["站台地面", "雨棚逆光", "末班车窗"]);
+  await dragFromPoint(start, 108, 0);
+  assert.deepEqual(await firstThree(), ["雨棚逆光", "末班车窗", "站台地面"]);
+  await cdp("Input.dispatchMouseEvent", { type: "mouseWheel", ...wheelPoint, deltaX: 0, deltaY: 700 });
+  await waitFor(sel => document.querySelector(sel).scrollLeft > 100, row);
+  await page(sel => (document.querySelector(sel).scrollTop = 240), prompt);
+  await click(".media-draft-parameters-anchor button");
+  await waitFor(() => !!document.querySelector(".media-draft-aspect-grid button"));
+  const settingsPoint = () => namedSelector(".media-draft-segmented button", "2K").then(sel => point(sel));
+  const initialPoint = await settingsPoint();
+  for (const ratio of ["9:16", "16:9", "1:1", "9:16"]) {
+    await click(await namedSelector(".media-draft-aspect-grid button", ratio));
+    await waitForStableViewport();
+    const current = await settingsPoint();
+    assert.ok(
+      Math.abs(current.x - initialPoint.x) < 2 && Math.abs(current.y - initialPoint.y) < 2,
+      JSON.stringify({ initialPoint, current, ratio }),
+    );
+  }
+  for (const value of ["2K", "2", "1K", "1", "2K"])
+    await click(await namedSelector(".media-draft-segmented button", value));
+  await screenshot("parameters");
+  await key("Escape", "Escape", 0, 27);
+  await waitFor(() => !document.querySelector(".media-draft-parameters"));
+  await waitForStableViewport();
+  const savedPosition = await positions();
+  assert.equal(savedPosition[0], 240);
+  assert.ok(savedPosition[1] > 100);
+  await screenshot("changed");
+  await click(video);
+  await waitForStableViewport();
+  await click(prompt);
+  await cdp("Input.insertText", { text: "车窗灯影由右向左扫过站台。" });
+  await screenshot("other-node");
+  async function backToImage() {
+    const edge = await page(
+      sel => {
+        const rect = document.querySelector(sel).getBoundingClientRect();
+        return { x: rect.right - 20, y: rect.top + 40 };
+      },
+      card("synthetic-card-2") + " .media-card-empty",
+    );
+    await dragFromPoint(edge, 0, 0);
+    await waitForStableViewport();
+    await waitFor(() => document.querySelector(".media-draft-prompt")?.textContent.includes("32　"));
+    assert.deepEqual(await positions(), savedPosition);
+  }
+  await backToImage();
+  for (let i = 0; i < 3; i++) {
+    await click(video);
+    await waitFor(() => document.querySelector(".media-draft-prompt")?.textContent === "车窗灯影由右向左扫过站台。");
+    await waitForStableViewport();
+    await backToImage();
+  }
+  assert.ok(
+    await page(
+      () =>
+        document.querySelector(".canvas-viewport-dock").getBoundingClientRect().right <
+        document.querySelector(".media-draft-editor").getBoundingClientRect().left,
+    ),
+  );
+  await screenshot("restored");
+  await click(prompt);
+  await key("End", "End", 2, 35);
+  await cdp("Input.insertText", { text: "@" });
+  await waitFor(() => document.querySelectorAll(".media-draft-mention-menu [role=option]").length === 14);
+  for (let i = 0; i < 13; i++) await key("ArrowDown", "ArrowDown", 0, 40);
+  await pause(100);
+  await screenshot("mention");
+  await capturePanel("mention-detail", ".media-draft-mention-menu");
+  assert.ok(
+    await page(() => {
+      const selected = document.querySelector(".media-draft-mention-menu [aria-selected=true]");
+      const box = selected.getBoundingClientRect();
+      const list = selected.closest("[data-slot=command-list]").getBoundingClientRect();
+      return selected.textContent.includes("车站全景") && box.top >= list.top && box.bottom <= list.bottom + 1;
+    }),
+  );
+  await key("Enter", "Enter", 0, 13);
+  await waitFor(() => !!document.querySelector(".media-draft-inline-mention"));
+  await screenshot("inserted");
+  const lastId = "synthetic-card-113-v1";
+  assert.equal(await page(() => document.querySelector(".media-draft-inline-mention").dataset.mentionVersion), lastId);
+  await waitFor(() => window.__agenvasCanvasEditingFixture.evidence().mediaDrafts.some(d => d.mentions.length === 1));
+  const state = await evidence();
+  const draft = state.mediaDrafts.find(d => d.canvasItemId === "synthetic-card-2");
+  assert.equal(draft.parameters.resolution, "2K");
+  assert.equal(draft.parameters.aspectRatio, "9:16");
+  assert.equal(draft.mentions[0].versionId, lastId);
+  assert.equal(draft.prompt.replace("\uFFFC", ""), lines);
+  assert.deepEqual(
+    draft.mediaInputs.map(input => input.versionId),
+    Array.from({ length: 14 }, (_, i) => "synthetic-card-" + (100 + i) + "-v1"),
+  );
+  assert.deepEqual(state.generationRequests, []);
+  assert.deepEqual(state.unexpected, []);
+  await cdp("Input.dispatchMouseEvent", { type: "mouseWheel", ...(await point(row)), deltaX: 0, deltaY: -700 });
+  await waitFor(sel => document.querySelector(sel).scrollLeft === 0, row);
+  await click(tile);
+  for (let i = 0; i < 13; i++) await key("ArrowRight", "ArrowRight", 0, 39);
+  assert.ok(
+    await page(sel => {
+      const focused = document.activeElement;
+      const list = document.querySelector(sel);
+      return (
+        focused === list.lastElementChild &&
+        focused.ariaLabel.includes("雨棚逆光") &&
+        focused.getBoundingClientRect().right <= list.getBoundingClientRect().right + 1
+      );
+    }, row),
+    "Repeated arrows should keep the moving reference focused and visible",
+  );
+  assert.equal(await page(() => document.querySelector(".media-draft-inline-mention").textContent), "@Image 13");
+  const end = await point(tile + ":last-child");
+  const left = await page(sel => document.querySelector(sel).getBoundingClientRect().left + 6, row);
+  await cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...end, button: "left", clickCount: 1 });
+  await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: left, y: end.y, button: "left", buttons: 1 });
+  await waitFor(sel => document.querySelector(sel).scrollLeft === 0, row);
+  await key("Escape", "Escape", 0, 27);
+  await cdp("Input.dispatchMouseEvent", { type: "mouseReleased", x: left, y: end.y, button: "left", clickCount: 1 });
+  await waitFor(
+    () => !!document.querySelector(".media-draft-prompt") && !document.querySelector("[data-moving],[data-drop]"),
+  );
+  assert.ok(await page(sel => document.querySelector(sel).lastElementChild.ariaLabel.includes("雨棚逆光"), row));
+  await screenshot("reordered");
+  // Keep editing while the previous order is still in its autosave window.
+  for (const remaining of [13, 12, 11]) {
+    const first = await point(tile);
+    await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", ...first });
+    await click(tile + ":first-child .media-draft-reference-remove");
+    await waitFor((sel, count) => document.querySelectorAll(sel).length === count, tile, remaining);
+  }
+  await waitFor(() => document.querySelector(".media-draft-inline-mention")?.textContent === "@Image 10");
+  await waitFor(() =>
+    window.__agenvasCanvasEditingFixture.evidence().mediaDrafts.some(d => d.mediaInputs.length === 11),
+  );
+  const afterRemove = (await evidence()).mediaDrafts.find(d => d.canvasItemId === "synthetic-card-2");
+  assert.equal(afterRemove.mentions[0].versionId, lastId);
+  assert.equal(afterRemove.mediaInputs[9].versionId, lastId);
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await waitForStableViewport();
+  await click(image);
+  await waitForStableViewport();
+  await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: 120, y: 120 });
+  await screenshot("desktop");
+  await capturePanel("desktop-detail", ".media-draft-editor");
+  await click(prompt);
+  await cdp("Input.insertText", { text: "@" });
+  await waitFor(() => document.querySelectorAll(".media-draft-mention-menu [role=option]").length === 11);
+  await click(".media-draft-mention-menu [role=option]:nth-child(3)");
+  await waitFor(() => document.querySelectorAll(".media-draft-inline-mention").length === 2);
+  await waitFor(() => window.__agenvasCanvasEditingFixture.evidence().mediaDrafts.some(d => d.mentions.length === 2));
+  const final = await evidence();
+  assert.deepEqual(final.unexpected, []);
+  assert.deepEqual(final.generationRequests, []);
+  assert.ok(
+    final.mediaDrafts
+      .find(d => d.canvasItemId === "synthetic-card-2")
+      .mentions.some(m => m.versionId === afterRemove.mediaInputs[2].versionId),
+  );
+  assert.deepEqual(runtimeErrors, []);
+  console.log("Reference session passed: " + screenshots);
+}
+
+async function runPanelRegression(baseUrl) {
+  for (const [width, locale] of [
+    [1440, "zh"],
+    [1024, "zh"],
+    [1024, "ru"],
+    [1024, "en"],
+    [1024, "ja"],
+  ]) {
+    await cdp("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    await cdp("Page.navigate", { url: new URL(route + "?editor-close&locale=" + locale, baseUrl).href });
+    await ready(4);
+    await waitFor(() => !!window.__agenvasCanvasEditingFixture.setViewport);
+    for (const item of (await evidence()).items) {
+      await page(async item => {
+        await window.__agenvasCanvasEditingFixture.setViewport(
+          {
+            x: innerWidth / 2 - item.x - item.width / 2,
+            y: innerHeight / 2 - item.y - item.height / 2,
+            zoom: 1,
+          },
+          { duration: 0 },
+        );
+      }, item);
+      await waitForStableViewport();
+      await click(card(item.id) + " .artifact-card-title-icon");
+      await waitForStableViewport();
+      await waitFor(() => !!document.querySelector(".media-draft-prompt"));
+      const kind = item.artifact.kind;
+      if (kind !== "TEXT") {
+        await click(".media-draft-model-trigger");
+        await waitFor(
+          () => !!document.querySelector(".media-draft-models [role='menuitemradio'][aria-checked='false']"),
+        );
+        await click(".media-draft-models [role='menuitemradio'][aria-checked='false']");
+        if (kind === "IMAGE")
+          await waitFor(() => document.querySelector(".media-draft-reference-add")?.disabled === false);
+        await waitFor(() => !document.querySelector(".media-draft-models"));
+      }
+      await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: width - 120, y: 128 });
+      if (kind !== "TEXT" && locale === "zh")
+        await waitFor(() => document.querySelector(".media-draft-save-state")?.textContent.includes("已保存"));
+      await page(() => document.fonts.ready.then(() => true));
+      await waitForStableViewport();
+      const metrics = await page(() => {
+        const rect = sel => document.querySelector(sel).getBoundingClientRect();
+        const panel = rect(".media-draft-editor");
+        const head = rect(".media-draft-header");
+        const prompt = rect(".media-draft-prompt");
+        const tools = rect(".media-draft-toolbar");
+        const close = rect(".workspace-bottom-close");
+        const state = rect(".media-draft-save-state");
+        const submit = rect(".media-draft-run");
+        const style = getComputedStyle(document.querySelector(".media-draft-prompt"));
+        const buttons = [
+          ...document.querySelectorAll(
+            ".media-draft-header button,.media-draft-toolbar button,.workspace-bottom-close",
+          ),
+        ];
+        const obscured = buttons
+          .filter(button => {
+            const r = button.getBoundingClientRect();
+            return (
+              r.width &&
+              !button.disabled &&
+              !button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+            );
+          })
+          .map(button => button.getAttribute("aria-label") || button.textContent);
+        return {
+          width: panel.width,
+          height: panel.height,
+          head: head.height,
+          submit: { x: submit.x, y: submit.y },
+          prompt: prompt.height,
+          twoLines: parseFloat(style.lineHeight) * 2 + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom),
+          closeOffset: Math.abs(close.y + close.height / 2 - state.y - state.height / 2),
+          insets: [
+            head.top - panel.top,
+            head.left - panel.left,
+            panel.right - submit.right,
+            panel.bottom - submit.bottom,
+          ],
+          tools: tools.height,
+          obscured,
+          overflow: document.querySelector(".media-draft-editor").scrollWidth - panel.width,
+          clip: {
+            x: Math.floor(panel.x) - 16,
+            y: Math.floor(panel.y) - 16,
+            width: Math.ceil(panel.width) + 32,
+            height: Math.ceil(panel.height) + 32,
+            scale: 1,
+          },
+        };
+      });
+      const label = "panel-" + locale + "-" + width + "-" + kind;
+      const { clip, ...summary } = metrics;
+      console.log(label, JSON.stringify(summary));
+      const image = await cdp("Page.captureScreenshot", { format: "png", clip });
+      await writeFile(join(screenshots, label + ".png"), Buffer.from(image.data, "base64"), { mode: 0o600 });
+      assert.deepEqual(metrics.obscured, []);
+      assert.ok(metrics.overflow <= 1);
+      assert.ok(metrics.prompt >= metrics.twoLines - 1, "Keep two usable lines");
+      assert.ok(metrics.tools < 42, "Keep the submit row intact");
+      assert.ok(metrics.closeOffset < 1, "Align status and close button");
+      if (kind === "AUDIO") {
+        assert.ok(
+          await page(() => {
+            const voice = document.querySelector(".media-draft-voice-anchor button span");
+            return (
+              voice.scrollWidth > 0 &&
+              voice.clientWidth >= Math.min(60, voice.scrollWidth) &&
+              voice.title === voice.textContent
+            );
+          }),
+          "Preserve the selected voice label and its full title",
+        );
+      }
+      if (locale === "zh") {
+        if (kind === "IMAGE") {
+          assert.ok(metrics.height <= 140 && metrics.head <= 32, "Keep the resting composer compact");
+          assert.ok(
+            metrics.insets.every(value => value >= 4 && value <= 8),
+            "Bound the outer padding",
+          );
+          await click(".media-draft-prompt");
+          await cdp("Input.insertText", {
+            text: "雨夜的车站，最后一班列车刚刚离开。\n远处的红色信号灯倒映在水洼里，画面右侧留白。",
+          });
+          await waitFor(() => document.querySelector(".media-draft-prompt").textContent.includes("倒映"));
+          const filledHeight = await page(
+            () => document.querySelector(".media-draft-editor").getBoundingClientRect().height,
+          );
+          assert.ok(Math.abs(filledHeight - metrics.height) < 1, "Two lines do not displace the footer");
+          await waitFor(() => document.querySelector(".media-draft-save-state")?.textContent.includes("已保存"));
+          const submit = await page(() => {
+            const { x, y } = document.querySelector(".media-draft-run").getBoundingClientRect();
+            return { x, y };
+          });
+          assert.ok(
+            Math.hypot(submit.x - metrics.submit.x, submit.y - metrics.submit.y) < 1,
+            "Saving does not move Generate",
+          );
+          const filled = await cdp("Page.captureScreenshot", { format: "png", clip });
+          await writeFile(join(screenshots, label + "-filled.png"), Buffer.from(filled.data, "base64"), {
+            mode: 0o600,
+          });
+        }
+        if (width === 1440 && kind !== "TEXT") {
+          await click(".media-draft-parameters-anchor button");
+          await waitFor(() => !!document.querySelector(".media-draft-parameters"));
+          await waitForStableViewport();
+          await screenshot(label + "-parameters");
+          await key("Escape", "Escape", 0, 27);
+          await waitFor(() => !document.querySelector(".media-draft-parameters"));
+        }
+      }
+      await click(".workspace-bottom-close");
+      await waitFor(() => !document.querySelector(".workspace-media-editor"));
+    }
+    assert.deepEqual((await evidence()).generationRequests, []);
+    assert.deepEqual((await evidence()).unexpected, []);
+  }
+  assert.deepEqual(runtimeErrors, []);
+  console.log("Panel layouts passed: " + screenshots);
+}
+
+async function runComposerRegression(baseUrl) {
+  async function checkToolbar() {
+    // React Flow measures the portal after the selection commit. Inspect
+    // the first painted toolbar, not an intermediate zero-sized wrapper.
+    await page(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.ok(
+      await page(() => {
+        const toolbar = document.querySelector(".artifact-card-toolbar").getBoundingClientRect();
+        return [...document.querySelectorAll(".workspace-header-identity,.workspace-header-actions")].every(node => {
+          const header = node.getBoundingClientRect();
+          return toolbar.top >= header.bottom || toolbar.right <= header.left || toolbar.left >= header.right;
+        });
+      }),
+      "The upper toolbar stays clear of the header",
+    );
+  }
+  const panel = ".media-draft-parameters";
+  const trigger = ".media-draft-parameters-anchor button";
+  const area = ".workspace-media-editor";
+  const caption = id => card("synthetic-card-" + id) + " .artifact-card-title-icon";
+  for (const width of [1280, 1024]) {
+    await cdp("Emulation.setDeviceMetricsOverride", { width, height: 720, deviceScaleFactor: 1, mobile: false });
+    await cdp("Page.navigate", { url: new URL(route + "?studio", baseUrl).href });
+    await ready(4);
+    await waitForStableViewport();
+    const body = await openTextEditor("synthetic-card-0");
+    const line = "声音从远处的铁轨开始，最后只留下一声关门铃。";
+    const originalText = await page(sel => document.querySelector(sel).value, body);
+    await text(body, line);
+    await page(target => document.querySelector(target).setSelectionRange(2, 5), body);
+    assert.equal(
+      await page(selector => !!document.querySelector(selector), area),
+      false,
+      "Body editing frees the space below the card",
+    );
+    assert.ok(
+      await page(() => {
+        const bar = document.querySelector(".text-card-editor-footer");
+        const save = bar.querySelector(".text-card-save").getBoundingClientRect();
+        const count = bar.querySelector(".text-card-count").getBoundingClientRect();
+        return save.top < count.bottom && save.bottom > count.top;
+      }),
+      "Save stays on the same line as the counter",
+    );
+    await drag(card("synthetic-card-0") + " .artifact-card-caption", -90, 15);
+    await waitFor(() => window.__agenvasCanvasEditingFixture.evidence().edits.length === 1);
+    assert.equal(await page(target => document.querySelector(target).value, body), line);
+    assert.equal((await evidence()).textSaves.length, 0);
+    await click(caption(2));
+    await waitForStableViewport();
+    await click(trigger);
+    await waitFor(() => !!document.querySelector(".media-draft-aspect-grid button"));
+    const resolution = await namedSelector(".media-draft-segmented button", "2K");
+    const before = await point(resolution);
+    await click(await namedSelector(".media-draft-aspect-grid button", "9:16"));
+    await waitFor(() => document.querySelector(".media-draft-parameters-anchor").textContent.includes("9:16"));
+    await waitForStableViewport();
+    const after = await point(await namedSelector(".media-draft-segmented button", "2K"));
+    assert.ok(
+      Math.hypot(after.x - before.x, after.y - before.y) < 2,
+      "Choosing a portrait ratio must not move the next target",
+    );
+    await click(await namedSelector(".media-draft-segmented button", "2K"));
+    await click(await namedSelector(".media-draft-segmented button", "2"));
+    await waitFor(() => document.querySelector(".media-draft-parameters-anchor").textContent.includes("2K"));
+    const rect = await page(selector => document.querySelector(selector).getBoundingClientRect().toJSON(), panel);
+    assert.ok(rect.top >= 10 && rect.left >= 10 && rect.bottom <= 710 && rect.right <= width - 10);
+    assert.ok(
+      await page(() => {
+        const panel = document.querySelector(".media-draft-parameters").getBoundingClientRect();
+        const rail = document.querySelector(".workspace-tool-rail").getBoundingClientRect();
+        return panel.left >= rail.right;
+      }),
+      "Parameter choices stay clear of the tool rail",
+    );
+    await checkToolbar();
+    await waitFor(() => document.querySelector(".media-draft-save-state")?.textContent.includes("已保存"));
+    await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: width - 100, y: 112 });
+    await screenshot("composer-" + width + "-parameters");
+    await key("Escape", "Escape", 0, 27);
+    await waitFor(selector => !document.querySelector(selector), panel);
+    await waitFor(selector => document.activeElement.matches(selector), trigger);
+    await click(caption(3));
+    await waitForStableViewport();
+    await click(".media-draft-prompt");
+    await cdp("Input.insertText", { text: "从水洼里的站牌缓缓推到雨伞，列车灯光从右向左扫过。" });
+    await waitFor(
+      () =>
+        document.querySelector(".media-draft-prompt").textContent.includes("水洼") ||
+        document.querySelector(".media-draft-prompt").value?.includes("水洼"),
+    );
+    const layout = await page(() => {
+      const get = sel => document.querySelector(sel).getBoundingClientRect();
+      const bar = get(".media-draft-toolbar"),
+        button = get(".media-draft-submit"),
+        prompt = get(".media-draft-prompt"),
+        ref = get(".media-draft-reference-add");
+      return {
+        gap: bar.right - button.right,
+        rows: bar.height,
+        prompt: prompt.height,
+        refGap: prompt.left - ref.right,
+        height: get(".media-draft-editor").height,
+      };
+    });
+    assert.ok(
+      Math.abs(layout.gap) < 2 && layout.rows < 42 && layout.refGap > 0 && layout.prompt < 75 && layout.height < 195,
+      JSON.stringify(layout),
+    );
+    await screenshot("composer-" + width + "-video");
+    await cdp("Input.insertText", {
+      text: Array.from({ length: 15 }, (_, i) => "\n镜头 " + (i + 1) + "　推至灯箱特写，白色雨伞从画面右边移出。").join(
+        "",
+      ),
+    });
+    await waitFor(() => {
+      const el = document.querySelector(".media-draft-prompt");
+      const range = getSelection()?.getRangeAt(0);
+      return el.scrollTop > 0 && range?.getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom;
+    });
+    await screenshot("composer-" + width + "-long");
+    const promptPoint = await point(".media-draft-prompt");
+    await cdp("Input.dispatchMouseEvent", { type: "mouseWheel", ...promptPoint, deltaX: 0, deltaY: -1400 });
+    await waitFor(() => document.querySelector(".media-draft-prompt")?.scrollTop === 0);
+    assert.equal(await page(target => document.querySelector(target).value, body), line);
+    await waitFor(() => document.querySelector(".media-draft-save-state")?.textContent.includes("已保存"));
+    assert.equal(
+      await page(() => document.querySelector(".media-draft-prompt").scrollTop),
+      0,
+      "Draft save does not interrupt manual review",
+    );
+    await clickNamed("button", "canvas.workspace.fitView");
+    await waitForStableViewport();
+    assert.equal(
+      await page(selector => !!document.querySelector(selector), area),
+      false,
+      "Fit never strands a partial panel",
+    );
+    const paused = card("synthetic-card-0") + " .text-card-paused .content-card-text";
+    assert.equal(await page(sel => document.querySelector(sel)?.textContent, paused), line);
+    const original = (await evidence()).items[0];
+    const zoom = (await viewport()).zoom;
+    await drag(paused, 65, 22);
+    await waitFor(() => window.__agenvasCanvasEditingFixture.evidence().edits.length === 2);
+    const moved = (await evidence()).items[0];
+    assert.ok(Math.abs((moved.x - original.x) * zoom - 65) < 1.5);
+    assert.equal((await evidence()).textSaves.length, 0);
+    await click(paused, { clicks: 2 });
+    await waitFor(sel => document.activeElement === document.querySelector(sel), body);
+    assert.deepEqual(
+      await page(sel => {
+        const el = document.querySelector(sel);
+        return [el.value, el.selectionStart, el.selectionEnd];
+      }, body),
+      [line, 2, 5],
+    );
+    assert.ok(
+      await page(sel => document.querySelector(sel).closest(".react-flow__node").classList.contains("selected"), body),
+    );
+    await checkToolbar();
+    await screenshot("composer-" + width + "-resumed");
+    await key("z", "KeyZ", 4, 90, ["undo"]);
+    await waitFor((sel, value) => document.querySelector(sel).value === value, body, originalText);
+    await key("Z", "KeyZ", 12, 90, ["redo"]);
+    await waitFor((sel, value) => document.querySelector(sel).value === value, body, line);
+    assert.equal((await evidence()).edits.length, 2);
+    await click(".text-card-done");
+    await clickNamed('[role="dialog"] button', "common.discardChanges");
+    await waitFor(() => !document.querySelector(".text-card-editor"));
+    await waitForStableViewport();
+    await waitFor(() => {
+      const box = document.querySelector(".text-generation-editor")?.getBoundingClientRect();
+      return box && box.left >= 15 && box.right <= innerWidth - 15 && box.bottom <= innerHeight - 15;
+    });
+    await screenshot("composer-" + width + "-text");
+    if (width === 1024) {
+      await text(await openTextEditor("synthetic-card-0"), line);
+      await click(card("synthetic-card-1") + " .content-card-empty");
+      await key("a", "KeyA", 4, 65, ["selectAll"]);
+      await waitFor(() => document.querySelectorAll(".react-flow__node.selected").length === 4);
+      await key("Backspace", "Backspace", 0, 8);
+      await waitFor(
+        label => document.querySelector(".canvas-error-notice")?.textContent.includes(label),
+        message("canvas.edit.draftsPending"),
+      );
+      assert.equal((await evidence()).items.length, 4);
+      assert.equal((await evidence()).removals.length, 0);
+      assert.equal((await evidence()).textSaves.length, 0);
+      assert.equal(await page(sel => document.querySelector(sel).value, body), line);
+      await checkSelectionSpace();
+      await screenshot("composer-blocked-removal");
+      await clickNamed(".canvas-error-notice button", "canvas.feedback.dismiss");
+      await clickNamed("button", "canvas.workspace.minimap");
+      await waitFor(() => !!document.querySelector(".canvas-overview"));
+      await checkSelectionSpace();
+      await screenshot("composer-map");
+      await clickNamed("button", "canvas.workspace.minimap");
+      await clickNamed("button", "agent.chat.openDirector");
+      await waitFor(() => !!document.querySelector(".agent-chat-dock-panel:not([hidden])"));
+      await checkSelectionSpace();
+      await screenshot("composer-dock");
+      await clickNamed("button", "agent.chat.expandDirector");
+      await waitFor(() => !!document.querySelector(".agent-chat-dock-panel--expanded:not([hidden])"));
+      await screenshot("composer-expanded");
+      await checkSelectionSpace();
+      await clickNamed("button", "canvas.workspace.minimap");
+      await waitFor(() => !!document.querySelector(".canvas-overview"));
+      await checkSelectionSpace();
+      await clickNamed("button", "canvas.workspace.minimap");
+      await clickNamed("button", "agent.chat.closeDirector");
+      await clickNamed(".workspace-selection-toolbar button", "canvas.workspace.closeEditor");
+      await waitFor(() => !document.querySelector(".react-flow__node.selected"));
+    }
+    assert.deepEqual((await evidence()).unexpected, []);
+    console.log(width, layout);
+  }
+  assert.deepEqual(runtimeErrors, []);
+  console.log("Composer browser passed: " + screenshots);
+}
+
+async function runStackRegression(baseUrl) {
+  await cdp("Page.navigate", { url: new URL(route + "?overlap", baseUrl).href });
+  await ready(4);
+  await waitForStableViewport();
+  const video = card("synthetic-card-3");
+  const image = card("synthetic-card-2");
+  const title = message("canvas.overlap.choose").replace("{count}", "4");
+  const trigger = `button[aria-label="${title}"]`;
+  await screenshot("stack-01-before");
+  // Drop the lowest persisted layer over the others and hit-test the actual intersection.
+  const start = await point(video);
+  await dragFromPoint(start, -450, 0);
+  await waitFor(() => window.__agenvasCanvasEditingFixture.evidence().edits.length === 1);
+  await waitFor(() => !Object.keys(window.__agenvasCanvasEditingFixture.evidence().layoutDrafts).length);
+  const hit = await page(selector => {
+    const box = document.querySelector(selector).getBoundingClientRect();
+    return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.closest(".react-flow__node")
+      ?.dataset.id;
+  }, image);
+  assert.equal(hit, "synthetic-card-3");
+  assert.deepEqual(
+    await page(() =>
+      Array.from(document.querySelectorAll(".artifact-caption-stack"))
+        .filter(icon => icon.getBoundingClientRect().width > 0)
+        .map(icon => icon.closest(".react-flow__node").dataset.id)
+        .sort(),
+    ),
+    ["synthetic-card-1", "synthetic-card-3"],
+  );
+  await screenshot("stack-02-drop");
+  await click(video);
+  await waitForStableViewport();
+  await click(trigger);
+  await waitFor(() => document.querySelectorAll(".canvas-overlap-menu [role=menuitemradio]").length === 4);
+  await pause(220);
+  await screenshot("stack-03-menu");
+  const summaries = await page(() =>
+    Array.from(document.querySelectorAll(".canvas-overlap-preview"), node => node.textContent),
+  );
+  assert.equal(new Set(summaries).size, 2);
+  assert.ok(
+    await page(
+      label => !!document.querySelector(`.canvas-overlap-menu [aria-label="${label}"]`),
+      message("canvas.card.locked"),
+    ),
+  );
+  await key("Escape", "Escape", 0, 27);
+  await waitFor(selector => document.activeElement === document.querySelector(selector), trigger);
+  await click(trigger);
+  await click(".canvas-overlap-menu [role=menuitemradio]:last-child");
+  await waitFor(() => document.activeElement?.dataset.id === "synthetic-card-0");
+  await waitForStableViewport();
+  assert.ok(await page(() => document.querySelector(".react-flow__node.selected")?.dataset.id === "synthetic-card-0"));
+  await screenshot("stack-04-text");
+  await click(trigger);
+  await waitFor(() => !!document.activeElement?.closest(".canvas-overlap-menu"));
+  await key("Home", "Home", 0, 36);
+  await waitFor(() => document.activeElement === document.querySelector(".canvas-overlap-menu [role=menuitemradio]"));
+  await key("ArrowDown", "ArrowDown", 0, 40);
+  await waitFor(
+    () => document.activeElement === document.querySelectorAll(".canvas-overlap-menu [role=menuitemradio]")[1],
+  );
+  await key("Enter", "Enter", 0, 13);
+  await waitFor(() => document.activeElement?.dataset.id === "synthetic-card-2");
+  await waitForStableViewport();
+  const state = await evidence();
+  assert.equal(state.edits.length, 1);
+  assert.equal(state.edits[0].itemChanges[0].zIndex, -1000);
+  assert.deepEqual(state.generationRequests, []);
+  assert.deepEqual(state.unexpected, []);
+  assert.deepEqual(runtimeErrors, []);
+  assert.deepEqual(state.layoutDrafts, {}, "Menu navigation must not move the selected card");
+  await key("ArrowRight", "ArrowRight", 0, 39);
+  await waitFor(() => {
+    const saved = window.__agenvasCanvasEditingFixture.evidence();
+    return saved.edits.length === 2 && !Object.keys(saved.layoutDrafts).length;
+  });
+  assert.equal((await evidence()).edits[1].itemChanges[0].x, 45);
+  assert.deepEqual(runtimeErrors, []);
+  // One hundred identical titles and bounds in a compact viewport. The last item must
+  // be reachable without the wheel or an arrow key panning the workspace underneath.
+  locale = "ru";
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 1024, height: 680, deviceScaleFactor: 1, mobile: false });
+  await cdp("Page.navigate", { url: new URL(route + "?dense&locale=ru", baseUrl).href });
+  await ready(100);
+  await waitForStableViewport();
+  await click(card("synthetic-card-99"));
+  await waitFor(() => !!document.querySelector(".artifact-actions-toolbar"));
+  await waitForStableViewport();
+  const camera = await viewport();
+  const choose = message("canvas.overlap.choose").replace("{count}", "100");
+  await click(`button[aria-label="${choose}"]`);
+  await waitFor(() => !!document.activeElement?.closest(".canvas-overlap-menu"));
+  await key("End", "End", 0, 35);
+  await waitFor(() => {
+    const menu = document.querySelector(".canvas-overlap-menu");
+    const last = menu.querySelector("[role=menuitemradio]:last-child");
+    return (
+      last === document.activeElement &&
+      menu.scrollTop > 0 &&
+      last.getBoundingClientRect().bottom <= menu.getBoundingClientRect().bottom + 1
+    );
+  });
+  assert.deepEqual(await viewport(), camera);
+  await pause(200);
+  await screenshot("stack-05-dense");
+  await key("Enter", "Enter", 0, 13);
+  await waitFor(() => document.activeElement?.dataset.id === "synthetic-card-0");
+  await waitForStableViewport();
+  await point(card("synthetic-card-0"));
+  assert.deepEqual((await evidence()).edits, []);
+  assert.deepEqual((await evidence()).unexpected, []);
+  assert.deepEqual(runtimeErrors, []);
+  console.log(`Stack browser passed. Synthetic screenshots: ${screenshots}`);
+}
+
+// Compare production builds on the same machine. Durations are diagnostics, not portable pass criteria.
+async function runStressRegression(baseUrl) {
+  await navigate(baseUrl);
+  await zoomToFirstCard();
+  const first = card("synthetic-card-0");
+  await key("Escape", "Escape", 0, 27);
+  await waitFor(() => !document.querySelector(".react-flow__node.selected"));
+  await cdp("Performance.enable");
+  const snapshot = async () => {
+    const { metrics } = await cdp("Performance.getMetrics");
+    return Object.fromEntries(metrics.map(({ name, value }) => [name, value]));
+  };
+  for (let round = 0; round < 3; round++) {
+    const start = await point(first);
+    const input = (type, offset, buttons) =>
+      cdp("Input.dispatchMouseEvent", {
+        type,
+        x: start.x + offset,
+        y: start.y,
+        button: "left",
+        buttons,
+        clickCount: 1,
+      });
+    await input("mouseMoved", 0, 0);
+    await input("mousePressed", 0, 1);
+    await input("mouseMoved", 5, 1);
+    await input("mouseMoved", 10, 1);
+    const before = await snapshot();
+    for (let tick = 0; tick < 90; tick++) await input("mouseMoved", 10 + 55 * Math.sin(tick / 7), 1);
+    const after = await snapshot();
+    await input("mouseReleased", 10, 0);
+    await waitFor(count => {
+      const saved = window.__agenvasCanvasEditingFixture.evidence();
+      return saved.edits.length === count && !Object.keys(saved.layoutDrafts).length;
+    }, round + 1);
+    const cost = key => Math.round(1000 * (after[key] - before[key]));
+    console.log("100 cards, 90 pointer samples", {
+      elapsedMs: cost("Timestamp"),
+      scriptMs: cost("ScriptDuration"),
+      styleMs: cost("RecalcStyleDuration"),
+      layoutMs: cost("LayoutDuration"),
+      taskMs: cost("TaskDuration"),
+    });
+  }
+  assert.deepEqual((await evidence()).unexpected, []);
+  assert.deepEqual(runtimeErrors, []);
+}
+
+async function runContinuousRegression(baseUrl) {
+  await navigate(baseUrl);
+  await zoomToFirstCard();
+  const deadline = Date.now() + enduranceMinutes * 60000;
+  const first = card("synthetic-card-0");
+  const second = card("synthetic-card-1");
+  let rounds = 0,
+    retries = 0,
+    undos = 0;
+  do {
+    const fail = enduranceMinutes > 0 && rounds % 10 === 0;
+    const history = enduranceMinutes > 0 && rounds % 4 === 0;
+    const [a, b] = (await evidence()).items;
+    await page(fail => {
+      const fixture = window.__agenvasCanvasEditingFixture;
+      fixture.clearRound();
+      fixture.holdEdits();
+      if (fail) fixture.failNextEdit(503);
+    }, fail);
+    await drag(first, 40, 10);
+    await waitFor(() => window.__agenvasCanvasEditingFixture.evidence().edits.length === 1);
+    const firstDrop = (await evidence()).layoutDrafts[a.id];
+    await drag(first, -40, -10);
+    await drag(second, 40, 0);
+    await drag(second, -40, 0);
+    const buffered = await evidence();
+    assert.equal(buffered.edits.length, 1, "Only the first drop is in flight");
+    assert.ok(buffered.layoutDrafts[a.id]?.x < firstDrop.x, "The next drag must move before the first save returns");
+    assert.ok(buffered.layoutDrafts[b.id], "Another node can move during a save");
+    await page(() => window.__agenvasCanvasEditingFixture.releaseEdits());
+    if (fail) {
+      await waitFor(label => document.body.innerText.includes(label), message("canvas.edit.resumeLayouts"));
+      assert.equal((await evidence()).edits.length, 1);
+      await clickNamed("button", "canvas.edit.resumeLayouts");
+      retries++;
+    }
+    await waitFor(() => !Object.keys(window.__agenvasCanvasEditingFixture.evidence().layoutDrafts).length);
+    await waitForHistoryAction("canvas.edit.undo");
+    const saved = await evidence();
+    if (fail) assert.deepEqual(saved.edits[1], saved.edits[0]);
+    assert.deepEqual(
+      saved.edits.slice(fail ? 1 : 0).map(edit => edit.itemChanges[0].expectedVersion),
+      [a.version, a.version + 1, b.version, b.version + 1],
+    );
+    for (const [id, draft] of Object.entries(buffered.layoutDrafts)) {
+      const item = saved.items.find(candidate => candidate.id === id);
+      assert.equal(item.x, draft.x);
+      assert.equal(item.y, draft.y);
+    }
+    if (history) {
+      await clickNamed("button", "canvas.edit.undo");
+      await waitForHistoryAction("canvas.edit.redo");
+      assert.equal((await evidence()).items.find(item => item.id === b.id).x, saved.edits.at(-2).itemChanges[0].x);
+      await clickNamed("button", "canvas.edit.redo");
+      await waitForHistoryAction("canvas.edit.undo");
+      await waitFor(
+        (id, x) => window.__agenvasCanvasEditingFixture.evidence().items.find(item => item.id === id).x === x,
+        b.id,
+        buffered.layoutDrafts[b.id].x,
+      );
+      undos++;
+    }
+    assert.deepEqual(saved.generationRequests, []);
+    assert.deepEqual(saved.unexpected, []);
+    assert.deepEqual(runtimeErrors, []);
+    rounds++;
+    if (rounds % 20 === 0) console.log(new Date().toISOString(), { rounds, retries, undos });
+    if (deadline > Date.now()) await pause(Math.min(15000, deadline - Date.now()));
+  } while (Date.now() < deadline);
+  console.log("Continuous gestures passed on 100 nodes", { drops: rounds * 4, retries, undos });
+}
+
 try {
   const config = { root, configFile: join(root, "vite.config.ts") };
   if (production) {
@@ -2143,7 +3612,16 @@ try {
   const baseUrl = new URL(server.resolvedUrls.local[0]);
   if (insecureHttp) baseUrl.hostname = httpHost;
   await cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-  if (backgroundOnly) await runBackgroundRegression(baseUrl);
+  if (process.argv.includes("--settings-only")) await runSettings(baseUrl);
+  else if (process.argv.includes("--workbench-only")) await runWorkbench(baseUrl);
+  else if (process.argv.includes("--references-only")) await runReferenceSession(baseUrl);
+  else if (process.argv.includes("--panel-only")) await runPanelRegression(baseUrl);
+  else if (process.argv.includes("--text-sequence-only")) await runTextSequenceRegression(baseUrl);
+  else if (process.argv.includes("--composer-only")) await runComposerRegression(baseUrl);
+  else if (stackOnly) await runStackRegression(baseUrl);
+  else if (stressOnly) await runStressRegression(baseUrl);
+  else if (continuousOnly || enduranceMinutes) await runContinuousRegression(baseUrl);
+  else if (backgroundOnly) await runBackgroundRegression(baseUrl);
   else if (taskMotionOnly) await runTaskMotionRegression(baseUrl);
   else if (editorFocusOnly) await runEditorFocusRegression(baseUrl);
   else if (subgraphCopyOnly) await runSubgraphCopyRegression(baseUrl);
@@ -2251,6 +3729,9 @@ try {
           "hidden",
       editor,
     );
+    // Expanding restores a movable preview. Resume the same editor for the CAS check.
+    await click(card("synthetic-card-0") + " .text-card-paused .content-card-text", { clicks: 2 });
+    await waitFor(() => document.activeElement === window.__syntheticOriginalTextEditor);
     await page(() => window.__agenvasCanvasEditingFixture.failNextTextSave(409));
     await clickNamed(`${card("synthetic-card-0")} button`, "text.editor.saveVersion");
     await waitFor(() => Boolean(document.querySelector(".text-card-error")));
@@ -2407,6 +3888,7 @@ try {
       await cdp("Emulation.setDeviceMetricsOverride", { ...viewport, deviceScaleFactor: 1, mobile: false });
       await navigate(baseUrl, "ru");
       await selectFirstPair();
+      await checkSelectionSpace();
       await checkLayout();
       await clickNamed(".workspace-selection-toolbar button", "canvas.group.create");
       await text(

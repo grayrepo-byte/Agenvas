@@ -3,7 +3,7 @@ import type { ReactFlowInstance, Viewport } from "@xyflow/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useCanvasViewportMotion } from "./useCanvasViewportMotion";
 
-function setup() {
+function setup(animate = true) {
   let current: Viewport = { x: 0, y: 0, zoom: 1 };
   // Cancelled native transitions can remain pending forever. Navigation must still work.
   const interrupted = new Promise<boolean>(() => {});
@@ -12,8 +12,6 @@ function setup() {
     setViewport: vi.fn<ReactFlowInstance["setViewport"]>().mockResolvedValue(true),
     setCenter: vi.fn<ReactFlowInstance["setCenter"]>().mockReturnValue(interrupted),
     fitView: vi.fn<ReactFlowInstance["fitView"]>().mockReturnValue(interrupted),
-    zoomIn: vi.fn<ReactFlowInstance["zoomIn"]>().mockReturnValue(interrupted),
-    zoomOut: vi.fn<ReactFlowInstance["zoomOut"]>().mockReturnValue(interrupted),
     zoomTo: vi.fn<ReactFlowInstance["zoomTo"]>().mockReturnValue(interrupted),
   };
   const element = document.createElement("section");
@@ -23,7 +21,7 @@ function setup() {
   vi.spyOn(inner, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 1000, 800));
   const flow = { current: instance };
   const canvas = { current: element };
-  const hook = renderHook(() => useCanvasViewportMotion(flow, canvas));
+  const hook = renderHook(() => useCanvasViewportMotion(flow, canvas, animate));
   return {
     ...hook,
     instance,
@@ -57,6 +55,16 @@ describe("canvas camera navigation", () => {
     expect(samples).toEqual([...samples].sort((a, b) => a - b));
   });
 
+  it("honors disabled navigation motion for selection, fit and zoom", () => {
+    const { result, instance } = setup(false);
+    act(() => result.current.center(900, 900, 0.7));
+    act(() => result.current.fit({ padding: 0.2 }));
+    act(() => result.current.zoomTo(1.2));
+    expect(instance.setCenter).toHaveBeenCalledWith(900, 900, expect.objectContaining({ zoom: 0.7, duration: 0 }));
+    expect(instance.fitView).toHaveBeenCalledWith(expect.objectContaining({ duration: 0 }));
+    expect(instance.zoomTo).toHaveBeenCalledWith(1.2, expect.objectContaining({ duration: 0 }));
+    expect(instance.setViewport).not.toHaveBeenCalled();
+  });
   it("lets a new target take over from the visible camera while the old promise remains pending", () => {
     const { result, instance, moveCamera } = setup();
     act(() => result.current.center(900, 900, 1));
@@ -116,11 +124,13 @@ describe("canvas camera navigation", () => {
         interpolate: "linear",
       }),
     );
-    act(() => result.current.zoomIn());
-    act(() => result.current.zoomOut());
+    act(() => result.current.center(500, 280, 1.2, "zoom"));
+    expect(instance.setCenter).toHaveBeenCalledWith(
+      500,
+      280,
+      expect.objectContaining({ zoom: 1.2, duration: 220, interpolate: "linear" }),
+    );
     act(() => result.current.zoomTo(1));
-    expect(instance.zoomIn).toHaveBeenCalledWith(expect.objectContaining({ duration: 220, interpolate: "linear" }));
-    expect(instance.zoomOut).toHaveBeenCalledWith(expect.objectContaining({ duration: 220, interpolate: "linear" }));
     expect(instance.zoomTo).toHaveBeenCalledWith(1, expect.objectContaining({ duration: 220, interpolate: "linear" }));
   });
 

@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactFlowProps } from "@xyflow/react";
 import { http, HttpResponse } from "msw";
@@ -120,11 +120,11 @@ it("wires both persisted switches to selection-driven visibility and restores th
   expect(visibleEdges()).toHaveLength(3);
   expect(flowProps.edges?.every(edge => edge.data?.connectionFlowEnabled)).toBe(true);
   await user.click(screen.getByRole("button", { name: "画布设置" }));
-  await user.click(screen.getByRole("menuitemcheckbox", { name: /始终显示连线/ }));
+  await user.click(screen.getByRole("switch", { name: /始终显示连线/ }));
   expect(visibleEdges()).toEqual([]);
   act(() => flowProps.onNodesChange?.([{ type: "select", id: "node", selected: true }]));
   expect(visibleEdges()).toEqual(["canvas-connection:connection-0", "canvas-connection:connection-1"]);
-  await user.click(screen.getByRole("menuitemcheckbox", { name: /连线流光效果/ }));
+  await user.click(screen.getByRole("switch", { name: /连线流光效果/ }));
   expect(flowProps.edges?.every(edge => edge.data?.connectionFlowEnabled === false)).toBe(true);
   // Selecting a displayed relation clears the node but must still allow deleting that line.
   act(() => {
@@ -135,7 +135,7 @@ it("wires both persisted switches to selection-driven visibility and restores th
   act(() => flowProps.onEdgesChange?.([{ type: "select", id: "canvas-connection:connection-0", selected: false }]));
   expect(visibleEdges()).toEqual([]);
   await user.keyboard("{Escape}");
-  expect(screen.queryByRole("menu", { name: "画布设置" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("dialog", { name: "画布设置" })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "画布设置" })).toHaveFocus();
   workspace.unmount();
   renderWorkspace();
@@ -143,8 +143,61 @@ it("wires both persisted switches to selection-driven visibility and restores th
   expect(visibleEdges()).toEqual([]);
   expect(flowProps.edges?.every(edge => edge.data?.connectionFlowEnabled === false)).toBe(true);
   await user.click(screen.getByRole("button", { name: "画布设置" }));
-  expect(screen.getByRole("menuitemcheckbox", { name: /始终显示连线/ })).toHaveAttribute("aria-checked", "false");
-  expect(screen.getByRole("menuitemcheckbox", { name: /连线流光效果/ })).toHaveAttribute("aria-checked", "false");
-  await user.click(screen.getByRole("menuitemcheckbox", { name: /始终显示连线/ }));
+  expect(screen.getByRole("switch", { name: /始终显示连线/ })).toHaveAttribute("aria-checked", "false");
+  expect(screen.getByRole("switch", { name: /连线流光效果/ })).toHaveAttribute("aria-checked", "false");
+  await user.click(screen.getByRole("switch", { name: /始终显示连线/ }));
   expect(visibleEdges()).toHaveLength(3);
+});
+
+it("applies wheel mode immediately, keeps unavailable background choices and resets together", async () => {
+  const user = userEvent.setup();
+  renderWorkspace();
+  const trigger = await screen.findByRole("button", { name: "画布设置" });
+  await waitFor(() => expect(trigger).toBeEnabled());
+  await user.click(trigger);
+  const dialog = screen.getByRole("dialog", { name: "画布设置" });
+  expect(screen.getByRole("radio", { name: "点阵" })).toBeChecked();
+  expect(flowProps.zoomOnScroll).toBe(true);
+  await user.click(screen.getByRole("radio", { name: "宽松" }));
+  await user.click(screen.getByRole("radio", { name: "纯色" }));
+  expect(screen.getByRole("radio", { name: "宽松" })).toBeDisabled();
+  expect(screen.getByRole("switch", { name: /点阵悬停/ })).toBeDisabled();
+  await user.click(screen.getByRole("radio", { name: "网格" }));
+  expect(screen.getByRole("radio", { name: "宽松" })).toBeChecked();
+  await user.click(screen.getByRole("radio", { name: "平移" }));
+  expect(flowProps.panOnScroll).toBe(true);
+  expect(flowProps.zoomOnScroll).toBe(false);
+  await user.click(screen.getByRole("switch", { name: "平滑过渡" }));
+  await user.click(screen.getByRole("button", { name: "恢复默认" }));
+  expect(screen.getByRole("radio", { name: "点阵" })).toBeChecked();
+  expect(screen.getByRole("radio", { name: "标准" })).toBeChecked();
+  expect(screen.getByRole("switch", { name: "平滑过渡" })).toBeChecked();
+  expect(flowProps.zoomOnScroll).toBe(true);
+  expect(flowProps.panOnScroll).toBe(false);
+  expect(dialog).toBeVisible();
+});
+
+it("keeps the change visible on storage failure and retries without leaving the settings panel", async () => {
+  const user = userEvent.setup();
+  renderWorkspace();
+  const trigger = await screen.findByRole("button", { name: "画布设置" });
+  await waitFor(() => expect(trigger).toBeEnabled());
+  await user.click(trigger);
+  const dialog = within(screen.getByRole("dialog", { name: "画布设置" }));
+  await waitFor(() => expect(dialog.getByRole("radio", { name: "点阵" })).toHaveFocus());
+  const save = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new DOMException("blocked");
+  });
+  try {
+    await user.keyboard("{ArrowRight} ");
+    expect(dialog.getByRole("radio", { name: "网格" })).toBeChecked();
+    expect(dialog.getByRole("alert")).toHaveTextContent("未能保存");
+  } finally {
+    save.mockRestore();
+  }
+  await user.click(dialog.getByRole("button", { name: "重试保存设置" }));
+  expect(dialog.queryByRole("alert")).toBeNull();
+  expect(dialog.getByRole("radio", { name: "网格" })).toBeChecked();
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(trigger).toHaveFocus());
 });

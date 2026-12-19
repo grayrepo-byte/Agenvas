@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { Plugin } from "vite";
+import type { Connect, Plugin } from "vite";
 
 /**
  * Development-server-only bytes for the synthetic studio fixture. Native img/video/audio
@@ -104,11 +104,27 @@ export function sendMedia(request: IncomingMessage, response: ServerResponse, by
   response.end(request.method === "HEAD" ? undefined : bytes.subarray(start, end + 1));
 }
 
+// The canvas exercise needs distinguishable thumbnails in dev and production preview.
+function canvasReferencePreviews({ middlewares }: { middlewares: Connect.Server }) {
+  middlewares.use((request, response, next) => {
+    const hit = /^\/api\/v1\/projects\/synthetic-canvas-editing\/assets\/synthetic-board-(\d{1,2})\/content$/.exec(
+      request.url ?? "",
+    );
+    if (!hit || request.method !== "GET") return next();
+    const n = Number(hit[1]);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100"><rect width="100" height="100" fill="hsl(${(205 + n * 39) % 360},38%,46%)"/><circle cx="${24 + n * 4}" cy="36" r="16" fill="ivory"/><path d="M0 64L${72 - n * 4} 45L100 79V100H0Z" fill="#152038"/><path d="M0 95L${20 + n * 4} 67L100 77V100H0Z" fill="#ffffff" opacity=".25"/></svg>`;
+    response.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+    sendMedia(request, response, Buffer.from(svg), "image/svg+xml");
+  });
+}
+
 export function settingsDesignMediaPreview(): Plugin {
   return {
     name: "agenvas-synthetic-design-media",
     apply: "serve",
+    configurePreviewServer: canvasReferencePreviews,
     configureServer(server) {
+      canvasReferencePreviews(server);
       const video = Buffer.from(SYNTHETIC_VIDEO, "base64");
       const audio = silentWave();
       // Register directly here, before Vite installs its proxy. Never register a post hook.

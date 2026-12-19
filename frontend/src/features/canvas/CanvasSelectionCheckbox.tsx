@@ -18,7 +18,7 @@ export function CanvasSelectionCheckbox({
   useLocale();
   return (
     <Checkbox
-      className={cn("canvas-selection-checkbox nodrag nopan", inline && "canvas-selection-checkbox--inline")}
+      className={cn("canvas-selection-checkbox nodrag nopan nokey", inline && "canvas-selection-checkbox--inline")}
       checked={selected}
       onCheckedChange={onToggle}
       aria-label={t("canvas.selection.selectCard", { "0": title })}

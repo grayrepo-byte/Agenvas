@@ -1,0 +1,249 @@
+.workspace-settings-menu {
+  display: flex;
+  flex-direction: column;
+  width: min(336px, 100vw - 24px);
+  max-height: min(calc(100dvh - 24px), var(--radix-popover-content-available-height));
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--ui-action-border);
+  border-radius: var(--ui-canvas-radius);
+  background: var(--ui-canvas-card);
+  color: var(--ui-text);
+  box-shadow: var(--ui-canvas-shadow-raised);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.canvas-settings-head,
+.canvas-settings-foot {
+  display: flex;
+  flex: none;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+.canvas-settings-head {
+  padding: 7px 8px 7px 16px;
+  border-bottom: 1px solid var(--ui-border);
+}
+.canvas-settings-head [data-slot="popover-title"] {
+  margin-right: auto;
+  font-size: 14px;
+  font-weight: 600;
+}
+.canvas-settings-head button {
+  color: var(--ui-text-secondary);
+}
+.canvas-settings-head button[aria-disabled="true"] {
+  color: var(--ui-text-muted);
+  opacity: 0.7;
+  cursor: default;
+}
+.canvas-settings-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-inline: 16px;
+}
+.canvas-settings-section {
+  min-width: 0;
+  display: block;
+  padding: 10px 0;
+}
+.canvas-settings-section + .canvas-settings-section {
+  border-top: 1px solid var(--ui-border);
+}
+.canvas-settings-section legend {
+  float: left;
+  margin-bottom: 8px;
+}
+.canvas-settings-section legend span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ui-text);
+  font-size: 13px;
+  font-weight: 550;
+}
+.canvas-settings-section legend svg,
+.canvas-settings-foot svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--ui-text-muted);
+}
+.canvas-settings-section [data-slot="field-group"] {
+  clear: both;
+  gap: 8px;
+}
+.canvas-patterns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+  gap: 8px;
+}
+.canvas-patterns [data-slot="toggle-group-item"] {
+  height: auto;
+  padding: 0 0 2px;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--ui-text-secondary);
+  background: transparent;
+  border: 0;
+}
+.canvas-pattern {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 4px;
+  width: 100%;
+  height: 44px;
+  border: 1px solid var(--ui-action-border);
+  border-radius: var(--ui-radius-md);
+  background-color: var(--ui-canvas-bg);
+  background-position: center;
+  background-size: var(--sample-gap, 10px) var(--sample-gap, 10px);
+}
+.workspace-settings-menu[data-density="24"] {
+  --sample-gap: 8px;
+}
+.workspace-settings-menu[data-density="48"] {
+  --sample-gap: 14px;
+}
+.canvas-pattern[data-pattern="dots"] {
+  background-image: radial-gradient(circle, var(--ui-text-muted) 0.9px, transparent 1.15px);
+}
+.canvas-pattern[data-pattern="grid"] {
+  --line: color-mix(in srgb, var(--ui-text-muted) 32%, transparent);
+  background-image:
+    linear-gradient(to right, var(--line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--line) 1px, transparent 1px);
+}
+.canvas-patterns button:hover .canvas-pattern {
+  border-color: var(--ui-text-muted);
+}
+.canvas-patterns button[aria-checked="true"] {
+  color: var(--ui-accent-text);
+}
+.canvas-patterns button[aria-checked="true"] .canvas-pattern {
+  border-color: var(--ui-accent);
+  background-color: var(--ui-accent-subtle);
+  box-shadow: inset 0 0 0 0.5px var(--ui-accent);
+}
+.canvas-pattern svg {
+  height: 15px;
+  width: 15px;
+  padding: 2px;
+  color: var(--ui-canvas-bg);
+  background: var(--ui-accent);
+  border-radius: 50%;
+}
+.canvas-setting {
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 30px;
+  color: var(--ui-text-secondary);
+  gap: 10px;
+}
+.canvas-setting > [data-slot="field-label"] {
+  align-self: stretch;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  cursor: pointer;
+  gap: 2px;
+  font-size: inherit;
+  font-weight: 400;
+}
+.canvas-setting small {
+  color: var(--ui-text-muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+.canvas-setting[data-disabled="true"] > span {
+  color: var(--ui-text-muted);
+}
+.canvas-settings-options {
+  flex: none;
+  display: grid;
+  min-width: 154px;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  background: var(--ui-canvas-bg);
+  gap: 2px;
+  border-radius: 8px;
+  padding: 3px;
+}
+.canvas-settings-options [data-slot="toggle-group-item"] {
+  min-width: 48px;
+  height: 25px;
+  padding-inline: 8px;
+  color: var(--ui-text-muted);
+  font-size: 12px;
+  border-radius: 5px;
+  font-weight: 500;
+}
+.canvas-settings-options [data-slot="toggle-group-item"][aria-checked="true"] {
+  color: var(--ui-text);
+  background: var(--ui-surface-raised);
+  box-shadow: inset 0 0 0 1px var(--ui-border);
+}
+.canvas-settings-foot {
+  border-top: 1px solid var(--ui-border);
+  padding: 9px 16px;
+  font-size: 11.5px;
+  color: var(--ui-text-muted);
+}
+.canvas-settings-foot[role="alert"] {
+  color: var(--ui-danger);
+  flex-wrap: wrap;
+}
+@container field-group (width < 270px) {
+  .canvas-setting:has(.canvas-settings-options) {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .canvas-settings-options {
+    width: 100%;
+  }
+}
+
+.workspace-settings-menu .canvas-patterns [data-slot="toggle-group-item"][aria-checked="true"] {
+  background: transparent;
+}
+@media (max-height: 700px) {
+  .canvas-settings-head {
+    padding-block: 4px;
+  }
+  .canvas-settings-section {
+    padding-block: 6px;
+  }
+  .canvas-settings-section legend {
+    margin-bottom: 4px;
+  }
+  .canvas-settings-section [data-slot="field-group"] {
+    gap: 4px;
+  }
+  .canvas-pattern {
+    height: 36px;
+  }
+  .canvas-setting {
+    min-height: 26px;
+  }
+  .canvas-setting > [data-slot="field-label"] {
+    gap: 1px;
+  }
+  .canvas-settings-foot {
+    padding-block: 6px;
+  }
+}
+
+/* The editor can split the zoom dock into two rows. Keep every control visible
+   on short screens, leaving the explanations attached via aria-describedby. */
+@media (max-height: 640px) {
+  .workspace-settings-menu[data-editing] .canvas-setting small {
+    display: none;
+  }
+}

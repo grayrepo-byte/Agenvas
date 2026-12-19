@@ -148,6 +148,9 @@ export function MediaReferenceSourceMenu({
             role="menu"
             aria-labelledby={undefined}
             aria-label={t("media.editor.imageSource")}
+            side="top"
+            align="start"
+            collisionPadding={12}
             className="media-draft-popover media-draft-reference-sources"
             onCloseAutoFocus={event => event.preventDefault()}
             onEscapeKeyDown={event => event.stopPropagation()}

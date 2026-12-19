@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MENTION_MARKER } from "./mediaPrompt";
 import { PromptMentionEditor } from "./PromptMentionEditor";
 
 const MENTION = { versionId: "synthetic-image-version", role: "REFERENCE" } as const;
@@ -12,6 +13,33 @@ afterEach(() => {
 });
 
 describe("structured prompt editing", () => {
+  it("renumbers only the referenced token and leaves the writing position intact", () => {
+    const changed = vi.fn();
+    const renderLabel = (label: string) => (
+      <PromptMentionEditor
+        id="prompt"
+        label="Prompt"
+        placeholder="Enter prompt"
+        maxLength={100}
+        prompt={"镜头由" + MENTION_MARKER + "移向车站"}
+        mentions={[MENTION]}
+        references={[{ ...REFERENCE, label }]}
+        onChange={changed}
+      />
+    );
+    const view = render(renderLabel("Image 1"));
+    const editor = screen.getByRole("textbox");
+    const text = editor.lastChild!;
+    const selection = window.getSelection()!;
+    selection.collapse(text, 2);
+    view.rerender(renderLabel("Image 2"));
+    expect(editor).toHaveTextContent("镜头由@Image 2移向车站");
+    expect(editor.lastChild).toBe(text);
+    expect(selection.anchorNode).toBe(text);
+    expect(selection.anchorOffset).toBe(2);
+    expect(changed).not.toHaveBeenCalled();
+  });
+
   it.each(["Enter", "ArrowDown", "ArrowUp", "Escape"])(
     "leaves composing %s to the input method while a mention menu is open",
     key => {

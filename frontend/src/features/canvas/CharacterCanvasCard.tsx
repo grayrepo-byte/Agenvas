@@ -83,6 +83,7 @@ export function CharacterCanvasCard({
   projectId,
   selected,
   toolbarVisible,
+  overlapAction,
   children,
   onEdit,
   onDuplicate,
@@ -96,6 +97,7 @@ export function CharacterCanvasCard({
   projectId: string;
   selected: boolean;
   toolbarVisible: boolean;
+  overlapAction?: ReactNode;
   children: ReactNode;
   onPreviewTarget: (targetId: string) => void;
   onConnectTarget: (targetId: string) => void;
@@ -200,6 +202,7 @@ export function CharacterCanvasCard({
       selected={selected}
       locked={item.locked}
       toolbarVisible={toolbarVisible}
+      overlapAction={overlapAction}
       editableTitle={{ projectId, item }}
       titleIcon={<UserCircle />}
       toolbarStageLabel={t("characterNode.referenceSource")}

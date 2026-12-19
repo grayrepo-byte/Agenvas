@@ -14,7 +14,7 @@
 .agent-chat-dock-panel {
   display: flex;
   flex-direction: column;
-  width: min(440px, calc(100vw - 44px));
+  width: min(var(--canvas-director-size, 440px), calc(100vw - 44px));
   max-width: 100%;
   height: min(720px, calc(100dvh - 132px));
   min-height: min(400px, calc(100dvh - 132px));
@@ -41,7 +41,7 @@
   display: none;
 }
 .agent-chat-dock-panel--expanded {
-  width: min(760px, calc(100vw - 44px));
+  width: min(var(--canvas-director-size, 760px), calc(100vw - 44px));
   height: calc(100dvh - 132px);
 }
 .agent-chat-dock-panel:focus-visible {

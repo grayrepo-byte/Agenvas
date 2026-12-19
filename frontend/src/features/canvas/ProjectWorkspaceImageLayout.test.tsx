@@ -564,7 +564,7 @@ describe("workspace media dimensions", () => {
     expect(screen.getByTestId("image-card")).toHaveAttribute("data-position", "260,320");
   });
 
-  it("retains a newer drag blocked by a pending receipt and later saves against the refreshed version", async () => {
+  it("queues a newer drag but never adopts an unrelated version from a concurrent edit", async () => {
     let finishSave: (() => void) | undefined;
     const firstResponse = new Promise<void>(resolve => {
       finishSave = resolve;
@@ -597,7 +597,7 @@ describe("workspace media dimensions", () => {
       await clickControl(screen.getByRole("button", { name: "resize image-card" }));
       await waitFor(() => expect(submitted).toHaveLength(1));
       await clickControl(screen.getByRole("button", { name: "drag image-card" }));
-      await waitFor(() => expect(useCanvasStore.getState().saveState).toBe("failed"));
+      expect(useCanvasStore.getState().saveState).toBe("saving");
       const newerDraft = useCanvasStore.getState().drafts["image-card"];
       expect(submitted).toHaveLength(1);
       expect(screen.queryByText("正在保存画布编辑…")).not.toBeInTheDocument();
@@ -611,13 +611,10 @@ describe("workspace media dimensions", () => {
         x: 600,
       });
       expect(useCanvasStore.getState().drafts["image-card"]).toBe(newerDraft);
-      expect(useCanvasStore.getState().saveState).toBe("failed");
-      expect(submitted).toHaveLength(1);
+      expect(useCanvasStore.getState().saveState).toBe("conflict");
+      expect(submitted).toHaveLength(2);
       expect(screen.getByTestId("image-card")).toHaveAttribute("data-position", "140,180");
-      await clickControl(screen.getByRole("button", { name: "finish move image-card" }));
-      await waitFor(() => expect(submitted[1]?.[0]).toMatchObject({ expectedVersion: 2, x: 140, y: 180 }));
-      await waitFor(() => expect(useCanvasStore.getState().saveState).toBe("saved"));
-      expect(useCanvasStore.getState().drafts["image-card"]).toBeUndefined();
+      expect(submitted[1]?.[0]).toMatchObject({ expectedVersion: 1, x: 140, y: 180 });
     } finally {
       finishSave?.();
       await waitFor(() => expect(client.isMutating()).toBe(0));
@@ -652,7 +649,7 @@ describe("workspace media dimensions", () => {
     }
   });
 
-  it("retains another node's blocked move after an older acknowledgement and its subsequent CAS conflict", async () => {
+  it("queues another node’s move and retains its draft on a subsequent CAS conflict", async () => {
     let finishSave: (() => void) | undefined;
     const firstResponse = new Promise<void>(resolve => {
       finishSave = resolve;
@@ -688,7 +685,7 @@ describe("workspace media dimensions", () => {
       await clickControl(screen.getByRole("button", { name: "resize image-card" }));
       await waitFor(() => expect(submitted).toHaveLength(1));
       await clickControl(screen.getByRole("button", { name: "drag second-card" }));
-      await waitFor(() => expect(useCanvasStore.getState().saveState).toBe("failed"));
+      expect(useCanvasStore.getState().saveState).toBe("saving");
       expect(submitted).toHaveLength(1);
       expect(screen.queryByText("正在保存画布编辑…")).not.toBeInTheDocument();
       const failedDraft = useCanvasStore.getState().drafts["second-card"];
@@ -696,16 +693,10 @@ describe("workspace media dimensions", () => {
       await waitFor(() => expect(client.isMutating()).toBe(0));
       expect(useCanvasStore.getState().drafts["image-card"]).toBeUndefined();
       expect(useCanvasStore.getState().drafts["second-card"]).toBe(failedDraft);
-      expect(useCanvasStore.getState().saveState).toBe("failed");
-      expect(submitted).toHaveLength(1);
-      expect(screen.getByTestId("second-card")).toHaveAttribute("data-position", "140,180");
-      await clickControl(screen.getByRole("button", { name: "finish move second-card" }));
-      const retriedDraft = useCanvasStore.getState().drafts["second-card"];
-      expect(retriedDraft).toEqual(failedDraft);
-      await waitFor(() => expect(useCanvasStore.getState().saveState).toBe("conflict"));
+      expect(useCanvasStore.getState().saveState).toBe("conflict");
       expect(submitted).toHaveLength(2);
+      expect(screen.getByTestId("second-card")).toHaveAttribute("data-position", "140,180");
       expect(submitted[1]?.[0]).toMatchObject({ itemId: "second-card", expectedVersion: 0, x: 140, y: 180 });
-      expect(useCanvasStore.getState().drafts["second-card"]).toBe(retriedDraft);
     } finally {
       finishSave?.();
       await waitFor(() => expect(client.isMutating()).toBe(0));

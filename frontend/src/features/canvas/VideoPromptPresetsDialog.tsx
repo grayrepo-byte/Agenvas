@@ -81,7 +81,7 @@ export function VideoPromptPresetsDialog({
   return (
     <Dialog
       title={t("video.presets.title")}
-      className="video-presets-dialog"
+      className="video-presets-dialog ui-dialog--picker"
       onClose={onClose}
       onSubmit={event => {
         event.preventDefault();

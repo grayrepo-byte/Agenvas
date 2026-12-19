@@ -25,20 +25,26 @@ export function SaveToLibraryButton({
   itemId,
   disabled = false,
   beforeOpen,
+  iconOnly = false,
 }: {
   projectId: string;
   itemId: string;
   disabled?: boolean;
   beforeOpen?: () => Promise<unknown>;
+  iconOnly?: boolean;
 }) {
   useLocale();
   const [open, setOpen] = useState(false);
   const [preparing, setPreparing] = useState(false);
+  const label = preparing ? t("library.save.savingText") : t("library.save.saveAction");
   return (
     <>
       <Button
         variant="ghost"
         type="button"
+        size={iconOnly ? "icon-xs" : "default"}
+        aria-label={iconOnly ? label : undefined}
+        title={iconOnly ? label : undefined}
         disabled={disabled || preparing}
         onClick={() => {
           setPreparing(true);
@@ -52,7 +58,7 @@ export function SaveToLibraryButton({
         }}
       >
         <BookmarkSimple size={17} />
-        {preparing ? t("library.save.savingText") : t("library.save.saveAction")}
+        {!iconOnly && label}
       </Button>
       {open ? <SaveWindow projectId={projectId} itemId={itemId} onClose={() => setOpen(false)} /> : null}
     </>

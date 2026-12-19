@@ -1809,8 +1809,20 @@ describe("ProjectWorkspacePage", () => {
     expect(screen.getByLabelText("所选卡片编辑区")).toBeInTheDocument();
     expect(screen.getByLabelText("文字生成提示词")).toBeInTheDocument();
     expect(await screen.findByText("text-model")).toBeInTheDocument();
+    const prompt = screen.getByLabelText("文字生成提示词");
+    if (prompt instanceof HTMLTextAreaElement) fireEvent.change(prompt, { target: { value: "保留运镜描述" } });
+    else {
+      prompt.textContent = "保留运镜描述";
+      fireEvent.input(prompt);
+    }
     fireEvent.click(screen.getByRole("button", { name: "编辑内容" }));
-    expect(screen.getByRole("textbox", { name: "内容" })).toHaveValue("直接在节点里写");
+    const editor = screen.getByRole("textbox", { name: "内容" });
+    expect(editor).toHaveValue("直接在节点里写");
+    expect(screen.queryByLabelText("所选卡片编辑区")).not.toBeInTheDocument();
+    fireEvent.keyDown(editor, { key: "Escape" });
+    const restored = await screen.findByLabelText("文字生成提示词");
+    if (restored instanceof HTMLTextAreaElement) expect(restored).toHaveValue("保留运镜描述");
+    else expect(restored).toHaveTextContent("保留运镜描述");
   });
 
   it("keeps one SSE connection across snapshots and invalidates auxiliary views after a gap", async () => {

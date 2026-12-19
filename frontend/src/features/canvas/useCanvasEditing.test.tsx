@@ -186,6 +186,68 @@ describe("canvas editing receipts over HTTP", () => {
     }
   });
 
+  it.each(["retry", "discard"] as const)("pauses a burst of gestures on failure until explicit %s", async action => {
+    const requests: CanvasEditRequest[] = [];
+    const pending = gate();
+    server.use(
+      http.post(URL, async ({ request }) => {
+        const input = (await request.json()) as CanvasEditRequest;
+        requests.push(input);
+        if (requests.length === 1) {
+          await pending.promise;
+          return HttpResponse.error();
+        }
+        const change = input.itemChanges![0]!;
+        return HttpResponse.json(response(input, [{ ...item, ...change, version: change.expectedVersion + 1 }]));
+      }),
+    );
+    const { wrapper, client } = setup();
+    const { result } = renderHook(
+      () => {
+        const editing = useCanvasEditing(PROJECT);
+        return { editing, layout: useCanvasLayoutSave(PROJECT, current => current, editing.execute) };
+      },
+      { wrapper },
+    );
+    act(() => {
+      for (const x of [100, 200, 300]) {
+        const patch = { x, groupId: "group" };
+        useCanvasStore.getState().updateDraft(item.id, patch);
+        result.current.layout.saveGesture({ item, patch });
+      }
+    });
+    await waitFor(() => expect(requests).toHaveLength(1));
+    const canReload = () => window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    expect(canReload()).toBe(false);
+    pending.release();
+    await waitFor(() => expect(result.current.layout.pausedBatches).toBe(3));
+    expect(requests).toHaveLength(1);
+    expect(canReload()).toBe(false);
+    expect(useCanvasStore.getState().drafts[item.id]).toMatchObject({ x: 300 });
+    if (action === "retry") {
+      await act(async () => result.current.layout.resumeAfterRetry(await result.current.editing.retry()));
+      await waitFor(() => expect(requests).toHaveLength(4));
+      await waitFor(() => expect(result.current.layout.isPending).toBe(false));
+      expect(requests[0]).toEqual(requests[1]);
+      expect(requests.slice(1).map(input => input.itemChanges?.[0])).toEqual(
+        [100, 200, 300].map((x, index) => expect.objectContaining({ x, expectedVersion: 3 + index, groupId: "group" })),
+      );
+      expect(client.getQueryData<Canvas>(["canvas", PROJECT])?.items[0]).toMatchObject({ version: 6, x: 300 });
+      expect(result.current.editing.canUndo).toBe(true);
+    } else {
+      act(() => {
+        result.current.editing.discardPending();
+        result.current.layout.discardFailed();
+      });
+      expect(requests).toHaveLength(1);
+      expect(result.current.editing.canUndo).toBe(false);
+    }
+    expect(result.current.layout.pausedBatches).toBe(0);
+    expect(canReload()).toBe(true);
+    expect(useCanvasStore.getState().drafts[item.id]).toBeUndefined();
+    expect(useCanvasStore.getState().saveState).toBe("saved");
+  });
+
   it("retries a grouped drop with frozen membership and position, then undoes both together", async () => {
     const requests: CanvasEditRequest[] = [];
     server.use(

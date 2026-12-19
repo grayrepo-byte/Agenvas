@@ -10,12 +10,15 @@ export function CanvasErrorNotice({
   title,
   message,
   onLocate,
+  dismissible = true,
   children,
 }: {
   error: Error | string;
   title: string;
   message: string;
   onLocate?: () => void;
+  /** Blocking failures must keep their only retry/discard controls reachable. */
+  dismissible?: boolean;
   children?: ReactNode;
 }) {
   useLocale();
@@ -32,15 +35,17 @@ export function CanvasErrorNotice({
             </Button>
           ) : null}
           {children}
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            type="button"
-            aria-label={t("canvas.feedback.dismiss")}
-            onClick={() => setDismissed(error)}
-          >
-            <X />
-          </Button>
+          {dismissible ? (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              type="button"
+              aria-label={t("canvas.feedback.dismiss")}
+              onClick={() => setDismissed(error)}
+            >
+              <X />
+            </Button>
+          ) : null}
         </div>
       </Notice>
     </div>

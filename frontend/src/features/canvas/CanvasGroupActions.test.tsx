@@ -117,6 +117,9 @@ describe("canvas group node", () => {
     const callbacks = renderGroup();
     await clickControl(await screen.findByRole("button", { name: t("canvas.group.collapse") }));
     expect(callbacks.onToggle).toHaveBeenCalledWith("group-1");
+    const backdrop = document.querySelector(".react-flow__viewport-portal .canvas-group-backdrop");
+    expect(backdrop).toHaveStyle({ left: "0px", top: "0px", width: "400px", height: "300px" });
+    expect(backdrop).toHaveAttribute("aria-hidden", "true");
     expect(screen.getByLabelText(t("canvas.group.memberCount", { count: 3 }))).toBeInTheDocument();
     const add = screen.getByRole("button", { name: t("canvas.group.addNode") });
     await clickControl(add);

@@ -114,6 +114,18 @@
   background: var(--ui-canvas-chrome);
   box-shadow: var(--ui-canvas-shadow);
 }
+/* Leave the bottom corner clear of a centered editor on small laptops.
+   Keep the two groups aligned, including while the prompt grows. */
+@media (max-width: 72rem) and (min-height: 36rem) {
+  .workspace-canvas:has(.workspace-media-editor) .canvas-viewport-dock {
+    display: grid;
+    grid-template-columns: auto auto auto;
+    justify-items: center;
+  }
+  .workspace-canvas:has(.workspace-media-editor) .canvas-viewport-dock > [data-slot="separator"] {
+    display: none;
+  }
+}
 .canvas-viewport-dock .canvas-zoom-value {
   min-width: 56px;
   padding-inline: 8px;
@@ -455,6 +467,10 @@
 .workspace-editor-content {
   position: relative;
 }
+/* Composite the grabbed node during the gesture, without retaining a layer for every card. */
+.workspace-shell .react-flow__node.dragging {
+  will-change: transform;
+}
 .workspace-shell .react-flow__node.dragging .artifact-canvas-card {
   box-shadow: var(--ui-canvas-shadow-raised);
 }
@@ -520,7 +536,7 @@
   .artifact-canvas-card.is-selected .media-card-empty > .ui-frame-corners::after {
     translate: -2px -2px;
   }
-  .workspace-shell .canvas-group {
+  .workspace-shell :is(.canvas-group, .canvas-group-backdrop) {
     transition:
       border-color var(--ui-duration) var(--ui-ease-standard),
       box-shadow var(--ui-duration) var(--ui-ease-standard);
@@ -691,4 +707,30 @@
   .workspace-header .workspace-project-name {
     font-size: var(--ui-text-md);
   }
+}
+
+.canvas-overlap-menu {
+  width: min(21rem, calc(100vw - 2 * var(--ui-canvas-gutter)));
+}
+.canvas-overlap-menu .canvas-overlap-icon {
+  color: var(--kind-ink, var(--ui-text-secondary));
+}
+.canvas-overlap-menu .media-version-thumbnail {
+  width: 2.75rem;
+  height: 2rem;
+}
+.canvas-overlap-preview,
+.canvas-overlap-kind,
+.canvas-overlap-number {
+  flex: none;
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-sm);
+}
+.canvas-overlap-kind {
+  margin-inline-start: auto;
+}
+.canvas-overlap-number {
+  min-width: 2ch;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
 }

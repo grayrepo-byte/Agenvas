@@ -106,7 +106,7 @@ describe("VideoPromptPresetList", () => {
     const before = Number.parseFloat(second.style.top);
     resize(first, 180);
     expect(Number.parseFloat(second.style.top)).toBeGreaterThan(before);
-    expect(first.style.height).not.toBe("104px");
+    expect(first.style.height).toBe("");
     fireEvent.scroll(list(), { target: { scrollTop: 100000 } });
     expect(within(list()).getByRole("button", { name: VIDEO_PROMPT_PRESETS.at(-1)!.copy.zh.name })).toBeInTheDocument();
   });
@@ -225,7 +225,7 @@ describe("VideoPromptPresetList", () => {
   });
 
   it("aligns the start of an oversized row so its title stays visible in short landscape dialogs", async () => {
-    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(80);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(64);
     const user = userEvent.setup();
     render(
       <>
