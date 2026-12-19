@@ -27,6 +27,7 @@
     "test:editor-feedback-layout": "node e2e/editor-feedback-browser.mjs",
     "test:prompt-inputs": "node e2e/text-prompt-inputs-browser.mjs",
     "test:canvas-editor-close": "node e2e/canvas-editing-browser.mjs --editor-close-only",
+    "test:canvas-node-search": "node e2e/canvas-editing-browser.mjs --node-search-only",
     "test:audio-node": "node e2e/audio-node-browser.mjs",
     "test:media-function-parameters": "node e2e/media-function-parameters-browser.mjs",
     "test:runninghub-node-picker": "node e2e/runninghub-node-picker-browser.mjs",

@@ -52,6 +52,7 @@ class ComicDramaMigrationPostgresIT {
         assertThat(flyway("73").migrate().migrationsExecuted).isEqualTo(4);
         assertThat(flyway("74").migrate().migrationsExecuted).isEqualTo(1);
         assertThat(flyway("75").migrate().migrationsExecuted).isEqualTo(1);
+        assertThat(flyway("76").migrate().migrationsExecuted).isEqualTo(1);
 
         try (var connection = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(),
                 POSTGRES.getPassword()); var query = connection.createStatement()) {

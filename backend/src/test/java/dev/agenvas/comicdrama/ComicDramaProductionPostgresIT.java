@@ -731,8 +731,10 @@ class ComicDramaProductionPostgresIT {
         var selected = List.of(full.lookOptions().getFirst().source());
         production.command(owner, project, UUID.randomUUID(), portraitApproval(project, pending, selected));
         coordinator.advanceOne();
-        var created = characters.save(owner, project, UUID.randomUUID(), new SaveCharacter(UUID.randomUUID(), 0,
+        characters.save(owner, project, UUID.randomUUID(), new SaveCharacter(UUID.randomUUID(), 0,
                 new CharacterContent("林汐", "手工设定", List.of(), null)));
+        // Compare persisted profiles on both sides. PostgreSQL rounds the JVM clock to microseconds.
+        var created = characters.profiles(owner, project).getFirst();
         worker.submitOnce("production-mock");
         var result = finishSteps(project);
         assertThat(result.status()).isEqualTo(Status.AWAITING_APPROVAL);
