@@ -1,12 +1,10 @@
-import { Background, useStoreApi } from "@xyflow/react";
+import { Background, BackgroundVariant, useStoreApi } from "@xyflow/react";
 import { memo, useEffect, useRef } from "react";
 import { STATIC_FEEDBACK_QUERY } from "../../shared/ui/pressFeedback";
 import { CANVAS_POINTER_THRESHOLD } from "./canvasInteraction";
+import { DEFAULT_CANVAS_DISPLAY_PREFERENCES, type CanvasDisplayPreferences } from "./useCanvasDisplayPreferences";
 
-const DOT_GAP = 32;
 const DOT_SIZE = 1.6;
-// 补偿 React Flow 的平铺偏移，让基础网点的圆心与视口变换原点对齐。
-const DOT_OFFSET = (DOT_SIZE - DOT_GAP) / 2;
 const POINTER_RADIUS = 112;
 const POINTER_LIFT = 3;
 const RIPPLE_RADIUS = 192;
@@ -88,12 +86,18 @@ function paintPointerDots(
   }
 }
 
-export const CanvasDotBackground = memo(function CanvasDotBackground() {
+export const CanvasDotBackground = memo(function CanvasDotBackground({
+  background = DEFAULT_CANVAS_DISPLAY_PREFERENCES.background,
+  spacing = DEFAULT_CANVAS_DISPLAY_PREFERENCES.spacing,
+  dotFeedback = DEFAULT_CANVAS_DISPLAY_PREFERENCES.dotFeedback,
+}: Partial<Pick<CanvasDisplayPreferences, "background" | "spacing" | "dotFeedback">>) {
+  const interactive = background === "dots" && dotFeedback;
   const store = useStoreApi();
   const backgroundRef = useRef<HTMLDivElement>(null);
   const patchRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
+    if (!interactive) return;
     const background = backgroundRef.current;
     const patch = patchRef.current;
     const flow = background?.parentElement;
@@ -163,7 +167,7 @@ export const CanvasDotBackground = memo(function CanvasDotBackground() {
       context.setTransform(scale, 0, 0, scale, 0, 0);
       paintPointerDots(
         context,
-        { origin: { x: flowX - left, y: flowY - top }, gap: DOT_GAP * zoom, radius: (DOT_SIZE * zoom) / 2 },
+        { origin: { x: flowX - left, y: flowY - top }, gap: spacing * zoom, radius: (DOT_SIZE * zoom) / 2 },
         { x: x - left, y: y - top },
         progress === null ? smoothStep(strength) : 1 - progress * progress,
         palette,
@@ -248,12 +252,21 @@ export const CanvasDotBackground = memo(function CanvasDotBackground() {
       unsubscribe();
       reset();
     };
-  }, [store]);
+  }, [store, interactive, spacing]);
 
+  if (background === "plain") return null;
+  // Keep the static pattern and local pointer effect on the same world-space origin.
+  const offset = ((background === "dots" ? DOT_SIZE : 0) - spacing) / 2;
   return (
-    <div aria-hidden="true" className="canvas-dot-background" ref={backgroundRef}>
-      <Background color="var(--ui-canvas-dot)" gap={DOT_GAP} size={DOT_SIZE} offset={DOT_OFFSET} />
-      <canvas hidden ref={patchRef} className="canvas-dot-pointer" />
+    <div aria-hidden="true" data-pattern={background} className="canvas-dot-background" ref={backgroundRef}>
+      <Background
+        variant={background === "grid" ? BackgroundVariant.Lines : BackgroundVariant.Dots}
+        color={background === "grid" ? "color-mix(in srgb, var(--ui-text) 8%, transparent)" : "var(--ui-canvas-dot)"}
+        gap={spacing}
+        size={DOT_SIZE}
+        offset={offset}
+      />
+      {interactive ? <canvas hidden ref={patchRef} className="canvas-dot-pointer" /> : null}
     </div>
   );
 });

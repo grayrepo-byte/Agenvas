@@ -181,6 +181,24 @@ function installPreview() {
 }
 
 describe("project characters", () => {
+  it("only offers the directory when the card and project have no characters", async () => {
+    setLocale("zh");
+    mountBindings({ characters: [], bindings: [] });
+    await screen.findByText(/当前项目还没有角色/);
+    expect(screen.getByRole("button", { name: "管理项目角色" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "解除全部角色关联" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "预览实际草稿变化" })).not.toBeInTheDocument();
+    expect(screen.queryByText("清空全部角色关联后的贡献处理")).not.toBeInTheDocument();
+  });
+
+  it("lets a previously bound card choose contribution handling after unlinking", async () => {
+    setLocale("zh");
+    mountBindings({ characters: [profile], bindings: [binding()] });
+    await userEvent.click(await screen.findByRole("button", { name: "解除全部角色关联" }));
+    expect(screen.getByRole("combobox", { name: "清空全部角色关联后的贡献处理" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "预览实际草稿变化" })).toBeEnabled();
+  });
+
   it("keeps a nested manager preview from saving or previewing its parent's dirty draft", async () => {
     setLocale("zh");
     const bindingPreviews = installPreview();

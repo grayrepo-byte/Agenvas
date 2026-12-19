@@ -279,11 +279,21 @@ export function CharacterBindingsDialog({
       setPrepared(null);
     });
   }
+  // Keep archived and unresolved bindings actionable even when the directory is empty.
+  const emptyDirectory =
+    index.isSuccess &&
+    !characters.length &&
+    !binding?.snapshots.length &&
+    !selections.length &&
+    !prepared &&
+    !unconfirmed;
   const stale = binding && characterBindingStale(binding, characters);
   return (
     <Dialog
+      className="ui-dialog--picker"
+      compact={emptyDirectory}
       title={t("character.bindingsTitle")}
-      description={t("character.bindingsDescription")}
+      description={emptyDirectory ? undefined : t("character.bindingsDescription")}
       busy={busy}
       onClose={onClose}
       onSubmit={event => {
@@ -291,24 +301,27 @@ export function CharacterBindingsDialog({
         void preview();
       }}
       footer={
-        <>
-          <Button type="submit" variant="outline" disabled={busy || unconfirmed || readOnly || !index.isSuccess}>
-            {t("character.previewApply")}
-          </Button>
-          <Button
-            type="button"
-            disabled={busy || readOnly || !prepared || (!previewCurrent && !unconfirmed)}
-            onClick={() => {
-              void apply();
-            }}
-          >
-            {t("character.applyDraft")}
-          </Button>
-        </>
+        emptyDirectory ? undefined : (
+          <>
+            <Button type="submit" variant="outline" disabled={busy || unconfirmed || readOnly || !index.isSuccess}>
+              {t("character.previewApply")}
+            </Button>
+            <Button
+              type="button"
+              disabled={busy || readOnly || !prepared || (!previewCurrent && !unconfirmed)}
+              onClick={() => {
+                void apply();
+              }}
+            >
+              {t("character.applyDraft")}
+            </Button>
+          </>
+        )
       }
     >
       <fieldset className="flex min-w-0 flex-col gap-4" disabled={busy || unconfirmed}>
-        <Button type="button" variant="outline" onClick={() => setManagerOpen(true)}>
+        {emptyDirectory ? <p className="text-sm text-muted-foreground">{t("character.empty")}</p> : null}
+        <Button type="button" variant={emptyDirectory ? "default" : "outline"} onClick={() => setManagerOpen(true)}>
           {t("character.manage")}
         </Button>
         {index.isPending ? <LoadingState compact label={t("common.loading")} /> : null}
@@ -371,14 +384,14 @@ export function CharacterBindingsDialog({
             </Button>
           </FieldSet>
         ) : null}
-        {!characters.some(profile => !profile.archived) && index.isSuccess ? (
+        {!emptyDirectory && !characters.some(profile => !profile.archived) && index.isSuccess ? (
           <Empty>
             <EmptyHeader>
               <EmptyDescription>{t("character.empty")}</EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : null}
-        <FieldGroup>
+        <FieldGroup className="empty:hidden">
           {characters.map(profile => {
             const selection = selections.find(entry => entry.characterId === profile.id);
             const update = (changes: Partial<CharacterBindingSelection>) =>
@@ -480,25 +493,29 @@ export function CharacterBindingsDialog({
             );
           })}
         </FieldGroup>
-        <Field>
-          <FieldLabel htmlFor={`${id}-clear`}>{t("character.removalMode")}</FieldLabel>
-          <Select
-            id={`${id}-clear`}
-            value={clearMode}
-            disabled={readOnly || selections.length > 0}
-            onChange={event => {
-              setClearMode(event.target.value as PreviewCharacterBindings["clearMode"]);
-              setPrepared(null);
-            }}
-          >
-            <option value={CHARACTER_CLEAR_MODES.KEEP_INPUTS}>{t("character.keepInputs")}</option>
-            <option value={CHARACTER_CLEAR_MODES.REMOVE_OWNED}>{t("character.removeOwned")}</option>
-          </Select>
-          <FieldDescription>{t("character.removalHint")}</FieldDescription>
-        </Field>
-        <Button type="button" variant="ghost" disabled={readOnly} onClick={() => changeSelections([])}>
-          {t("character.unlinkAll")}
-        </Button>
+        {binding?.snapshots.length && !selections.length ? (
+          <Field>
+            <FieldLabel htmlFor={`${id}-clear`}>{t("character.removalMode")}</FieldLabel>
+            <Select
+              id={`${id}-clear`}
+              value={clearMode}
+              disabled={readOnly || selections.length > 0}
+              onChange={event => {
+                setClearMode(event.target.value as PreviewCharacterBindings["clearMode"]);
+                setPrepared(null);
+              }}
+            >
+              <option value={CHARACTER_CLEAR_MODES.KEEP_INPUTS}>{t("character.keepInputs")}</option>
+              <option value={CHARACTER_CLEAR_MODES.REMOVE_OWNED}>{t("character.removeOwned")}</option>
+            </Select>
+            <FieldDescription>{t("character.removalHint")}</FieldDescription>
+          </Field>
+        ) : null}
+        {selections.length ? (
+          <Button type="button" variant="ghost" disabled={readOnly} onClick={() => changeSelections([])}>
+            {t("character.unlinkAll")}
+          </Button>
+        ) : null}
         {readOnly ? (
           <Alert>
             <AlertDescription>{t("media.editor.editingLocked")}</AlertDescription>

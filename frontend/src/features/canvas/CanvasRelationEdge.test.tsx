@@ -1,7 +1,11 @@
-import { Position, type EdgeProps } from "@xyflow/react";
-import { act, render } from "@testing-library/react";
+import { ReactFlowProvider, Position, type EdgeProps } from "@xyflow/react";
+import { act, render as renderElement } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { CanvasRelationEdge, type CanvasDisplayEdge } from "./CanvasRelationEdge";
+
+function render(element: React.ReactElement) {
+  return renderElement(element, { wrapper: ReactFlowProvider });
+}
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -117,4 +121,52 @@ it("removes the native animation when the system switches to reduced motion, ret
     listeners.forEach(notify => notify());
   });
   expect(container.querySelector("animateMotion")).not.toBeNull();
+});
+
+it.each([false, true])("routes a reverse edge between unequal cards, reversed heights %s", reverse => {
+  const sourceHeight = reverse ? 160 : 240;
+  const targetHeight = reverse ? 240 : 160;
+  const props: EdgeProps<CanvasDisplayEdge> = {
+    id: "stacked",
+    source: "a",
+    target: "b",
+    sourceX: 350,
+    targetX: 20,
+    sourceY: reverse ? 380 : 120,
+    targetY: reverse ? 120 : 380,
+    sourcePosition: Position.Right,
+    targetPosition: Position.Left,
+    data: { connectionFlowEnabled: true },
+  };
+  const { container } = renderElement(
+    <ReactFlowProvider
+      initialNodes={[
+        {
+          id: "a",
+          position: { x: 0, y: 0 },
+          data: {},
+          width: 330,
+          height: sourceHeight,
+          measured: { width: 330, height: sourceHeight },
+        },
+        {
+          id: "b",
+          position: { x: 0, y: 0 },
+          data: {},
+          width: 330,
+          height: targetHeight,
+          measured: { width: 330, height: targetHeight },
+        },
+      ]}
+    >
+      <svg>
+        <CanvasRelationEdge {...props} />
+      </svg>
+    </ReactFlowProvider>,
+  );
+  const path = container.querySelector(".react-flow__edge-path")!.getAttribute("d")!;
+  // The gap runs from y=240 to y=300, with the lower title in its bottom half.
+  expect(path).toMatch(/,255L [^,]+,255/);
+  expect(container.querySelector(".react-flow__edge-interaction")).toHaveAttribute("d", path);
+  expect(container.querySelector("animateMotion")).toHaveAttribute("path", path);
 });

@@ -31,7 +31,7 @@ import "./MediaVersionPicker.css";
 const MIN_SELECTABLE_VERSION_COUNT = 1;
 const FIRST_NODE_VERSION_NO = 1;
 /** A failed thumbnail keeps its reserved space and does not hide the version's identity. */
-function VersionThumbnail({
+export function MediaVersionThumbnail({
   projectId,
   assetId,
   kind,
@@ -187,7 +187,7 @@ export function MediaVersionPicker({ projectId, item }: { projectId: string; ite
                     createdAt={version.createdAt}
                     disabled={select.isPending}
                     preview={
-                      <VersionThumbnail
+                      <MediaVersionThumbnail
                         projectId={projectId}
                         assetId={readContentText(version.content, "assetId")}
                         kind={artifact.kind}

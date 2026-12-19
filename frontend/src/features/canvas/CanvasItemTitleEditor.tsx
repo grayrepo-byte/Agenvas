@@ -146,7 +146,7 @@ export function CanvasItemTitleEditor({
   const inputWidth = Math.min(Math.max(draft.length + 2, MIN_INPUT_CHARS), MAX_INPUT_CHARS);
 
   return (
-    <span className="artifact-card-title-editor nodrag nowheel nopan">
+    <span className={`artifact-card-title-editor nowheel nopan${editing ? " nodrag" : ""}`}>
       {editing ? (
         <>
           <Input
@@ -178,7 +178,7 @@ export function CanvasItemTitleEditor({
           variant="ghost"
           ripple={false}
           type="button"
-          className="artifact-card-caption nodrag nowheel nopan"
+          className="artifact-card-caption nowheel nopan"
           aria-label={t("canvas.title.renameLabel", { "0": kindLabel, "1": displayTitle })}
           title={t("canvas.title.editHint")}
           onClick={event => {

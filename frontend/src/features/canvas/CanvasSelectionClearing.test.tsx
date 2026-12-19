@@ -1128,7 +1128,7 @@ describe("node editor centering", () => {
     nodeMouseGesture("mouseMove", node, 40);
     nodeMouseGesture("mouseUp", node, 40);
     await waitFor(() => expect(saves).toHaveLength(1));
-    expect(saves[0]).toEqual([expect.objectContaining({ itemId: "image-card", x: 36, y: 0 })]);
+    expect(saves[0]).toEqual([expect.objectContaining({ itemId: "image-card", x: 40, y: 0 })]);
     expect(focusProbe.center).toHaveBeenCalledOnce();
   });
 
@@ -1219,11 +1219,103 @@ function observeLayoutSaves(fail = false, baseItems = items) {
 }
 
 describe("node click and drag gestures", () => {
+  it.each(["keyup", "blur"] as const)("saves a keyboard repeat as one edit on %s, keeping selection", async end => {
+    const batches = observeLayoutSaves();
+    await renderInteractiveFlow();
+    const node = nodeElement("image-card");
+    act(() => useCanvasStore.getState().setSelectedIds(["image-card"]));
+    await waitFor(() => expect(node).toHaveClass("selected"));
+    fireEvent.keyDown(node, { key: "ArrowRight" });
+    fireEvent.keyDown(node, { key: "ArrowRight", repeat: true });
+    fireEvent.keyDown(node, { key: "ArrowRight", repeat: true, shiftKey: true });
+    expect(useCanvasStore.getState().drafts["image-card"]).toMatchObject({ x: 30, y: 0 });
+    expect(batches).toHaveLength(0);
+    if (end === "keyup") fireEvent.keyUp(node, { key: "ArrowRight" });
+    else fireEvent.blur(window);
+    await waitFor(() => expect(useCanvasStore.getState().drafts["image-card"]).toBeUndefined());
+    expect(batches).toEqual([[expect.objectContaining({ itemId: "image-card", x: 30, y: 0 })]]);
+    expect(selectedIds()).toEqual(["image-card"]);
+  });
+
+  it("preserves the whole grip displacement when a fast drag produces just one move", async () => {
+    const saves = observeLayoutSaves();
+    await renderInteractiveFlow();
+    const node = nodeElement("image-card");
+    nodeMouseGesture("mouseDown", node, 0);
+    nodeMouseGesture("mouseMove", node, 85);
+    expect(useCanvasStore.getState().drafts["image-card"]).toMatchObject({ x: 85, y: 0 });
+    nodeMouseGesture("mouseUp", node, 85);
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(saves[0]).toEqual([expect.objectContaining({ itemId: "image-card", x: 85, y: 0 })]);
+    expect(selectedIds()).toEqual([]);
+  });
+
+  it("reuses untouched card projections between drag samples", async () => {
+    observeLayoutSaves();
+    await renderInteractiveFlow();
+    const original = flowProps.nodes?.find(candidate => candidate.id === "text-card");
+    const node = nodeElement("image-card");
+    nodeMouseGesture("mouseDown", node, 0);
+    nodeMouseGesture("mouseMove", node, CANVAS_POINTER_THRESHOLD + 1);
+    nodeMouseGesture("mouseMove", node, 20);
+    const previous = flowProps.nodes?.find(candidate => candidate.id === "text-card");
+    expect(previous?.data).toBe(original?.data);
+    nodeMouseGesture("mouseMove", node, 40);
+    const next = flowProps.nodes?.find(candidate => candidate.id === "text-card");
+    nodeMouseGesture("mouseUp", node, 40);
+    await waitFor(() => expect(useCanvasStore.getState().saveState).toBe("saved"));
+    expect(next).toBe(previous);
+  });
+
+  it("keeps the dropped card accessible and switches to a covered card without another layout save", async () => {
+    server.use(
+      http.get("/api/v1/settings/llm", () => HttpResponse.json({ providers: [] })),
+      http.get("/api/v1/settings/diagnostics", () => HttpResponse.json({})),
+      http.get("/api/v1/projects/project-1/artifacts/middle-id/text-generations", () => HttpResponse.json([])),
+    );
+    const saves = observeLayoutSaves();
+    await renderInteractiveFlow();
+    const image = nodeElement("image-card");
+    const text = nodeElement("middle-card");
+    expect(Number(image.style.zIndex)).toBeLessThan(Number(text.style.zIndex));
+    nodeMouseGesture("mouseDown", image, 0);
+    nodeMouseGesture("mouseMove", image, CANVAS_POINTER_THRESHOLD + 1);
+    nodeMouseGesture("mouseMove", image, 400);
+    expect(Number(image.style.zIndex)).toBeGreaterThan(Number(text.style.zIndex));
+    nodeMouseGesture("mouseUp", image, 400);
+    await waitFor(() => expect(saves).toHaveLength(1));
+    await waitFor(() => expect(useCanvasStore.getState().saveState).toBe("saved"));
+    expect(saves[0]?.[0]).toMatchObject({ x: 400, zIndex: 0 });
+    expect(Number(image.style.zIndex)).toBeGreaterThan(Number(text.style.zIndex));
+    expect(selectedIds()).toEqual([]);
+    fireEvent.click(image);
+    const trigger = await screen.findByRole("button", { name: "切换重叠节点（2）" });
+    await userEvent.click(trigger);
+    expect(screen.getAllByRole("menuitemradio")).toHaveLength(2);
+    await userEvent.click(screen.getByRole("menuitemradio", { name: /脚本/ }));
+    expect(selectedIds()).toEqual(["middle-card"]);
+    expect(Number(text.style.zIndex)).toBeGreaterThan(Number(image.style.zIndex));
+    await waitFor(() => expect(text).toHaveFocus());
+    expect(saves).toHaveLength(1);
+  });
+
+  it("lifts just a selected card and shows no switcher for isolated cards", async () => {
+    await renderInteractiveFlow();
+    const image = nodeElement("image-card");
+    const text = nodeElement("text-card");
+    fireEvent.click(image);
+    expect(Number(image.style.zIndex)).toBeGreaterThan(Number(text.style.zIndex));
+    expect(screen.queryByRole("button", { name: /切换重叠节点/ })).toBeNull();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(Number(image.style.zIndex)).toBeLessThan(Number(text.style.zIndex));
+  });
+
   it.each([
-    ["text-card", ".content-card-body", 836],
-    ["middle-card", ".content-card-empty", 436],
-    ["middle-card", ".content-card-empty svg", 436],
-  ] as const)("drags an unlocked text node from the blank surface %s %s and saves once", async (id, selector, x) => {
+    ["text-card", ".content-card-body", 840],
+    ["text-card", ".content-card-text", 840],
+    ["middle-card", ".content-card-empty", 440],
+    ["middle-card", ".content-card-empty svg", 440],
+  ] as const)("drags an unlocked text node from its reading surface %s %s and saves once", async (id, selector, x) => {
     const saves = observeLayoutSaves();
     await renderInteractiveFlow();
     const target = nodeElement(id).querySelector<HTMLElement>(selector);
@@ -1235,21 +1327,6 @@ describe("node click and drag gestures", () => {
     await waitFor(() => expect(saves).toHaveLength(1));
     expect(saves[0]).toEqual([expect.objectContaining({ itemId: id, x, y: 0 })]);
     await waitFor(() => expect(useCanvasStore.getState().saveState).toBe("saved"));
-  });
-
-  it("preserves native text selection instead of moving the node from its real text", async () => {
-    const saves = observeLayoutSaves();
-    await renderInteractiveFlow();
-    const node = nodeElement("text-card");
-    const text = node.querySelector<HTMLElement>(".content-card-text");
-    if (!text) throw new Error("Missing text selection surface");
-    const before = node.style.transform;
-    nodeMouseGesture("mouseDown", text, 0);
-    nodeMouseGesture("mouseMove", text, 40);
-    nodeMouseGesture("mouseUp", text, 40);
-    expect(node.style.transform).toBe(before);
-    expect(saves).toHaveLength(0);
-    expect(useCanvasStore.getState().drafts).toEqual({});
   });
 
   it("preserves editing gestures inside the text editor instead of moving the node", async () => {
@@ -1308,7 +1385,7 @@ describe("node click and drag gestures", () => {
       nodeMouseGesture("mouseMove", target, 40);
       nodeMouseGesture("mouseUp", target, 40);
       await waitFor(() => expect(saves).toHaveLength(1));
-      expect(saves[0]).toEqual([expect.objectContaining({ itemId: "image-card", x: 36, y: 0 })]);
+      expect(saves[0]).toEqual([expect.objectContaining({ itemId: "image-card", x: 40, y: 0 })]);
     },
   );
 
@@ -1333,7 +1410,7 @@ describe("node click and drag gestures", () => {
     expect(node.querySelector(".artifact-canvas-card")).not.toHaveClass("is-selected");
     expect(screen.queryByLabelText("所选卡片编辑区")).not.toBeInTheDocument();
     await waitFor(() => expect(saves).toHaveLength(1));
-    expect(saves[0]).toEqual([expect.objectContaining({ itemId: "image-card", expectedVersion: 3, x: 36, y: 0 })]);
+    expect(saves[0]).toEqual([expect.objectContaining({ itemId: "image-card", expectedVersion: 3, x: 40, y: 0 })]);
     await waitFor(() => expect(useCanvasStore.getState().saveState).toBe("saved"));
     expect(focusProbe.center).not.toHaveBeenCalled();
     fireEvent.click(node);
@@ -1376,8 +1453,8 @@ describe("node click and drag gestures", () => {
     expect(selectedIds()).toEqual([]);
     await waitFor(() => expect(saves).toHaveLength(1));
     expect(saves[0]).toEqual([
-      expect.objectContaining({ itemId: "image-card", x: 36, y: 0 }),
-      expect.objectContaining({ itemId: "middle-card", x: 436, y: 0 }),
+      expect.objectContaining({ itemId: "image-card", x: 40, y: 0 }),
+      expect.objectContaining({ itemId: "middle-card", x: 440, y: 0 }),
     ]);
   });
 
@@ -1393,7 +1470,7 @@ describe("node click and drag gestures", () => {
     expect(selectedIds()).toEqual([]);
     expect(node.querySelector(".artifact-canvas-card")).not.toHaveClass("is-selected");
     expect(screen.queryByLabelText("所选卡片编辑区")).not.toBeInTheDocument();
-    expect(useCanvasStore.getState().drafts["image-card"]).toMatchObject({ x: 36, y: 0 });
+    expect(useCanvasStore.getState().drafts["image-card"]).toMatchObject({ x: 40, y: 0 });
   });
 });
 

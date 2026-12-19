@@ -34,6 +34,7 @@ export function MediaStylePicker({
       (!category || style.categoryKey === category) &&
       `${style.name} ${style.category}`.toLocaleLowerCase().includes(needle),
   );
+  const emptyCatalog = styles.isSuccess && !available.length;
   const choose = (styleId: string | null) => {
     onSelect(styleId);
     onClose();
@@ -42,44 +43,52 @@ export function MediaStylePicker({
     <Dialog
       title={t("styles.choose")}
       description={t("styles.pickerHint")}
-      className="media-style-picker"
+      className={
+        emptyCatalog
+          ? "media-style-picker media-style-picker--empty ui-dialog--picker"
+          : "media-style-picker ui-dialog--picker"
+      }
       onClose={onClose}
       onSubmit={event => event.preventDefault()}
     >
       <div className="media-style-picker-controls">
-        <Field>
-          <FieldLabel htmlFor="media-style-search">{t("styles.search")}</FieldLabel>
-          <Input
-            id="media-style-search"
-            type="search"
-            value={search}
-            placeholder={t("styles.searchPlaceholder")}
-            onChange={event => setSearch(event.target.value)}
-          />
-        </Field>
-        <Field className="media-style-category-filter">
-          <FieldLabel htmlFor="media-style-category">{t("styles.category")}</FieldLabel>
-          <Select id="media-style-category" value={category} onChange={event => setCategory(event.target.value)}>
-            <option value="">{t("styles.allCategories")}</option>
-            {categories.map(([key, label]) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        {!emptyCatalog ? (
+          <>
+            <Field>
+              <FieldLabel htmlFor="media-style-search">{t("styles.search")}</FieldLabel>
+              <Input
+                id="media-style-search"
+                type="search"
+                value={search}
+                placeholder={t("styles.searchPlaceholder")}
+                onChange={event => setSearch(event.target.value)}
+              />
+            </Field>
+            <Field className="media-style-category-filter">
+              <FieldLabel htmlFor="media-style-category">{t("styles.category")}</FieldLabel>
+              <Select id="media-style-category" value={category} onChange={event => setCategory(event.target.value)}>
+                <option value="">{t("styles.allCategories")}</option>
+                {categories.map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </>
+        ) : null}
+        <Button
+          type="button"
+          variant={selected ? "outline" : "secondary"}
+          className="media-style-none"
+          aria-pressed={!selected}
+          onClick={() => choose(null)}
+        >
+          <PaintBrush data-icon="inline-start" />
+          {t("styles.none")}
+          {!selected ? <Check data-icon="inline-end" /> : null}
+        </Button>
       </div>
-      <Button
-        type="button"
-        variant={selected ? "outline" : "secondary"}
-        className="media-style-none"
-        aria-pressed={!selected}
-        onClick={() => choose(null)}
-      >
-        <PaintBrush data-icon="inline-start" />
-        {t("styles.none")}
-        {!selected ? <Check data-icon="inline-end" /> : null}
-      </Button>
       {styles.isPending ? <LoadingState compact label={t("styles.loading")} /> : null}
       {styles.error ? (
         <Notice tone="danger" title={t("styles.loadFailed")}>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export type CanvasTool = "select" | "hand";
 // Keep click tolerance and drag activation aligned: no displacement should fall between them.
@@ -67,4 +67,39 @@ export function useCanvasInteraction() {
     };
   }, []);
   return { tool, setTool, spaceHeld, selecting: tool === "select" && !spaceHeld };
+}
+
+type Point = { x: number; y: number };
+type DragEventPosition = Pick<MouseEvent, "clientX" | "clientY"> | Pick<TouchEvent, "touches">;
+
+function dragPoint(event: DragEventPosition) {
+  const pointer = "touches" in event ? event.touches[0] : event;
+  return pointer ? { x: pointer.clientX, y: pointer.clientY } : null;
+}
+
+/** React Flow measures from the first move beyond its click tolerance. On fast
+ * gestures that first sample can be dozens of pixels from the original grip.
+ * Replay it in canvas units for previews, group hit testing and persistence. */
+export function useCanvasDragOrigin() {
+  const press = useRef<Point | null>(null);
+  const offset = useRef<Point | null>(null);
+  const remember = useCallback((event: DragEventPosition) => {
+    press.current = dragPoint(event);
+  }, []);
+  const start = useCallback((event: DragEventPosition, zoom: number) => {
+    const pointer = dragPoint(event);
+    const origin = press.current;
+    press.current = null;
+    offset.current =
+      origin && pointer && zoom > 0 ? { x: (pointer.x - origin.x) / zoom, y: (pointer.y - origin.y) / zoom } : null;
+    return Boolean(offset.current);
+  }, []);
+  const position = useCallback((point: Point) => {
+    const delta = offset.current;
+    return delta ? { x: point.x + delta.x, y: point.y + delta.y } : point;
+  }, []);
+  const finish = useCallback(() => {
+    offset.current = null;
+  }, []);
+  return { remember, start, position, finish };
 }

@@ -266,12 +266,18 @@ try {
   // The image/video edges overlap on this synthetic layout. Focus the exact edge,
   // then use its native Enter/Backspace keyboard path instead of an ambiguous hit.
   await page(id => document.querySelector(`.react-flow__edge[data-id="canvas-connection:${id}"]`).focus(), edge.id);
+  // Let the closing popover finish restoring focus. A subsequent selection
+  // must win, even when the former trigger is still mounted.
+  await waitFor(() => !document.querySelector(".canvas-prompt-inputs"));
+  assert.equal(await page(() => document.activeElement?.getAttribute("data-id")), "canvas-connection:" + edge.id);
   await key("Enter", "Enter");
   await key("Backspace", "Backspace");
   await waitFor(
     id => !window.__agenvasCanvasEditingFixture.evidence().connections.some(edge => edge.id === id),
     edge.id,
   );
+  assert.equal((await evidence()).connections.length, 3, "Only the focused relation is removed");
+  assert.equal(await page(() => document.querySelectorAll(".react-flow__node-canvasCard").length), 5);
   await click(`${card(2)} .artifact-card-title-icon`);
   await named("公共提示词 · 1");
   await waitFor(

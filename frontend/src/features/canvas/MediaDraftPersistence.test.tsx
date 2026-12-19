@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { useState } from "react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Artifact, MediaDraft, MediaSettings, SaveMediaDraftRequest } from "../../shared/api/client";
 import { server } from "../../test/server";
 import { klingProfiles } from "../../test/klingProfiles";
@@ -341,6 +341,80 @@ describe("media draft persistence boundaries", () => {
       await closeAndSettle(client);
     }
   });
+
+  it.each([false, true])(
+    "preserves accepted versions and text when leaving during a local upload (last file fails: %s)",
+    async failLast => {
+      const { state, client } = renderDraft();
+      const pending = delayedResponse();
+      const intercepted = globalThis.fetch;
+      let uploads = 0;
+      let versions = 0;
+      const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        if (input === `/api/v1/projects/${PROJECT_ID}/assets`) {
+          uploads++;
+          if (uploads === 2) {
+            await pending.ready;
+            if (failLast)
+              return HttpResponse.json(
+                { code: "UPLOAD_FAILED", title: "Failed", detail: "Synthetic file rejected", retryable: false },
+                { status: 400 },
+              );
+          }
+          return HttpResponse.json({ id: "asset-" + uploads, mediaKind: "IMAGE" }, { status: 201 });
+        }
+        return intercepted(input, init);
+      });
+      server.use(
+        http.post(`/api/v1/projects/${PROJECT_ID}/artifacts`, () =>
+          HttpResponse.json({
+            ...artifact,
+            id: "source-" + ++versions,
+            resourceDefaultVersionId: "version-" + versions,
+          }),
+        ),
+        http.put(DRAFT_URL, async ({ request }) => {
+          const input = (await request.json()) as SaveMediaDraftRequest;
+          if (input.expectedVersion !== state.draft.version) return conflict();
+          state.draft = savedDraft(input);
+          return HttpResponse.json(state.draft);
+        }),
+      );
+      try {
+        const prompt = await screen.findByRole("textbox", { name: "图片提示词" });
+        fireEvent.change(screen.getByLabelText("选择本地图片"), {
+          target: { files: ["a.png", "b.png"].map(name => new File(["synthetic"], name, { type: "image/png" })) },
+        });
+        await waitFor(() => expect(uploads).toBe(2));
+        expect(screen.getByText("2 / 2")).toBeVisible();
+        prompt.textContent = "等图时继续修改镜头";
+        fireEvent.input(prompt);
+        fireEvent.click(screen.getByRole("button", { name: "关闭测试编辑区" }));
+        pending.release();
+        if (failLast) {
+          await waitFor(() => expect(useCanvasStore.getState().mediaDraftRecoveries[RECOVERY_KEY]?.saving).toBe(false));
+          const recovery = useCanvasStore.getState().mediaDraftRecoveries[RECOVERY_KEY];
+          expect(recovery?.request).toMatchObject({
+            prompt: "等图时继续修改镜头",
+            mediaInputs: [{ versionId: "version-1" }],
+          });
+          expect(recovery?.error?.message).toContain("上传引用图片失败");
+          expect(uploads).toBe(2);
+          expect(versions).toBe(1);
+          return;
+        }
+        await waitFor(() => expect(versions).toBe(2));
+        await waitFor(() =>
+          expect(state.draft.mediaInputs.map(input => input.versionId)).toEqual(["version-1", "version-2"]),
+        );
+        expect(state.draft.prompt).toBe("等图时继续修改镜头");
+        expect(uploads).toBe(2);
+      } finally {
+        fetchSpy.mockRestore();
+        await closeAndSettle(client, pending.release);
+      }
+    },
+  );
 
   it("waits for a pending resource commit before closing subsequent edits with its new CAS", async () => {
     const { state, client } = renderDraft();

@@ -17,6 +17,7 @@ import { flushCanvasEditors } from "./canvasEditingGuards";
 
 export const CANVAS_EDIT_ITEM_LIMIT = 100;
 const COPY_OFFSET = 32;
+const EMPTY_PROJECTION = projectCanvasGroups([], []);
 type Copy = NonNullable<CanvasEditRequest["copies"]>[number];
 type Clipboard = {
   items: (Omit<Copy, "targetItemId" | "groupId"> & { sourceGroupId: string | null })[];
@@ -52,19 +53,21 @@ export function useCanvasOrganization({
   const drafts = useCanvasStore(state => state.drafts);
   const projection = useMemo(
     () =>
-      projectCanvasGroups(
-        groups,
-        items.map(item => {
-          const draft = drafts[item.id];
-          return {
-            id: item.id,
-            groupId: draft?.groupId !== undefined ? draft.groupId : item.groupId,
-            x: draft?.x ?? item.x,
-            y: draft?.y ?? item.y,
-            ...effectiveNodeSize(item),
-          };
-        }),
-      ),
+      !groups.length
+        ? EMPTY_PROJECTION
+        : projectCanvasGroups(
+            groups,
+            items.map(item => {
+              const draft = drafts[item.id];
+              return {
+                id: item.id,
+                groupId: draft?.groupId !== undefined ? draft.groupId : item.groupId,
+                x: draft?.x ?? item.x,
+                y: draft?.y ?? item.y,
+                ...effectiveNodeSize(item),
+              };
+            }),
+          ),
     [groups, items, drafts, effectiveNodeSize],
   );
   const selectedItems = useMemo(() => {

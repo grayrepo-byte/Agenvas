@@ -114,7 +114,7 @@ describe("TextGenerationEditor", () => {
     await screen.findByText("qwen-text");
     const prompt = screen.getByRole("textbox", { name: "文字生成提示词" });
     await user.type(prompt, "第一张卡片的未提交想法");
-    expect(prompt).toHaveAccessibleDescription("提示词仅保留在当前页面会话中；刷新或退出登录后清空。");
+    expect(prompt).toHaveAccessibleDescription("提示词在刷新或退出登录后清空");
     view.unmount();
     view = renderEditor(artifact, "canvas-2", client);
     expect(screen.getByRole("textbox")).toHaveValue("");

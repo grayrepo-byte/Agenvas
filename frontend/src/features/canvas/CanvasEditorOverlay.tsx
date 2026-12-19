@@ -61,6 +61,15 @@ export function CanvasEditorOverlay({ children }: { children: ReactNode }) {
       const obstacles = controls
         .map(control => control.getBoundingClientRect())
         .filter(rect => rect.width && rect.height);
+      // Most edits already fit. Avoid allocating and scanning alternate positions on every keystroke.
+      if (
+        !obstacles.some(
+          rect => x < rect.right && x + button.width > rect.left && y < rect.bottom && y + button.height > rect.top,
+        )
+      ) {
+        close.style.translate = `${x - naturalX}px ${y - naturalY}px`;
+        return;
+      }
       const columns = [
         x,
         ...obstacles.flatMap(rect => [rect.left - VIEWPORT_MARGIN - button.width, rect.right + VIEWPORT_MARGIN]),

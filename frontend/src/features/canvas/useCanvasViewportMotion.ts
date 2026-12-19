@@ -3,17 +3,12 @@ import type { FitViewOptions, ReactFlowInstance } from "@xyflow/react";
 import { canvasViewportMotionOptions } from "./canvasViewportMotion";
 
 type FitOptions = Omit<FitViewOptions, "nodes" | "duration" | "ease" | "interpolate"> & { nodes?: { id: string }[] };
-type FlowViewport = Pick<
-  ReactFlowInstance,
-  "getViewport" | "setViewport" | "setCenter" | "zoomIn" | "zoomOut" | "zoomTo"
-> & {
+type FlowViewport = Pick<ReactFlowInstance, "getViewport" | "setViewport" | "setCenter" | "zoomTo"> & {
   fitView: (options?: FitOptions) => Promise<boolean>;
 };
 export type CanvasViewportNavigation = {
-  center: (x: number, y: number, zoom: number) => void;
+  center: (x: number, y: number, zoom: number, intent?: "focus" | "zoom") => void;
   fit: (options: FitOptions) => void;
-  zoomIn: () => void;
-  zoomOut: () => void;
   zoomTo: (zoom: number) => void;
   cancel: () => void;
 };
@@ -25,10 +20,15 @@ export type CanvasViewportNavigation = {
 export function useCanvasViewportMotion(
   flow: RefObject<FlowViewport | null>,
   canvas: RefObject<HTMLElement | null>,
+  animate = true,
 ): CanvasViewportNavigation {
   const active = useRef(false);
   const expiry = useRef<number | null>(null);
   const navigation = useMemo<CanvasViewportNavigation>(() => {
+    function motionOptions(...args: Parameters<typeof canvasViewportMotionOptions>) {
+      const options = canvasViewportMotionOptions(...args);
+      return animate ? options : { ...options, duration: 0 };
+    }
     function clear() {
       if (expiry.current !== null) window.clearTimeout(expiry.current);
       expiry.current = null;
@@ -48,41 +48,29 @@ export function useCanvasViewportMotion(
     }
     return {
       cancel,
-      center(x, y, zoom) {
+      center(x, y, zoom, intent = "focus") {
         const instance = flow.current;
         if (!instance) return;
         const bounds = canvas.current?.querySelector(".react-flow")?.getBoundingClientRect();
         const from = instance.getViewport();
         const to = bounds ? { x: bounds.width / 2 - x * zoom, y: bounds.height / 2 - y * zoom, zoom } : undefined;
-        const motion = canvasViewportMotionOptions("focus", from, to);
+        const motion = intent === "zoom" ? motionOptions("zoom") : motionOptions("focus", from, to);
         start(motion.duration ?? 0, () => instance.setCenter(x, y, { zoom, ...motion }));
       },
       fit(options) {
         const instance = flow.current;
         if (!instance) return;
-        const motion = canvasViewportMotionOptions("overview");
+        const motion = motionOptions("overview");
         start(motion.duration ?? 0, () => instance.fitView({ ...options, ...motion }));
-      },
-      zoomIn() {
-        const instance = flow.current;
-        if (!instance) return;
-        const motion = canvasViewportMotionOptions("zoom");
-        start(motion.duration ?? 0, () => instance.zoomIn(motion));
-      },
-      zoomOut() {
-        const instance = flow.current;
-        if (!instance) return;
-        const motion = canvasViewportMotionOptions("zoom");
-        start(motion.duration ?? 0, () => instance.zoomOut(motion));
       },
       zoomTo(zoom) {
         const instance = flow.current;
         if (!instance) return;
-        const motion = canvasViewportMotionOptions("zoom");
+        const motion = motionOptions("zoom");
         start(motion.duration ?? 0, () => instance.zoomTo(zoom, motion));
       },
     };
-  }, [flow, canvas]);
+  }, [flow, canvas, animate]);
   useEffect(() => {
     const preference = window.matchMedia?.("(prefers-reduced-motion: reduce)");
     const changed = () => {

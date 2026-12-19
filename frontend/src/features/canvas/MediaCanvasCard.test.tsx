@@ -39,6 +39,7 @@ vi.mock("./DirectorWorkbench", () => ({
 // React Flow positions the toolbar; this component test exercises its actual controls and media state.
 vi.mock("@xyflow/react", () => ({
   Position: { Top: "top" },
+  useStore: () => 1,
   NodeToolbar: ({
     children,
     isVisible,
@@ -412,8 +413,22 @@ describe("MediaCanvasCard", () => {
       const view = showCard(shown);
       expect(screen.getByRole("button", { name: "裁剪音频" })).toBeDisabled();
       act(() => view.setItem({ ...itemFor(shown), selectedVersionId: null, selectedVersion: null }));
-      expect(screen.getByRole("button", { name: "裁剪音频" })).toBeDisabled();
+      expect(screen.queryByRole("button", { name: "裁剪音频" })).not.toBeInTheDocument();
     });
+  });
+
+  it("keeps draft actions available without presenting result tools on an empty video", () => {
+    const video: Artifact = {
+      ...artifact,
+      kind: "VIDEO",
+      resourceDefaultVersion: null,
+      resourceDefaultVersionId: null,
+    };
+    showCard(video);
+    expect(screen.getByRole("button", { name: "编辑草稿" })).toBeEnabled();
+    for (const name of ["视频高清", "深度提取", "编辑"]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
   });
 
   describe("video tools", () => {

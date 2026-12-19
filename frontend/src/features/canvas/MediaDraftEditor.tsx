@@ -1,5 +1,11 @@
 import { createClientId } from "../../shared/lib/clientId";
 import { Popover as PopoverPrimitive } from "radix-ui";
+import {
+  Popover as ParameterPopover,
+  PopoverTrigger,
+  PopoverContent,
+  PopoverAnchor,
+} from "../../shared/ui/primitives/popover";
 import { ToggleGroup, ToggleGroupItem } from "../../shared/ui/primitives/toggle-group";
 import { FieldSet, FieldLegend } from "../../shared/ui/primitives/field";
 import { Switch } from "../../shared/ui/primitives/switch";
@@ -9,7 +15,10 @@ import {
   CaretDown,
   Check,
   Coins,
-  Cube,
+  CheckCircle,
+  ImageSquare,
+  SquaresFour,
+  Users,
   MagicWand,
   MusicNotes,
   PaintBrush,
@@ -128,6 +137,7 @@ import {
   planMediaCapabilityChange,
   type MediaDraftFields as DraftFields,
 } from "./mediaDraftCapability";
+import { MediaReferenceStrip } from "./MediaReferenceStrip";
 import { PromptMentionEditor, referenceThumbnailKind, type PromptReference } from "./PromptMentionEditor";
 import { promptForMediaInputs, removePromptReferences } from "./mediaPrompt";
 import { getMediaStyleLabels, mediaStylesQueryOptions } from "../../shared/mediaStyles";
@@ -266,10 +276,6 @@ function MediaReferenceThumbnail({
   role,
   busy,
   reorderable,
-  onMove,
-  onDragStart,
-  onDragEnd,
-  onDrop,
   onRemove,
 }: {
   index: number;
@@ -280,10 +286,6 @@ function MediaReferenceThumbnail({
   connected: boolean;
   busy: boolean;
   reorderable: boolean;
-  onMove: (delta: -1 | 1) => void;
-  onDragStart: () => void;
-  onDragEnd: () => void;
-  onDrop: () => void;
   onRemove: () => void;
 }) {
   useLocale();
@@ -295,25 +297,7 @@ function MediaReferenceThumbnail({
       aria-label={t("media.editor.inputLabel", { "0": accessibleLabel, "1": index + 1 })}
       data-reorderable={reorderable ? "true" : undefined}
       {...(reorderable ? { tabIndex: 0, "aria-keyshortcuts": "ArrowLeft ArrowRight" } : {})}
-      onPointerDown={event => {
-        if (!reorderable || event.button !== 0 || (event.target instanceof Element && event.target.closest("button")))
-          return;
-        onDragStart();
-      }}
-      onPointerUp={event => {
-        if (!reorderable || event.button !== 0 || (event.target instanceof Element && event.target.closest("button")))
-          return;
-        onDrop();
-        onDragEnd();
-      }}
-      onPointerCancel={onDragEnd}
-      onKeyDown={event => {
-        if (!reorderable || event.target !== event.currentTarget) return;
-        if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-          event.preventDefault();
-          onMove(event.key === "ArrowLeft" ? -1 : 1);
-        }
-      }}
+      title={accessibleLabel}
     >
       <MediaThumbnail kind={referenceThumbnailKind(role)} src={thumbnailUrl} />
       <span className="media-draft-reference-index" aria-hidden="true">
@@ -351,6 +335,15 @@ function ReferenceChoiceThumbnail({
     <span className="media-draft-reference-option-thumbnail">
       <MediaThumbnail kind={kind} src={src} loading="lazy" />
     </span>
+  );
+}
+
+function FixedImageParameter({ label, value }: { label: string; value: string }) {
+  return (
+    <p className="media-draft-fixed-image-setting">
+      <strong>{label}</strong>
+      <span>{value}</span>
+    </p>
   );
 }
 
@@ -421,7 +414,6 @@ export function MediaDraftEditor({
     enabled: !isAudio && (stylePickerOpen || Boolean(fields?.styleId)),
   });
   const [failedRemovalVersionId, setFailedRemovalVersionId] = useState<string | null>(null);
-  const draggedReferenceIndex = useRef<number | null>(null);
   const runScope = `${artifact.projectId}:${canvasItemId}:${artifact.id}`;
   const runIntent = useCanvasStore(state => state.mediaRunIntents[runScope]);
   const runKey = ["direct-media-generation", artifact.projectId, canvasItemId, artifact.id] as const;
@@ -445,11 +437,16 @@ export function MediaDraftEditor({
     popoverRef.current = element;
     if (element) queueMicrotask(() => element.querySelector<HTMLElement>("[aria-checked=true]")?.focus());
   }, []);
+  const parameterTrigger = useRef<HTMLButtonElement>(null);
+  // Changing aspect ratio resizes the node and moves its toolbar. Keep the
+  // current targets under the pointer until the user dismisses this panel.
+  const parameterAnchor = useRef<{ getBoundingClientRect: () => DOMRect } | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const uploadedKinds = useRef(new Map<string, "IMAGE" | "AUDIO" | "VIDEO">());
   const uploadProgress = useRef(new Map<File, UploadProgress>());
-  const [uploading, setUploading] = useState(false);
+  const [uploadBatch, setUploadBatch] = useState<{ index: number; total: number } | null>(null);
+  const uploading = uploadBatch !== null;
   const [failedUploads, setFailedUploads] = useState<File[]>([]);
   const [uploadError, setUploadError] = useState<Error | null>(null);
   const [workflowPickerFieldKey, setWorkflowPickerFieldKey] = useState<string | null>(null);
@@ -536,8 +533,11 @@ export function MediaDraftEditor({
       const anchor = referencePickerAnchorRef.current;
       const picker = popoverRef.current;
       if (!anchor || !picker) return;
-      const space = anchor.getBoundingClientRect().top - REFERENCE_PICKER_GAP_PX - PICKER_VIEWPORT_MARGIN_PX;
-      if (space > 0) anchor.style.setProperty("--media-reference-picker-space", `${space}px`);
+      const header = anchor.closest(".workspace-shell")?.querySelector(".workspace-header");
+      const safeTop = (header?.getBoundingClientRect().bottom ?? 0) + PICKER_VIEWPORT_MARGIN_PX;
+      const space = anchor.getBoundingClientRect().top - REFERENCE_PICKER_GAP_PX - safeTop;
+      // With a very short anchor, shift the picker down so results remain usable.
+      anchor.style.setProperty("--media-reference-picker-space", `${Math.max(248, space)}px`);
       // Fixed menus escape the scrolling editor; clamp the menu itself when its
       // preferred upward position would leave the viewport. Keep the editor anchored.
       picker.style.translate = "";
@@ -546,9 +546,9 @@ export function MediaDraftEditor({
         PICKER_VIEWPORT_MARGIN_PX,
         Math.min(bounds.left, window.innerWidth - PICKER_VIEWPORT_MARGIN_PX - bounds.width),
       );
-      const top = Math.max(
-        PICKER_VIEWPORT_MARGIN_PX,
-        Math.min(bounds.top, window.innerHeight - PICKER_VIEWPORT_MARGIN_PX - bounds.height),
+      const top = Math.min(
+        window.innerHeight - PICKER_VIEWPORT_MARGIN_PX - bounds.height,
+        Math.max(bounds.top, safeTop),
       );
       picker.style.translate = `${left - bounds.left}px ${top - bounds.top}px`;
     }
@@ -563,7 +563,7 @@ export function MediaDraftEditor({
   }, [popover]);
 
   useEffect(() => {
-    if (!popover || popover === "models" || popover === "modes") return;
+    if (!popover || popover === "models" || popover === "modes" || popover === "parameters") return;
     const firstControl = popoverRef.current?.querySelector<HTMLElement>(
       popover === "voices" ? "input[type=search]" : "[aria-checked='true'], button, select, input",
     );
@@ -771,7 +771,6 @@ export function MediaDraftEditor({
     setCameraPresetsOpen(false);
     setTemplateOpen(false);
     setSubmissionTipOpen(false);
-    draggedReferenceIndex.current = null;
   }, [editorReadOnly]);
 
   const cancel = useMutation({
@@ -1010,12 +1009,18 @@ export function MediaDraftEditor({
   });
   const effectiveMode =
     artifact.kind === "VIDEO" ? (fields.videoInputMode ?? chosenCapability?.defaultVideoInputMode ?? null) : null;
+  const canReorder =
+    !editorReadOnly &&
+    effectiveMode !== "START_END" &&
+    !removeConnectedInput.isPending &&
+    !commitAssetReferences.isPending;
   const selectedReferences = fields.mediaInputs.map(input => ({
     input,
     choice: imageChoices.find(choice => choice.id === input.versionId),
   }));
   const promptReferences: PromptReference[] = selectedReferences.map(({ input, choice }, index) => ({
     ...input,
+    ...(choice ? { description: choice.label } : {}),
     label:
       input.role === "START_FRAME"
         ? "Start Frame"
@@ -1037,6 +1042,10 @@ export function MediaDraftEditor({
   const videoCount = fields.mediaInputs.filter(input => input.role === "VIDEO_REFERENCE").length;
   const imageCount = fields.mediaInputs.length - audioCount - videoCount;
   const mediaCapacity = imageCapacity + audioCapacity + videoCapacity;
+  // Never hide previously attached references after a model change: they may
+  // need removal before the draft can be submitted.
+  const showReferencePanel =
+    !settings.isSuccess || !chosenCapability || Boolean(workflow) || mediaCapacity > 0 || fields.mediaInputs.length > 0;
   const referenceLimitReached =
     fields.mediaInputs.length >= MAX_MEDIA_INPUTS ||
     (imageCount >= imageCapacity && audioCount >= audioCapacity && videoCount >= videoCapacity);
@@ -1045,6 +1054,7 @@ export function MediaDraftEditor({
   const endFrame = fields.mediaInputs.find(input => input.role === "END_FRAME");
   const audioSpeaker = fields.parameters.speaker ?? chosenCapability?.settings.defaultParameters?.speaker ?? "";
   const selectedVoice = VOICES.find(voice => voice.id === audioSpeaker);
+  const voiceLabel = selectedVoice ? getVoiceDisplayName(selectedVoice) : t("media.editor.voiceLibrary");
   const audioMixValid = imageCount === 0 || (audioCount === 0 && !audioSpeaker);
   const withinCapacity =
     fields.mediaInputs.length <= MAX_MEDIA_INPUTS &&
@@ -1084,6 +1094,8 @@ export function MediaDraftEditor({
   const supportedImageAspectRatios = chosenCapability?.supportedImageAspectRatios ?? ["AUTO"];
   const supportedImageResolutions = chosenCapability?.supportedImageResolutions ?? ["1K"];
   const supportedImageQualities = chosenCapability?.supportedImageQualities ?? [];
+  const fixedRatio = supportedImageAspectRatios.length === 1;
+  const fixedResolution = supportedImageResolutions.length === 1;
   const imageParametersSupported =
     artifact.kind !== "IMAGE" ||
     (Boolean(chosenCapability) &&
@@ -1311,6 +1323,14 @@ export function MediaDraftEditor({
       : chosenCapability?.settings.quality
         ? t("media.editor.qualityLabel", { "0": QUALITY_LABELS[chosenCapability.settings.quality] })
         : t("media.editor.defaultQuality");
+  const defaultQuality =
+    artifact.kind === "IMAGE" ? !supportedImageQualities.length : !chosenCapability?.settings.quality;
+  const durationPrefix = artifact.kind === "VIDEO" ? t("media.editor.durationPrefix", { "0": duration ?? "—" }) : "";
+  const countSuffix =
+    artifact.kind === "IMAGE" ? t("media.editor.imageCountSuffix", { "0": imageParameters.generationCount }) : "";
+  const parameterSummary = isAudio
+    ? t("media.editor.audioControls")
+    : `${durationPrefix}${dimensionLabel} · ${qualityLabel}${countSuffix}`;
   const historyError = imageHistories.find(history => history.error)?.error;
   const normalizedAssetSearch = assetSearch.trim().toLocaleLowerCase();
   const workflowMediaFields = evaluatedWorkflow?.activeFields.filter(isWorkflowMediaField) ?? [];
@@ -1345,8 +1365,9 @@ export function MediaDraftEditor({
   const filteredImageChoices = normalizedAssetSearch
     ? pickerChoices.filter(choice => choice.label.toLocaleLowerCase().includes(normalizedAssetSearch))
     : pickerChoices;
-  const remainingAssetCapacity = Math.max(0, mediaCapacity - fields.mediaInputs.length);
-  const saveLabel = removeConnectedInput.isPending
+  const remainingAssetCapacity = Math.max(0, Math.min(mediaCapacity, MAX_MEDIA_INPUTS) - fields.mediaInputs.length);
+  const ModelIcon = artifact.kind === "IMAGE" ? ImageSquare : isAudio ? MusicNotes : VideoCamera;
+  const pendingStatus = removeConnectedInput.isPending
     ? t("media.editor.removingInput")
     : failedRemovalVersionId
       ? t("media.editor.removeInputFailed")
@@ -1358,8 +1379,11 @@ export function MediaDraftEditor({
             ? error
               ? t("media.editor.saveFailed")
               : t("media.editor.unsaved")
-            : t("common.saved");
+            : null;
   const currentFields = fields;
+  // All candidates see the same pending batch. Build it once, even in large libraries.
+  const plannedInputs =
+    popover === "assetReferences" && !workflow ? fieldsWithReferences(assetSelection).mediaInputs : fields.mediaInputs;
 
   // The shared add entry assigns by media type; existing thumbnails target their named slot.
   function workflowTargetField(kind: Artifact["kind"] | undefined) {
@@ -1654,39 +1678,50 @@ export function MediaDraftEditor({
       setFailedUploads([]);
       return;
     }
-    setUploading(true);
+    // The editor can unmount before the final upload resolves. Its close-save must
+    // include the accepted versions as well as edits made while waiting.
+    const finishWrite = session.beginBusinessWrite();
     setUploadError(null);
     const successfulVersions: string[] = [];
     const failures: File[] = [];
     let firstFailure: Error | null = null;
-    for (const file of files) {
-      const audio = isAudioFile(file);
-      try {
-        const uploadedArtifact = await uploadReferenceArtifact(
-          file,
-          isVideoFile(file) ? "VIDEO" : audio ? "AUDIO" : "IMAGE",
-        );
-        if (!uploadedArtifact.resourceDefaultVersionId) {
-          throw new Error(t("media.editor.uploadedVersionUnavailable", { "0": file.name }));
+    try {
+      for (const [index, file] of files.entries()) {
+        setUploadBatch({ index: index + 1, total: files.length });
+        const audio = isAudioFile(file);
+        try {
+          const uploadedArtifact = await uploadReferenceArtifact(
+            file,
+            isVideoFile(file) ? "VIDEO" : audio ? "AUDIO" : "IMAGE",
+          );
+          if (!uploadedArtifact.resourceDefaultVersionId) {
+            throw new Error(t("media.editor.uploadedVersionUnavailable", { "0": file.name }));
+          }
+          uploadedKinds.current.set(
+            uploadedArtifact.resourceDefaultVersionId,
+            uploadedArtifact.kind === "VIDEO" ? "VIDEO" : uploadedArtifact.kind === "AUDIO" ? "AUDIO" : "IMAGE",
+          );
+          successfulVersions.push(uploadedArtifact.resourceDefaultVersionId);
+          uploadProgress.current.delete(file);
+        } catch (failure) {
+          failures.push(file);
+          firstFailure ??= failure instanceof Error ? failure : new Error(t("api.errors.imageUploadFailed"));
         }
-        uploadedKinds.current.set(
-          uploadedArtifact.resourceDefaultVersionId,
-          uploadedArtifact.kind === "VIDEO" ? "VIDEO" : uploadedArtifact.kind === "AUDIO" ? "AUDIO" : "IMAGE",
-        );
-        successfulVersions.push(uploadedArtifact.resourceDefaultVersionId);
-        uploadProgress.current.delete(file);
-      } catch (failure) {
-        failures.push(file);
-        firstFailure ??= failure instanceof Error ? failure : new Error(t("api.errors.imageUploadFailed"));
       }
+      if (successfulVersions.length) {
+        appendReferences(successfulVersions, session.getLatest().fields ?? currentFields);
+        await queryClient.invalidateQueries({ queryKey: ["artifacts", artifact.projectId] });
+      }
+    } catch (error) {
+      firstFailure ??= error instanceof Error ? error : new Error(t("api.errors.imageUploadFailed"));
+    } finally {
+      setFailedUploads(failures);
+      setUploadError(firstFailure);
+      setUploadBatch(null);
+      finishWrite(
+        firstFailure ? new Error(t("media.editor.referenceUploadFailed", { "0": firstFailure.message })) : null,
+      );
     }
-    if (successfulVersions.length) {
-      appendReferences(successfulVersions, session.getLatest().fields ?? currentFields);
-      await queryClient.invalidateQueries({ queryKey: ["artifacts", artifact.projectId] });
-    }
-    setFailedUploads(failures);
-    setUploadError(firstFailure);
-    setUploading(false);
   }
 
   function handleUploadSelection(event: FormEvent<HTMLInputElement>) {
@@ -1734,9 +1769,8 @@ export function MediaDraftEditor({
   }
 
   function moveReferenceTo(index: number, target: number) {
-    if (session.isReadOnly()) return;
-    if (target < 0 || target >= currentFields.mediaInputs.length || index === target || effectiveMode === "START_END")
-      return;
+    if (!canReorder || session.isReadOnly()) return;
+    if (index < 0 || target < 0 || target >= currentFields.mediaInputs.length || index === target) return;
     const next = [...currentFields.mediaInputs];
     const [moving] = next.splice(index, 1);
     if (!moving) return;
@@ -1799,12 +1833,12 @@ export function MediaDraftEditor({
     <div
       className="media-draft-editor"
       aria-label={t("media.editor.title")}
-      data-reference-panel={
-        !settings.isSuccess ||
-        !chosenCapability ||
-        Boolean(workflow) ||
-        imageCapacity + audioCapacity + videoCapacity > 0 ||
-        fields.mediaInputs.length > 0
+      data-kind={artifact.kind}
+      data-reference-panel={showReferencePanel}
+      // Use the source text instead of wrapped rows so widening the prompt cannot toggle this back.
+      data-long-prompt={fields.prompt.length >= 200 || fields.prompt.split("\n", 6).length === 6}
+      data-reference-count={
+        !workflow && showReferencePanel && !promptInputsError ? selectedReferences.length : undefined
       }
     >
       {stylePickerOpen ? (
@@ -1815,7 +1849,18 @@ export function MediaDraftEditor({
         />
       ) : null}
       {cameraPresetsOpen && artifact.kind === "VIDEO" && promptEnabled ? (
-        <Suspense fallback={<CanvasLoadingState compact label={t("common.loading")} />}>
+        <Suspense
+          fallback={
+            <Dialog
+              compact
+              title={t("video.presets.title")}
+              onClose={() => setCameraPresetsOpen(false)}
+              onSubmit={event => event.preventDefault()}
+            >
+              <CanvasLoadingState compact label={t("common.loading")} />
+            </Dialog>
+          }
+        >
           <VideoPromptPresetsDialog
             prompt={displayedPrompt}
             maxLength={promptField?.maxLength ?? MAX_PROMPT_LENGTH}
@@ -1866,122 +1911,237 @@ export function MediaDraftEditor({
       ) : null}
       <fieldset className="media-draft-controls" disabled={editorReadOnly}>
         <div className="media-draft-header">
-          <strong className="studio-editor-title">{t("canvas.studio.input")}</strong>
-          {artifact.kind === "VIDEO" && promptEnabled ? (
-            <Button
-              variant="ghost"
-              className="media-draft-tab"
-              type="button"
-              disabled={cameraPresetsBusy || editorReadOnly || submitting}
-              onClick={() => {
-                setPopover(null);
-                setReferenceSourcesOpen(false);
-                setCameraPresetsOpen(true);
-              }}
-            >
-              <Camera data-icon="inline-start" aria-hidden="true" />
-              {t("video.presets.entry")}
-            </Button>
-          ) : null}
-          {artifact.kind === "VIDEO" && promptEnabled ? (
-            <Button
-              variant="ghost"
-              className="media-draft-tab"
-              type="button"
-              title={
-                encodeOptimizationPrompt(displayedPrompt, displayedPrompt === fields.prompt ? fields.mentions : []) ===
-                null
-                  ? t("video.optimize.referenceInvalid")
-                  : undefined
-              }
-              disabled={
-                cameraPresetsBusy ||
-                editorReadOnly ||
-                submitting ||
-                !displayedPrompt.trim() ||
-                encodeOptimizationPrompt(displayedPrompt, displayedPrompt === fields.prompt ? fields.mentions : []) ===
-                  null
-              }
-              onClick={() => {
-                const mentions = displayedPrompt === fields.prompt ? fields.mentions : [];
-                const encoded = encodeOptimizationPrompt(displayedPrompt, mentions);
-                if (encoded === null) return;
-                setPopover(null);
-                setReferenceSourcesOpen(false);
-                setOptimizationSource({
-                  prompt: encoded,
-                  mentions,
-                  fingerprint: JSON.stringify(session.getLatest().fields),
-                });
-              }}
-            >
-              <MagicWand data-icon="inline-start" />
-              {t("video.optimize.title")}
-            </Button>
-          ) : null}
-          <Button
-            variant="ghost"
-            className="media-draft-tab"
-            type="button"
-            disabled={characterBusy || templateBusy || libraryBusy || submitting}
-            onClick={() => {
-              setPopover(null);
-              setReferenceSourcesOpen(false);
-              setCharacterOpen(true);
+          <DropdownMenu
+            open={popover === "models"}
+            onOpenChange={open => {
+              if (!editorReadOnly && !libraryBusy) setPopover(open ? "models" : null);
             }}
+            modal={false}
           >
-            {t("character.bindingsTitle")}
-          </Button>
-          {artifact.kind === "IMAGE" || artifact.kind === "VIDEO" ? (
+            <div className="media-draft-popover-anchor media-draft-model-anchor">
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  className="media-draft-toolbar-button media-draft-model-trigger"
+                  type="button"
+                  disabled={editorReadOnly}
+                  title={chosenCapability?.name}
+                  aria-label={t("media.editor.chooseModel")}
+                  aria-haspopup="menu"
+                  aria-expanded={popover === "models"}
+                  aria-controls={`${id}-models`}
+                  onPointerDown={event => {
+                    triggerRef.current = event.currentTarget;
+                  }}
+                >
+                  <ModelIcon size={16} weight="duotone" aria-hidden />
+                  <span>
+                    {settings.isPending
+                      ? t("models.loading")
+                      : settings.error
+                        ? t("models.loadFailed")
+                        : ((chosenCapability
+                            ? `${chosenCapability.name}${chosenCapability.settings.outputFormat === "gif" ? " · GIF" : ""}`
+                            : undefined) ??
+                          (fields.capabilityId
+                            ? t("media.editor.modelUnavailable")
+                            : t("media.editor.defaultNotConfigured")))}
+                  </span>
+                  <CaretDown size={12} />
+                </Button>
+              </DropdownMenuTrigger>
+              {popover === "models" ? (
+                <DropdownMenuContent
+                  aria-labelledby={undefined}
+                  side="top"
+                  align="start"
+                  onEscapeKeyDown={event => event.stopPropagation()}
+                  className="media-draft-popover media-draft-models"
+                  collisionPadding={12}
+                  ref={focusModelMenu}
+                  id={`${id}-models`}
+                  role="menu"
+                  aria-label={t("media.editor.model")}
+                >
+                  <DropdownMenuGroup>
+                    <p className="media-draft-popover-title">
+                      {artifact.kind === "IMAGE"
+                        ? t("media.editor.imageModel")
+                        : isAudio
+                          ? t("media.editor.audioModel")
+                          : t("media.editor.videoModel")}
+                    </p>
+                    {availableCapabilities.map(capability => (
+                      <DropdownMenuItem
+                        variant="rich"
+                        className="media-draft-model-option"
+                        role="menuitemradio"
+                        aria-checked={chosenCapability?.id === capability.id}
+                        key={capability.id}
+                        onSelect={event => {
+                          event.preventDefault();
+                          chooseCapability(capability.id);
+                        }}
+                      >
+                        <OptionContent
+                          {...mediaModelDetails(capability, capability.connectionName)}
+                          title={capability.name}
+                          note={capability.mock ? t("media.editor.mock") : undefined}
+                        />
+                        {chosenCapability?.id === capability.id ? <Check size={16} /> : null}
+                      </DropdownMenuItem>
+                    ))}
+                    {settings.isPending ? (
+                      <CanvasLoadingState compact label={t("media.editor.availableModelsLoading")} />
+                    ) : null}
+                    {settings.error ? (
+                      <div role="alert">
+                        {t("media.editor.modelsFailed")}
+                        <Button
+                          variant="ghost"
+                          className="media-draft-text-action"
+                          onClick={() => void settings.refetch()}
+                          type="button"
+                        >
+                          {t("media.editor.retryModels")}
+                        </Button>
+                      </div>
+                    ) : null}
+                    {settings.isSuccess && !availableCapabilities.length ? (
+                      <p>{t("media.editor.noModelsHint")}</p>
+                    ) : null}
+                  </DropdownMenuGroup>
+                </DropdownMenuContent>
+              ) : null}
+            </div>
+          </DropdownMenu>
+          <div className="media-draft-actions">
+            {artifact.kind === "VIDEO" && promptEnabled ? (
+              <Button
+                variant="ghost"
+                className="media-draft-tab"
+                type="button"
+                disabled={cameraPresetsBusy || editorReadOnly || submitting}
+                onClick={() => {
+                  setPopover(null);
+                  setReferenceSourcesOpen(false);
+                  setCameraPresetsOpen(true);
+                }}
+              >
+                <Camera data-icon="inline-start" aria-hidden="true" />
+                {t("video.presets.entry")}
+              </Button>
+            ) : null}
+            {artifact.kind === "VIDEO" && promptEnabled ? (
+              <Button
+                variant="ghost"
+                className="media-draft-tab"
+                type="button"
+                title={
+                  encodeOptimizationPrompt(
+                    displayedPrompt,
+                    displayedPrompt === fields.prompt ? fields.mentions : [],
+                  ) === null
+                    ? t("video.optimize.referenceInvalid")
+                    : undefined
+                }
+                disabled={
+                  cameraPresetsBusy ||
+                  editorReadOnly ||
+                  submitting ||
+                  !displayedPrompt.trim() ||
+                  encodeOptimizationPrompt(
+                    displayedPrompt,
+                    displayedPrompt === fields.prompt ? fields.mentions : [],
+                  ) === null
+                }
+                onClick={() => {
+                  const mentions = displayedPrompt === fields.prompt ? fields.mentions : [];
+                  const encoded = encodeOptimizationPrompt(displayedPrompt, mentions);
+                  if (encoded === null) return;
+                  setPopover(null);
+                  setReferenceSourcesOpen(false);
+                  setOptimizationSource({
+                    prompt: encoded,
+                    mentions,
+                    fingerprint: JSON.stringify(session.getLatest().fields),
+                  });
+                }}
+              >
+                <MagicWand data-icon="inline-start" />
+                {t("video.optimize.title")}
+              </Button>
+            ) : null}
             <Button
               variant="ghost"
               className="media-draft-tab"
               type="button"
-              disabled={
-                !promptEnabled ||
-                templateBusy ||
-                save.isPending ||
-                submitting ||
-                commitAssetReferences.isPending ||
-                removeConnectedInput.isPending ||
-                libraryBusy ||
-                Boolean(error)
-              }
+              disabled={characterBusy || templateBusy || libraryBusy || submitting}
               onClick={() => {
                 setPopover(null);
                 setReferenceSourcesOpen(false);
-                setTemplateOpen(true);
+                setCharacterOpen(true);
               }}
             >
-              {t("templates.entry")}
+              <Users aria-hidden />
+              {t("character.bindingsTitle")}
             </Button>
-          ) : null}
-          {linkedPromptInputs ? (
-            <PromptInputPreview inputs={linkedPromptInputs} combinedPrompt={composeLinkedPrompt(localPromptPreview)} />
-          ) : null}
-          {isAudio && onOpenAgentConversation ? (
-            <Button
-              variant="ghost"
-              className="media-draft-tab"
-              type="button"
-              onClick={onOpenAgentConversation}
-              disabled={openingAgentConversation}
-              title={t("media.editor.openAudioAgent")}
-            >
-              {openingAgentConversation ? t("media.editor.opening") : t("media.editor.agentConversation")}
-            </Button>
-          ) : null}
-          {!fullyDeclaredInputs && isAudio ? (
-            <AudioPromptTools
-              projectId={artifact.projectId}
-              canvasItemId={canvasItemId}
-              prompt={fields.prompt}
-              hasMentions={fields.mentions.length > 0}
-              onApply={prompt => edit({ prompt, mentions: [] })}
-            />
-          ) : null}
+            {artifact.kind === "IMAGE" || artifact.kind === "VIDEO" ? (
+              <Button
+                variant="ghost"
+                className="media-draft-tab"
+                type="button"
+                disabled={
+                  !promptEnabled ||
+                  templateBusy ||
+                  save.isPending ||
+                  submitting ||
+                  commitAssetReferences.isPending ||
+                  removeConnectedInput.isPending ||
+                  libraryBusy ||
+                  Boolean(error)
+                }
+                onClick={() => {
+                  setPopover(null);
+                  setReferenceSourcesOpen(false);
+                  setTemplateOpen(true);
+                }}
+              >
+                <SquaresFour aria-hidden />
+                {t("templates.entry")}
+              </Button>
+            ) : null}
+            {linkedPromptInputs ? (
+              <PromptInputPreview
+                inputs={linkedPromptInputs}
+                combinedPrompt={composeLinkedPrompt(localPromptPreview)}
+              />
+            ) : null}
+            {isAudio && onOpenAgentConversation ? (
+              <Button
+                variant="ghost"
+                className="media-draft-tab"
+                type="button"
+                onClick={onOpenAgentConversation}
+                disabled={openingAgentConversation}
+                title={t("media.editor.openAudioAgent")}
+              >
+                {openingAgentConversation ? t("media.editor.opening") : t("media.editor.agentConversation")}
+              </Button>
+            ) : null}
+            {!fullyDeclaredInputs && isAudio ? (
+              <AudioPromptTools
+                projectId={artifact.projectId}
+                canvasItemId={canvasItemId}
+                prompt={fields.prompt}
+                hasMentions={fields.mentions.length > 0}
+                onApply={prompt => edit({ prompt, mentions: [] })}
+              />
+            ) : null}
+          </div>
           <span className={`media-draft-save-state${error ? " is-error" : ""}`} role="status">
-            {saveLabel}
+            {!pendingStatus && !error ? <CheckCircle aria-hidden /> : null}
+            {pendingStatus ?? t("common.saved")}
           </span>
         </div>
         {catalogOpen ? (
@@ -2041,7 +2201,7 @@ export function MediaDraftEditor({
           />
         ) : null}
         <div ref={referencePickerAnchorRef} className="media-draft-reference-picker-anchor">
-          {!workflow ? (
+          {!showReferencePanel ? null : !workflow ? (
             <div
               className="media-draft-reference-row"
               aria-label={audioCapacity > 0 ? t("media.editor.mixedInputs") : t("media.editor.imageInputs")}
@@ -2110,10 +2270,11 @@ export function MediaDraftEditor({
                 />
               </div>
 
-              <div
-                className="media-draft-reference-list"
-                role="list"
-                aria-label={audioCapacity > 0 ? t("media.editor.selectedReferences") : t("media.editor.selectedImages")}
+              <MediaReferenceStrip
+                count={selectedReferences.length}
+                onMove={moveReferenceTo}
+                readOnly={!canReorder}
+                label={audioCapacity > 0 ? t("media.editor.selectedReferences") : t("media.editor.selectedImages")}
               >
                 {selectedReferences.map(({ input, choice }, index) => (
                   <MediaReferenceThumbnail
@@ -2135,27 +2296,13 @@ export function MediaDraftEditor({
                       editorReadOnly ||
                       removeConnectedInput.isPending ||
                       commitAssetReferences.isPending ||
-                      dirty ||
-                      save.isPending
+                      (hasConnectionSource(input.versionId) && (dirty || save.isPending))
                     }
-                    reorderable={!editorReadOnly && effectiveMode !== "START_END"}
-                    onMove={delta => moveReferenceTo(index, index + delta)}
-                    onDragStart={() => {
-                      draggedReferenceIndex.current = index;
-                    }}
-                    onDragEnd={() => {
-                      draggedReferenceIndex.current = null;
-                    }}
-                    onDrop={() => {
-                      if (draggedReferenceIndex.current !== null) {
-                        moveReferenceTo(draggedReferenceIndex.current, index);
-                        draggedReferenceIndex.current = null;
-                      }
-                    }}
+                    reorderable={canReorder}
                     onRemove={() => removeReference(input.versionId)}
                   />
                 ))}
-              </div>
+              </MediaReferenceStrip>
             </div>
           ) : (
             <WorkflowMediaInputs
@@ -2294,6 +2441,7 @@ export function MediaDraftEditor({
             <div
               className="ui-popover-surface media-draft-popover media-draft-references"
               ref={popoverRef}
+              data-many={pickerChoices.length > 4}
               id={`${id}-asset-references`}
               role="dialog"
               aria-label={mixedPicker ? t("media.editor.inputMediaVersions") : t("media.editor.inputImageVersions")}
@@ -2302,7 +2450,7 @@ export function MediaDraftEditor({
                 {pickerField?.label ??
                   (mixedPicker ? t("media.editor.chooseMixedVersion") : t("media.editor.chooseImageVersion"))}
               </p>
-              <label htmlFor={`${id}-asset-search`}>
+              <label className="sr-only" htmlFor={`${id}-asset-search`}>
                 {mixedPicker ? t("media.editor.searchMedia") : t("media.editor.searchImages")}
               </label>
               <Input
@@ -2310,7 +2458,11 @@ export function MediaDraftEditor({
                 type="search"
                 value={assetSearch}
                 placeholder={t("media.editor.searchPlaceholder")}
-                onChange={event => setAssetSearch(event.target.value)}
+                onChange={event => {
+                  setAssetSearch(event.target.value);
+                  const results = popoverRef.current?.querySelector(".media-draft-reference-options");
+                  if (results) results.scrollTop = 0;
+                }}
               />
               <div
                 className="media-draft-reference-options"
@@ -2321,17 +2473,16 @@ export function MediaDraftEditor({
                   const alreadyAdded = workflow
                     ? Boolean(pickerField && workflowValues[pickerField.key] === choice.id)
                     : fields.mediaInputs.some(input => input.versionId === choice.id);
-                  const selected = assetSelection.includes(choice.id);
-                  const selectionFull =
-                    !workflow &&
-                    !selected &&
-                    !canAddReference(referenceKind(choice.id), fieldsWithReferences(assetSelection).mediaInputs);
+                  const order = assetSelection.indexOf(choice.id);
+                  const selected = order >= 0;
+                  const selectionFull = !workflow && !selected && !canAddReference(choice.kind, plannedInputs);
                   return (
                     <button
                       key={choice.id}
                       type="button"
                       role={workflow ? "button" : "checkbox"}
                       className="media-draft-reference-option"
+                      title={choice.label}
                       aria-label={t("media.editor.selectNamed", { "0": choice.label })}
                       {...(workflow ? { "aria-pressed": alreadyAdded } : { "aria-checked": alreadyAdded || selected })}
                       disabled={
@@ -2351,7 +2502,13 @@ export function MediaDraftEditor({
                           {choice.current ? t("media.editor.selectedVersion") : t("media.editor.historicalVersions")}
                         </small>
                       </span>
-                      {alreadyAdded || selected ? <Check size={15} /> : null}
+                      {alreadyAdded ? (
+                        <Check size={15} aria-hidden />
+                      ) : selected ? (
+                        <span className="media-draft-choice-index" aria-hidden>
+                          {fields.mediaInputs.length + order + 1}
+                        </span>
+                      ) : null}
                     </button>
                   );
                 })}
@@ -2393,14 +2550,14 @@ export function MediaDraftEditor({
                   {t("media.editor.batchSelectionFailed")}
                 </div>
               ) : null}
-              {!workflow ? (
-                <p>
-                  {t("media.editor.selectionOrderHint", {
-                    "0": Math.max(0, remainingAssetCapacity - assetSelection.length),
-                  })}
-                </p>
-              ) : null}
               <div className="media-draft-reference-actions">
+                {!workflow ? (
+                  <p>
+                    {t("media.editor.selectionOrderHint", {
+                      "0": Math.max(0, remainingAssetCapacity - assetSelection.length),
+                    })}
+                  </p>
+                ) : null}
                 <Button
                   variant="outline"
                   size="sm"
@@ -2554,7 +2711,7 @@ export function MediaDraftEditor({
           maxLength={promptField?.maxLength ?? MAX_PROMPT_LENGTH}
           onChange={(prompt, mentions) => edit({ prompt, mentions })}
         />
-        <div className="media-draft-toolbar">
+        <div className="media-draft-toolbar" role="group" aria-label={t("canvas.studio.input")}>
           {!workflow && artifact.kind === "VIDEO" ? (
             <DropdownMenu
               open={popover === "modes"}
@@ -2590,6 +2747,10 @@ export function MediaDraftEditor({
                   <DropdownMenuContent
                     aria-labelledby={undefined}
                     onEscapeKeyDown={event => event.stopPropagation()}
+                    side="top"
+                    align="start"
+                    sideOffset={8}
+                    collisionPadding={12}
                     className="media-draft-popover media-draft-modes"
                     ref={popoverRef}
                     id={`${id}-modes`}
@@ -2642,108 +2803,6 @@ export function MediaDraftEditor({
               </div>
             </DropdownMenu>
           ) : null}
-          <DropdownMenu
-            open={popover === "models"}
-            onOpenChange={open => {
-              if (!editorReadOnly && !libraryBusy) setPopover(open ? "models" : null);
-            }}
-            modal={false}
-          >
-            <div className="media-draft-popover-anchor media-draft-model-anchor">
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  className="media-draft-toolbar-button media-draft-model-trigger"
-                  type="button"
-                  disabled={editorReadOnly}
-                  aria-label={t("media.editor.chooseModel")}
-                  aria-haspopup="menu"
-                  aria-expanded={popover === "models"}
-                  aria-controls={`${id}-models`}
-                  onPointerDown={event => {
-                    triggerRef.current = event.currentTarget;
-                  }}
-                >
-                  <Cube size={17} />
-                  <span>
-                    {settings.isPending
-                      ? t("models.loading")
-                      : settings.error
-                        ? t("models.loadFailed")
-                        : ((chosenCapability
-                            ? `${chosenCapability.name}${chosenCapability.settings.outputFormat === "gif" ? " · GIF" : ""}`
-                            : undefined) ??
-                          (fields.capabilityId
-                            ? t("media.editor.modelUnavailable")
-                            : t("media.editor.defaultNotConfigured")))}
-                  </span>
-                  <CaretDown size={12} />
-                </Button>
-              </DropdownMenuTrigger>
-              {popover === "models" ? (
-                <DropdownMenuContent
-                  aria-labelledby={undefined}
-                  side="top"
-                  align="start"
-                  onEscapeKeyDown={event => event.stopPropagation()}
-                  className="media-draft-popover media-draft-models p-3"
-                  ref={focusModelMenu}
-                  id={`${id}-models`}
-                  role="menu"
-                  aria-label={t("media.editor.model")}
-                >
-                  <DropdownMenuGroup>
-                    <p className="media-draft-popover-title">
-                      {artifact.kind === "IMAGE"
-                        ? t("media.editor.imageModel")
-                        : isAudio
-                          ? t("media.editor.audioModel")
-                          : t("media.editor.videoModel")}
-                    </p>
-                    {availableCapabilities.map(capability => (
-                      <DropdownMenuItem
-                        variant="rich"
-                        className="media-draft-model-option"
-                        role="menuitemradio"
-                        aria-checked={chosenCapability?.id === capability.id}
-                        key={capability.id}
-                        onSelect={event => {
-                          event.preventDefault();
-                          chooseCapability(capability.id);
-                        }}
-                      >
-                        <OptionContent
-                          {...mediaModelDetails(capability, capability.connectionName)}
-                          title={capability.name}
-                          note={capability.mock ? t("media.editor.mock") : undefined}
-                        />
-                        {chosenCapability?.id === capability.id ? <Check size={16} /> : null}
-                      </DropdownMenuItem>
-                    ))}
-                    {settings.isPending ? (
-                      <CanvasLoadingState compact label={t("media.editor.availableModelsLoading")} />
-                    ) : null}
-                    {settings.error ? (
-                      <div role="alert">
-                        {t("media.editor.modelsFailed")}
-                        <Button
-                          variant="ghost"
-                          className="media-draft-text-action"
-                          onClick={() => void settings.refetch()}
-                          type="button"
-                        >
-                          {t("media.editor.retryModels")}
-                        </Button>
-                      </div>
-                    ) : null}
-                    {settings.isSuccess && !availableCapabilities.length ? (
-                      <p>{t("media.editor.noModelsHint")}</p>
-                    ) : null}
-                  </DropdownMenuGroup>
-                </DropdownMenuContent>
-              ) : null}
-            </div>
-          </DropdownMenu>
           {supportsStyle || fields.styleId ? (
             <Button
               variant="ghost"
@@ -2800,256 +2859,311 @@ export function MediaDraftEditor({
           ) : null}
           {!fullyDeclaredInputs ? (
             <div className="media-draft-popover-anchor media-draft-parameters-anchor">
-              <Button
-                variant="ghost"
-                className="media-draft-toolbar-button"
-                type="button"
-                aria-label={isAudio ? t("media.editor.audioParameters") : t("media.editor.sizeQuality")}
-                aria-expanded={popover === "parameters"}
-                aria-controls={`${id}-parameters`}
-                onClick={event => togglePopover("parameters", event.currentTarget)}
+              <ParameterPopover
+                open={popover === "parameters"}
+                onOpenChange={open => {
+                  if (open && (session.isReadOnly() || libraryBusy)) return;
+                  if (open && parameterTrigger.current) {
+                    const rect = parameterTrigger.current.getBoundingClientRect();
+                    parameterAnchor.current = { getBoundingClientRect: () => rect };
+                  }
+                  setPopover(current => (open ? "parameters" : current === "parameters" ? null : current));
+                }}
               >
-                <SlidersHorizontal size={16} />
-                <span>
-                  {isAudio
-                    ? t("media.editor.audioControls")
-                    : `${artifact.kind === "VIDEO" ? t("media.editor.durationPrefix", { "0": duration ?? "—" }) : ""}${dimensionLabel} · ${qualityLabel}${artifact.kind === "IMAGE" ? t("media.editor.imageCountSuffix", { "0": imageParameters.generationCount }) : ""}`}
-                </span>
-                <CaretDown size={12} />
-              </Button>
-              {popover === "parameters" ? (
-                <div
-                  className="ui-popover-surface media-draft-popover media-draft-parameters"
-                  ref={popoverRef}
-                  tabIndex={-1}
-                  id={`${id}-parameters`}
-                  role="dialog"
+                <PopoverAnchor virtualRef={parameterAnchor} />
+                <PopoverTrigger asChild>
+                  <Button
+                    ref={parameterTrigger}
+                    variant="ghost"
+                    className="media-draft-toolbar-button"
+                    type="button"
+                    aria-label={isAudio ? t("media.editor.audioParameters") : t("media.editor.sizeQuality")}
+                  >
+                    <SlidersHorizontal size={16} />
+                    <span title={parameterSummary}>
+                      {!isAudio && defaultQuality ? (
+                        <>
+                          {durationPrefix}
+                          {dimensionLabel}
+                          <span className="media-draft-default-quality"> · {qualityLabel}</span>
+                          {countSuffix}
+                        </>
+                      ) : (
+                        parameterSummary
+                      )}
+                    </span>
+                    <CaretDown size={12} />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent
+                  side="top"
+                  align="start"
+                  sideOffset={8}
+                  collisionPadding={12}
+                  className="media-draft-parameters nodrag nowheel nopan nokey"
                   aria-label={t("media.editor.sizeQualitySettings")}
                 >
-                  <p className="media-draft-popover-title">{t("media.editor.parameters")}</p>
-                  {isAudio ? (
-                    <div className="media-draft-audio-parameters">
-                      {(
-                        [
-                          { key: "speechRate", label: t("media.editor.speechRate"), min: -50, max: 100 },
-                          { key: "loudnessRate", label: t("media.editor.loudnessRate"), min: -50, max: 100 },
-                          { key: "pitchRate", label: t("media.editor.pitchRate"), min: -12, max: 12 },
-                        ] as const
-                      ).map(control => (
-                        <label key={control.key}>
-                          {control.label}
-                          <Input
-                            type="number"
-                            min={control.min}
-                            max={control.max}
-                            step={1}
-                            value={fields.parameters[control.key] ?? 0}
-                            onChange={event =>
+                  <fieldset className="media-draft-controls" disabled={editorReadOnly}>
+                    <legend className="sr-only">{t("media.editor.parameters")}</legend>
+                    {isAudio ? (
+                      <div className="media-draft-audio-parameters">
+                        {(
+                          [
+                            { key: "speechRate", label: t("media.editor.speechRate"), min: -50, max: 100 },
+                            { key: "loudnessRate", label: t("media.editor.loudnessRate"), min: -50, max: 100 },
+                            { key: "pitchRate", label: t("media.editor.pitchRate"), min: -12, max: 12 },
+                          ] as const
+                        ).map(control => (
+                          <label key={control.key}>
+                            {control.label}
+                            <Input
+                              type="number"
+                              min={control.min}
+                              max={control.max}
+                              step={1}
+                              value={fields.parameters[control.key] ?? 0}
+                              onChange={event =>
+                                edit({
+                                  parameters: {
+                                    ...fields.parameters,
+                                    [control.key]: Number(event.target.value),
+                                  },
+                                })
+                              }
+                            />
+                          </label>
+                        ))}
+                        <p className="ui-muted">{t("media.editor.audioDurationHint")}</p>
+                      </div>
+                    ) : artifact.kind === "IMAGE" ? (
+                      <div className="media-draft-image-parameters" data-fixed-size={fixedRatio && fixedResolution}>
+                        {fixedRatio ? (
+                          <FixedImageParameter
+                            label={t("media.editor.aspectRatio")}
+                            value={ASPECT_RATIO_LABELS[imageParameters.aspectRatio]}
+                          />
+                        ) : (
+                          <FieldSet>
+                            <FieldLegend>{t("media.editor.aspectRatio")}</FieldLegend>
+                            <ToggleGroup
+                              spacing={1}
+                              type="single"
+                              value={imageParameters.aspectRatio}
+                              className="media-draft-choice-grid media-draft-aspect-grid"
+                              onValueChange={selected => {
+                                const next = ASPECT_RATIO_OPTIONS.find(option => String(option) === selected);
+                                if (next !== undefined)
+                                  edit({ parameters: { ...fields.parameters, ...imageParameters, aspectRatio: next } });
+                              }}
+                            >
+                              {ASPECT_RATIO_OPTIONS.filter(value => supportedImageAspectRatios.includes(value)).map(
+                                value => (
+                                  <ToggleGroupItem key={value} value={String(value)}>
+                                    <span
+                                      className={`media-draft-ratio-icon ratio-${value.replace(":", "-").toLowerCase()}`}
+                                      aria-hidden="true"
+                                    />
+                                    <small>{ASPECT_RATIO_LABELS[value]}</small>
+                                  </ToggleGroupItem>
+                                ),
+                              )}
+                            </ToggleGroup>
+                          </FieldSet>
+                        )}
+                        {fixedResolution ? (
+                          <FixedImageParameter
+                            label={t("media.editor.resolution")}
+                            value={imageParameters.resolution}
+                          />
+                        ) : (
+                          <FieldSet>
+                            <FieldLegend>{t("media.editor.resolution")}</FieldLegend>
+                            <ToggleGroup
+                              spacing={1}
+                              type="single"
+                              value={imageParameters.resolution}
+                              className="media-draft-segmented"
+                              onValueChange={selected => {
+                                const next = RESOLUTION_OPTIONS.find(option => String(option) === selected);
+                                if (next !== undefined)
+                                  edit({ parameters: { ...fields.parameters, ...imageParameters, resolution: next } });
+                              }}
+                            >
+                              {RESOLUTION_OPTIONS.filter(value => supportedImageResolutions.includes(value)).map(
+                                value => (
+                                  <ToggleGroupItem key={value} value={String(value)}>
+                                    {value}
+                                  </ToggleGroupItem>
+                                ),
+                              )}
+                            </ToggleGroup>
+                          </FieldSet>
+                        )}
+                        <FieldSet className="media-draft-batch">
+                          <FieldLegend>{t("media.editor.batchSize")}</FieldLegend>
+                          <ToggleGroup
+                            spacing={1}
+                            type="single"
+                            value={String(imageParameters.generationCount)}
+                            className="media-draft-segmented"
+                            onValueChange={selected => {
+                              const next = GENERATION_COUNT_OPTIONS.find(option => String(option) === selected);
+                              if (next !== undefined)
+                                edit({
+                                  parameters: { ...fields.parameters, ...imageParameters, generationCount: next },
+                                });
+                            }}
+                          >
+                            {GENERATION_COUNT_OPTIONS.map(value => (
+                              <ToggleGroupItem key={value} value={String(value)}>
+                                {value}
+                              </ToggleGroupItem>
+                            ))}
+                          </ToggleGroup>
+                        </FieldSet>
+                        {supportedImageQualities.length ? (
+                          <FieldSet>
+                            <FieldLegend>{t("media.editor.quality")}</FieldLegend>
+                            <ToggleGroup
+                              spacing={1}
+                              type="single"
+                              value={imageParameters.quality}
+                              className="media-draft-segmented"
+                              onValueChange={selected => {
+                                const next = QUALITY_OPTIONS.find(option => String(option) === selected);
+                                if (next !== undefined)
+                                  edit({ parameters: { ...fields.parameters, ...imageParameters, quality: next } });
+                              }}
+                            >
+                              {QUALITY_OPTIONS.filter(value => supportedImageQualities.includes(value)).map(value => (
+                                <ToggleGroupItem key={value} value={String(value)}>
+                                  {QUALITY_LABELS[value]}
+                                </ToggleGroupItem>
+                              ))}
+                            </ToggleGroup>
+                          </FieldSet>
+                        ) : (
+                          <FixedImageParameter
+                            label={t("media.editor.quality")}
+                            value={t("media.editor.fixedByModel")}
+                          />
+                        )}
+                        <div className="media-draft-switch-row">
+                          <span>{t("media.editor.transparentBackground")}</span>
+                          <Switch
+                            aria-label={t("media.editor.transparentBackground")}
+                            checked={imageParameters.transparentBackground}
+                            disabled={!chosenCapability?.supportsTransparentBackground}
+                            title={
+                              chosenCapability?.supportsTransparentBackground
+                                ? undefined
+                                : t("media.editor.transparencyUnsupported")
+                            }
+                            onCheckedChange={checked =>
                               edit({
                                 parameters: {
                                   ...fields.parameters,
-                                  [control.key]: Number(event.target.value),
+                                  ...imageParameters,
+                                  transparentBackground: checked,
                                 },
                               })
                             }
                           />
-                        </label>
-                      ))}
-                      <p className="ui-muted">{t("media.editor.audioDurationHint")}</p>
-                    </div>
-                  ) : artifact.kind === "IMAGE" ? (
-                    <div className="media-draft-image-parameters">
-                      <FieldSet>
-                        <FieldLegend>{t("media.editor.aspectRatio")}</FieldLegend>
-                        <ToggleGroup
-                          type="single"
-                          value={imageParameters.aspectRatio}
-                          className="media-draft-choice-grid media-draft-aspect-grid"
-                          onValueChange={selected => {
-                            const next = ASPECT_RATIO_OPTIONS.find(option => String(option) === selected);
-                            if (next !== undefined)
-                              edit({ parameters: { ...fields.parameters, ...imageParameters, aspectRatio: next } });
-                          }}
-                        >
-                          {ASPECT_RATIO_OPTIONS.filter(value => supportedImageAspectRatios.includes(value)).map(
-                            value => (
-                              <ToggleGroupItem key={value} value={String(value)}>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="media-draft-video-parameters">
+                        <FieldSet>
+                          <FieldLegend>{t("media.editor.aspectRatio")}</FieldLegend>
+                          <ToggleGroup
+                            spacing={1}
+                            type="single"
+                            value={videoParameters.aspectRatio}
+                            className="media-draft-choice-grid media-draft-video-aspect-grid"
+                            onValueChange={selected => {
+                              const next = VIDEO_ASPECT_RATIO_OPTIONS.find(option => String(option) === selected);
+                              if (next !== undefined)
+                                edit({ parameters: { ...fields.parameters, ...videoParameters, aspectRatio: next } });
+                            }}
+                          >
+                            {VIDEO_ASPECT_RATIO_OPTIONS.filter(
+                              value => !autodlWorkflow || autoDlRatioSupported(autodlWorkflow, autodlTier, value),
+                            ).map(value => (
+                              <ToggleGroupItem
+                                key={value}
+                                value={String(value)}
+                                aria-label={ASPECT_RATIO_LABELS[value]}
+                              >
                                 <span
                                   className={`media-draft-ratio-icon ratio-${value.replace(":", "-").toLowerCase()}`}
                                   aria-hidden="true"
                                 />
                                 <small>{ASPECT_RATIO_LABELS[value]}</small>
                               </ToggleGroupItem>
-                            ),
-                          )}
-                        </ToggleGroup>
-                      </FieldSet>
-                      <FieldSet>
-                        <FieldLegend>{t("media.editor.resolution")}</FieldLegend>
-                        <ToggleGroup
-                          type="single"
-                          value={imageParameters.resolution}
-                          className="media-draft-segmented"
-                          onValueChange={selected => {
-                            const next = RESOLUTION_OPTIONS.find(option => String(option) === selected);
-                            if (next !== undefined)
-                              edit({ parameters: { ...fields.parameters, ...imageParameters, resolution: next } });
-                          }}
-                        >
-                          {RESOLUTION_OPTIONS.filter(value => supportedImageResolutions.includes(value)).map(value => (
-                            <ToggleGroupItem key={value} value={String(value)}>
-                              {value}
-                            </ToggleGroupItem>
-                          ))}
-                        </ToggleGroup>
-                      </FieldSet>
-                      <div className="media-draft-switch-row">
-                        <span>{t("media.editor.transparentBackground")}</span>
-                        <Switch
-                          aria-label={t("media.editor.transparentBackground")}
-                          checked={imageParameters.transparentBackground}
-                          disabled={!chosenCapability?.supportsTransparentBackground}
-                          title={
-                            chosenCapability?.supportsTransparentBackground
-                              ? undefined
-                              : t("media.editor.transparencyUnsupported")
-                          }
-                          onCheckedChange={checked =>
-                            edit({
-                              parameters: { ...fields.parameters, ...imageParameters, transparentBackground: checked },
-                            })
-                          }
-                        />
-                      </div>
-                      <FieldSet>
-                        <FieldLegend>{t("media.editor.quality")}</FieldLegend>
-                        {supportedImageQualities.length ? (
-                          <ToggleGroup
-                            type="single"
-                            value={imageParameters.quality}
-                            className="media-draft-segmented"
-                            onValueChange={selected => {
-                              const next = QUALITY_OPTIONS.find(option => String(option) === selected);
-                              if (next !== undefined)
-                                edit({ parameters: { ...fields.parameters, ...imageParameters, quality: next } });
-                            }}
-                          >
-                            {QUALITY_OPTIONS.filter(value => supportedImageQualities.includes(value)).map(value => (
-                              <ToggleGroupItem key={value} value={String(value)}>
-                                {QUALITY_LABELS[value]}
-                              </ToggleGroupItem>
-                            ))}
-                          </ToggleGroup>
-                        ) : (
-                          <p className="media-draft-fixed-parameter">{t("media.editor.fixedByModel")}</p>
-                        )}
-                      </FieldSet>
-                      <FieldSet>
-                        <FieldLegend>{t("media.editor.batchSize")}</FieldLegend>
-                        <ToggleGroup
-                          type="single"
-                          value={String(imageParameters.generationCount)}
-                          className="media-draft-segmented"
-                          onValueChange={selected => {
-                            const next = GENERATION_COUNT_OPTIONS.find(option => String(option) === selected);
-                            if (next !== undefined)
-                              edit({ parameters: { ...fields.parameters, ...imageParameters, generationCount: next } });
-                          }}
-                        >
-                          {GENERATION_COUNT_OPTIONS.map(value => (
-                            <ToggleGroupItem key={value} value={String(value)}>
-                              {value}
-                            </ToggleGroupItem>
-                          ))}
-                        </ToggleGroup>
-                      </FieldSet>
-                    </div>
-                  ) : (
-                    <div className="media-draft-video-parameters">
-                      <FieldSet>
-                        <FieldLegend>{t("media.editor.aspectRatio")}</FieldLegend>
-                        <ToggleGroup
-                          type="single"
-                          value={videoParameters.aspectRatio}
-                          className="media-draft-choice-grid media-draft-video-aspect-grid"
-                          onValueChange={selected => {
-                            const next = VIDEO_ASPECT_RATIO_OPTIONS.find(option => String(option) === selected);
-                            if (next !== undefined)
-                              edit({ parameters: { ...fields.parameters, ...videoParameters, aspectRatio: next } });
-                          }}
-                        >
-                          {VIDEO_ASPECT_RATIO_OPTIONS.filter(
-                            value => !autodlWorkflow || autoDlRatioSupported(autodlWorkflow, autodlTier, value),
-                          ).map(value => (
-                            <ToggleGroupItem key={value} value={String(value)} aria-label={ASPECT_RATIO_LABELS[value]}>
-                              <span
-                                className={`media-draft-ratio-icon ratio-${value.replace(":", "-").toLowerCase()}`}
-                                aria-hidden="true"
-                              />
-                              <small>{ASPECT_RATIO_LABELS[value]}</small>
-                            </ToggleGroupItem>
-                          ))}
-                        </ToggleGroup>
-                      </FieldSet>
-                      {autodlWorkflow || minimax || klingVideo ? (
-                        <FieldSet>
-                          <FieldLegend>{t("media.editor.resolution")}</FieldLegend>
-                          <ToggleGroup
-                            type="single"
-                            value={autodlTier}
-                            className="media-draft-segmented"
-                            onValueChange={selected => {
-                              const next = autodlTiers.find(tier => tier === selected);
-                              if (next)
-                                edit({
-                                  parameters: { ...fields.parameters, ...videoParameters, videoResolution: next },
-                                });
-                            }}
-                          >
-                            {autodlTiers.map(tier => (
-                              <ToggleGroupItem key={tier} value={tier}>
-                                {videoResolutionLabel(tier)}
-                              </ToggleGroupItem>
                             ))}
                           </ToggleGroup>
                         </FieldSet>
-                      ) : null}
-                      <p className="media-draft-fixed-parameter">
-                        {t(klingVideo ? "media.editor.klingVideoProtocolHint" : "media.editor.fixedVideoQuality")}
-                      </p>
-                    </div>
-                  )}
-                  {artifact.kind === "VIDEO" ? (
-                    <div className="media-draft-duration">
-                      <label htmlFor={`${id}-duration`}>{t("media.editor.durationSeconds")}</label>
-                      <Input
-                        id={`${id}-duration`}
-                        aria-describedby={chosenCapability ? `${id}-duration-help` : undefined}
-                        min={Math.max(MIN_VIDEO_SECONDS, chosenCapability?.minimumSeconds ?? MIN_VIDEO_SECONDS)}
-                        max={Math.min(MAX_VIDEO_SECONDS, chosenCapability?.maximumSeconds ?? MAX_VIDEO_SECONDS)}
-                        step={1}
-                        type="number"
-                        value={duration ?? ""}
-                        onChange={event =>
-                          edit({ durationSeconds: event.target.value ? Number(event.target.value) : null })
-                        }
-                      />
-                      {chosenCapability ? (
-                        <span id={`${id}-duration-help`}>
-                          {t("media.editor.durationRange", {
-                            "0": chosenCapability.minimumSeconds,
-                            "1": chosenCapability.maximumSeconds,
-                          })}
-                        </span>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
+                        {autodlWorkflow || minimax || klingVideo ? (
+                          <FieldSet>
+                            <FieldLegend>{t("media.editor.resolution")}</FieldLegend>
+                            <ToggleGroup
+                              spacing={1}
+                              type="single"
+                              value={autodlTier}
+                              className="media-draft-segmented"
+                              onValueChange={selected => {
+                                const next = autodlTiers.find(tier => tier === selected);
+                                if (next)
+                                  edit({
+                                    parameters: { ...fields.parameters, ...videoParameters, videoResolution: next },
+                                  });
+                              }}
+                            >
+                              {autodlTiers.map(tier => (
+                                <ToggleGroupItem key={tier} value={tier}>
+                                  {videoResolutionLabel(tier)}
+                                </ToggleGroupItem>
+                              ))}
+                            </ToggleGroup>
+                          </FieldSet>
+                        ) : null}
+                        <p className="media-draft-fixed-parameter">
+                          {t(klingVideo ? "media.editor.klingVideoProtocolHint" : "media.editor.fixedVideoQuality")}
+                        </p>
+                      </div>
+                    )}
+                    {artifact.kind === "VIDEO" ? (
+                      <div className="media-draft-duration">
+                        <label htmlFor={`${id}-duration`}>{t("media.editor.durationSeconds")}</label>
+                        <Input
+                          id={`${id}-duration`}
+                          aria-describedby={chosenCapability ? `${id}-duration-help` : undefined}
+                          min={Math.max(MIN_VIDEO_SECONDS, chosenCapability?.minimumSeconds ?? MIN_VIDEO_SECONDS)}
+                          max={Math.min(MAX_VIDEO_SECONDS, chosenCapability?.maximumSeconds ?? MAX_VIDEO_SECONDS)}
+                          step={1}
+                          type="number"
+                          value={duration ?? ""}
+                          onChange={event =>
+                            edit({ durationSeconds: event.target.value ? Number(event.target.value) : null })
+                          }
+                        />
+                        {chosenCapability ? (
+                          <span id={`${id}-duration-help`}>
+                            {t("media.editor.durationRange", {
+                              "0": chosenCapability.minimumSeconds,
+                              "1": chosenCapability.maximumSeconds,
+                            })}
+                          </span>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </fieldset>
+                </PopoverContent>
+              </ParameterPopover>
             </div>
           ) : null}
           {!fullyDeclaredInputs && isAudio ? (
-            <div className="media-draft-popover-anchor">
+            <div className="media-draft-popover-anchor media-draft-voice-anchor">
               <Button
                 variant="ghost"
                 type="button"
@@ -3059,7 +3173,7 @@ export function MediaDraftEditor({
                 onClick={event => togglePopover("voices", event.currentTarget)}
               >
                 <MusicNotes size={17} />
-                {selectedVoice ? getVoiceDisplayName(selectedVoice) : t("media.editor.voiceLibrary")}
+                <span title={voiceLabel}>{voiceLabel}</span>
                 <CaretDown size={12} />
               </Button>
               {popover === "voices" ? (
@@ -3076,74 +3190,76 @@ export function MediaDraftEditor({
               ) : null}
             </div>
           ) : null}
-          <span className="media-draft-cost" title={t("media.editor.estimateHint")}>
-            <Coins size={16} />
-            <span>
-              {estimatedCost}
-              {motionDurationUpperBound ? ` · ${t("media.pricing.referenceDurationUpperBound")}` : null}
+          <div className="media-draft-submit">
+            <span className="media-draft-cost" title={t("media.editor.estimateHint")}>
+              <Coins size={16} />
+              <span>
+                {estimatedCost}
+                {motionDurationUpperBound ? ` · ${t("media.pricing.referenceDurationUpperBound")}` : null}
+              </span>
             </span>
-          </span>
-          <PopoverPrimitive.Root open={submissionTipOpen} onOpenChange={setSubmissionTipOpen}>
-            <PopoverPrimitive.Anchor asChild>
-              <Button
-                size="sm"
-                className="media-draft-run"
-                type="button"
-                disabled={!canSubmit}
-                aria-label={runLabel}
-                title={occupied ? t("media.editor.activeTaskHint") : runLabel}
-                onClick={() => {
-                  if (!canSubmit) return;
-                  if (!runIntent && validationMessages.length > 0) {
-                    setSubmissionTipOpen(true);
-                    return;
-                  }
-                  setSubmissionTipOpen(false);
-                  submitRun();
-                }}
-              >
-                <span>
-                  {submitting || runIntent
-                    ? runLabel
-                    : artifact.kind === "IMAGE"
-                      ? t("canvas.studio.generateImage")
-                      : artifact.kind === "AUDIO"
-                        ? t("canvas.studio.generateAudio")
-                        : t("media.generateVideo")}
-                </span>
-                <ArrowUp size={18} weight="bold" aria-hidden />
-              </Button>
-            </PopoverPrimitive.Anchor>
-            <PopoverPrimitive.Portal>
-              <PopoverPrimitive.Content
-                side="top"
-                align="end"
-                sideOffset={10}
-                className="media-draft-submit-tip z-[var(--ui-z-popup)] nodrag nowheel nopan"
-                aria-label={t("media.editor.checkInputs")}
-                onOpenAutoFocus={event => event.preventDefault()}
-                onCloseAutoFocus={event => event.preventDefault()}
-              >
-                <Alert role="status">
-                  <AlertDescription>
-                    <div className="media-draft-submit-tip-heading">
-                      <strong>{t("media.editor.checkInputs")}</strong>
-                      <PopoverPrimitive.Close asChild>
-                        <Button variant="ghost" size="icon-xs" type="button" aria-label={t("common.close")}>
-                          <X />
-                        </Button>
-                      </PopoverPrimitive.Close>
-                    </div>
-                    <ul>
-                      {validationMessages.map(message => (
-                        <li key={message}>{message}</li>
-                      ))}
-                    </ul>
-                  </AlertDescription>
-                </Alert>
-              </PopoverPrimitive.Content>
-            </PopoverPrimitive.Portal>
-          </PopoverPrimitive.Root>
+            <PopoverPrimitive.Root open={submissionTipOpen} onOpenChange={setSubmissionTipOpen}>
+              <PopoverPrimitive.Anchor asChild>
+                <Button
+                  size="sm"
+                  className="media-draft-run"
+                  type="button"
+                  disabled={!canSubmit}
+                  aria-label={runLabel}
+                  title={occupied ? t("media.editor.activeTaskHint") : runLabel}
+                  onClick={() => {
+                    if (!canSubmit) return;
+                    if (!runIntent && validationMessages.length > 0) {
+                      setSubmissionTipOpen(true);
+                      return;
+                    }
+                    setSubmissionTipOpen(false);
+                    submitRun();
+                  }}
+                >
+                  <span>
+                    {submitting || runIntent
+                      ? runLabel
+                      : artifact.kind === "IMAGE"
+                        ? t("canvas.studio.generateImage")
+                        : artifact.kind === "AUDIO"
+                          ? t("canvas.studio.generateAudio")
+                          : t("media.generateVideo")}
+                  </span>
+                  <ArrowUp size={18} weight="bold" aria-hidden />
+                </Button>
+              </PopoverPrimitive.Anchor>
+              <PopoverPrimitive.Portal>
+                <PopoverPrimitive.Content
+                  side="top"
+                  align="end"
+                  sideOffset={10}
+                  className="media-draft-submit-tip z-[var(--ui-z-popup)] nodrag nowheel nopan"
+                  aria-label={t("media.editor.checkInputs")}
+                  onOpenAutoFocus={event => event.preventDefault()}
+                  onCloseAutoFocus={event => event.preventDefault()}
+                >
+                  <Alert role="status">
+                    <AlertDescription>
+                      <div className="media-draft-submit-tip-heading">
+                        <strong>{t("media.editor.checkInputs")}</strong>
+                        <PopoverPrimitive.Close asChild>
+                          <Button variant="ghost" size="icon-xs" type="button" aria-label={t("common.close")}>
+                            <X />
+                          </Button>
+                        </PopoverPrimitive.Close>
+                      </div>
+                      <ul>
+                        {validationMessages.map(message => (
+                          <li key={message}>{message}</li>
+                        ))}
+                      </ul>
+                    </AlertDescription>
+                  </Alert>
+                </PopoverPrimitive.Content>
+              </PopoverPrimitive.Portal>
+            </PopoverPrimitive.Root>
+          </div>
         </div>
       </fieldset>
       <div className="media-draft-feedback">
@@ -3200,8 +3316,19 @@ export function MediaDraftEditor({
             ) : null}
           </>
         ) : null}
-        {uploading ? (
-          <EditorFeedbackRow tone="loading">{t("media.editor.referenceUploading")}</EditorFeedbackRow>
+        {uploadBatch ? (
+          <EditorFeedbackRow tone="loading">
+            {uploadBatch.total > 1 ? (
+              <>
+                {t("media.editor.assetUploading")}{" "}
+                <span className="tabular-nums">
+                  {uploadBatch.index} / {uploadBatch.total}
+                </span>
+              </>
+            ) : (
+              t("media.editor.referenceUploading")
+            )}
+          </EditorFeedbackRow>
         ) : null}
         {uploadError ? (
           <EditorFeedbackRow

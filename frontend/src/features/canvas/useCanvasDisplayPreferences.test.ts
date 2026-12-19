@@ -16,12 +16,48 @@ describe("canvas display preference persistence", () => {
     act(() => first.result.current.setPreference("connectionFlowEnabled", false));
     first.unmount();
     const restored = renderHook(() => useCanvasDisplayPreferences("owner", "project"));
-    expect(restored.result.current.preferences).toEqual({ alwaysShowConnections: false, connectionFlowEnabled: false });
-    expect(JSON.parse(localStorage.getItem(canvasDisplayStorageKey("owner", "project"))!)).toEqual({
-      version: 1,
+    expect(restored.result.current.preferences).toEqual({
+      ...DEFAULT_CANVAS_DISPLAY_PREFERENCES,
       alwaysShowConnections: false,
       connectionFlowEnabled: false,
     });
+    expect(JSON.parse(localStorage.getItem(canvasDisplayStorageKey("owner", "project"))!)).toEqual({
+      version: 1,
+      ...DEFAULT_CANVAS_DISPLAY_PREFERENCES,
+      alwaysShowConnections: false,
+      connectionFlowEnabled: false,
+    });
+  });
+
+  it("rejects unsafe spacing and unsupported patterns without losing previous switches", () => {
+    const key = canvasDisplayStorageKey("owner", "project");
+    localStorage.setItem(
+      key,
+      JSON.stringify({ version: 1, background: "video", spacing: 0, panOnScroll: "yes", connectionFlowEnabled: false }),
+    );
+    const hook = renderHook(() => useCanvasDisplayPreferences("owner", "project"));
+    expect(hook.result.current.preferences).toEqual({
+      ...DEFAULT_CANVAS_DISPLAY_PREFERENCES,
+      connectionFlowEnabled: false,
+    });
+    act(() => hook.result.current.setPreference("background", "grid"));
+    act(() => hook.result.current.setPreference("spacing", 48));
+    act(() => hook.result.current.setPreference("smoothNavigation", false));
+    act(() => hook.result.current.setPreference("panOnScroll", true));
+    act(() => hook.result.current.setPreference("dotFeedback", false));
+    hook.unmount();
+    const restored = renderHook(() => useCanvasDisplayPreferences("owner", "project"));
+    expect(restored.result.current.preferences).toEqual({
+      background: "grid",
+      spacing: 48,
+      smoothNavigation: false,
+      panOnScroll: true,
+      dotFeedback: false,
+      alwaysShowConnections: true,
+      connectionFlowEnabled: false,
+    });
+    act(() => restored.result.current.reset());
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ version: 1, ...DEFAULT_CANVAS_DISPLAY_PREFERENCES });
   });
 
   it("loads the authenticated scope and keeps accounts and projects independent", () => {

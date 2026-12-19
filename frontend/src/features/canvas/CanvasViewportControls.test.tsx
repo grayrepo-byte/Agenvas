@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CanvasViewportControls } from "./CanvasViewportControls";
@@ -6,8 +6,6 @@ import { canvasViewportEase } from "./canvasViewportMotion";
 
 const viewport = vi.hoisted(() => ({ transform: [0, 0, 0.67], minZoom: 0.25, maxZoom: 2 }));
 const flow = vi.hoisted(() => ({
-  zoomIn: vi.fn(),
-  zoomOut: vi.fn(),
   zoomTo: vi.fn(),
   fitView: vi.fn(),
   getNodes: vi.fn(() => [
@@ -72,9 +70,17 @@ it("uses immediate viewport changes when the system requests reduced motion", as
   const user = userEvent.setup();
   render(<CanvasViewportControls hasNodes />);
   await user.click(screen.getByRole("button", { name: "放大画布" }));
-  expect(flow.zoomIn).toHaveBeenCalledWith({ duration: 0, ease: canvasViewportEase, interpolate: "linear" });
+  expect(flow.zoomTo).toHaveBeenLastCalledWith(0.67 * 1.2, {
+    duration: 0,
+    ease: canvasViewportEase,
+    interpolate: "linear",
+  });
   await user.click(screen.getByRole("button", { name: "缩小画布" }));
-  expect(flow.zoomOut).toHaveBeenCalledWith({ duration: 0, ease: canvasViewportEase, interpolate: "linear" });
+  expect(flow.zoomTo).toHaveBeenLastCalledWith(0.67 / 1.2, {
+    duration: 0,
+    ease: canvasViewportEase,
+    interpolate: "linear",
+  });
   await user.click(screen.getByRole("button", { name: "适应画布" }));
   expect(flow.fitView).toHaveBeenCalledWith({
     padding: 0.2,
@@ -114,4 +120,24 @@ it("opens keyboard help even on an empty canvas and returns focus on Escape", as
   await user.keyboard("{Escape}");
   expect(shortcuts).not.toBeInTheDocument();
   expect(help).toHaveFocus();
+});
+
+it("accumulates zoom clicks for one editor and resets the anchor when switching cards", () => {
+  viewport.transform = [0, 0, 1];
+  const apply = vi.fn();
+  const view = render(<CanvasViewportControls hasNodes />);
+  const zoom = screen.getByRole("button", { name: "放大画布" });
+  fireEvent.click(zoom);
+  fireEvent.click(zoom);
+  expect(flow.zoomTo).toHaveBeenLastCalledWith(1.44, expect.anything());
+  view.rerender(<CanvasViewportControls hasNodes editorOpen editorZoom={{ itemId: "a", apply }} />);
+  for (let i = 0; i < 4; i++) fireEvent.click(zoom);
+  expect(apply.mock.calls.map(([z]) => z)).toEqual([1.2, 1.44, 1.728, 2]);
+  fireEvent.click(screen.getByRole("button", { name: "缩小画布" }));
+  expect(apply).toHaveBeenLastCalledWith(2 / 1.2);
+  view.rerender(<CanvasViewportControls hasNodes editorOpen editorZoom={{ itemId: "b", apply }} />);
+  fireEvent.click(zoom);
+  expect(apply).toHaveBeenLastCalledWith(1.2);
+  fireEvent.click(screen.getByRole("button", { name: "回到 100%" }));
+  expect(apply).toHaveBeenLastCalledWith(1);
 });

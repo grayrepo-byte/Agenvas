@@ -1,4 +1,4 @@
-import { Handle, Position, useUpdateNodeInternals, type Node, type NodeProps } from "@xyflow/react";
+import { Handle, Position, ViewportPortal, useUpdateNodeInternals, type Node, type NodeProps } from "@xyflow/react";
 import { cn } from "cn";
 import { memo, useEffect } from "react";
 import { t, useLocale } from "../../shared/i18n";
@@ -32,7 +32,15 @@ export type CanvasGroupNodeData = {
 export type CanvasGroupFlowNode = Node<CanvasGroupNodeData, typeof CANVAS_GROUP_NODE_TYPE>;
 
 /** A display/drag surface only. Groups do not own artifact content or generation state. */
-export const CanvasGroupNode = memo(function CanvasGroupNode({ id, data, selected }: NodeProps<CanvasGroupFlowNode>) {
+export const CanvasGroupNode = memo(function CanvasGroupNode({
+  id,
+  data,
+  selected,
+  positionAbsoluteX,
+  positionAbsoluteY,
+  width,
+  height,
+}: NodeProps<CanvasGroupFlowNode>) {
   useLocale();
   const updateNodeInternals = useUpdateNodeInternals();
   useEffect(() => {
@@ -49,7 +57,22 @@ export const CanvasGroupNode = memo(function CanvasGroupNode({ id, data, selecte
       )}
       data-group-id={data.groupId}
     >
-      <div className="canvas-group__header canvas-group-drag-handle">
+      {/* Only the header should cover a neighbouring caption. Keep the tint
+          and outline below all cards, including cards outside this group. */}
+      {!data.collapsed ? (
+        <ViewportPortal>
+          <div
+            aria-hidden="true"
+            className={cn(
+              "canvas-group-backdrop",
+              selected && "canvas-group--selected",
+              data.dropTarget && "canvas-group--drop-target",
+            )}
+            style={{ left: positionAbsoluteX, top: positionAbsoluteY, width, height }}
+          />
+        </ViewportPortal>
+      ) : null}
+      <div className="canvas-group__header canvas-group-drag-handle nokey">
         <Button
           type="button"
           variant="ghost"

@@ -1,12 +1,24 @@
 import { t, type MessageKey } from "../../shared/i18n";
 import { useEffect, useState } from "react";
 
+export const CANVAS_BACKGROUNDS = ["dots", "grid", "plain"] as const;
+export const CANVAS_SPACING = [24, 32, 48] as const;
 export type CanvasDisplayPreferences = {
+  background: (typeof CANVAS_BACKGROUNDS)[number];
+  spacing: (typeof CANVAS_SPACING)[number];
+  dotFeedback: boolean;
+  panOnScroll: boolean;
+  smoothNavigation: boolean;
   alwaysShowConnections: boolean;
   connectionFlowEnabled: boolean;
 };
 
 export const DEFAULT_CANVAS_DISPLAY_PREFERENCES: Readonly<CanvasDisplayPreferences> = Object.freeze({
+  background: "dots",
+  spacing: 32,
+  dotFeedback: true,
+  panOnScroll: false,
+  smoothNavigation: true,
   alwaysShowConnections: true,
   connectionFlowEnabled: true,
 });
@@ -34,17 +46,24 @@ function readPreferences(storageKey: string | null): PreferenceState {
     const saved: unknown = JSON.parse(raw);
     if (typeof saved !== "object" || saved === null || !("version" in saved) || saved.version !== STORAGE_VERSION)
       return defaults;
+    // Older v1 entries only store the two connection switches. Validate each
+    // setting independently so a damaged value never replaces unrelated choices.
+    const values: Record<string, unknown> = saved;
+    const fallback = DEFAULT_CANVAS_DISPLAY_PREFERENCES;
+    const flag = (key: Exclude<keyof CanvasDisplayPreferences, "background" | "spacing">) => {
+      const value = values[key];
+      return typeof value === "boolean" ? value : fallback[key];
+    };
     return {
       ...defaults,
       preferences: {
-        alwaysShowConnections:
-          "alwaysShowConnections" in saved && typeof saved.alwaysShowConnections === "boolean"
-            ? saved.alwaysShowConnections
-            : DEFAULT_CANVAS_DISPLAY_PREFERENCES.alwaysShowConnections,
-        connectionFlowEnabled:
-          "connectionFlowEnabled" in saved && typeof saved.connectionFlowEnabled === "boolean"
-            ? saved.connectionFlowEnabled
-            : DEFAULT_CANVAS_DISPLAY_PREFERENCES.connectionFlowEnabled,
+        background: CANVAS_BACKGROUNDS.find(value => value === values.background) ?? fallback.background,
+        spacing: CANVAS_SPACING.find(value => value === values.spacing) ?? fallback.spacing,
+        dotFeedback: flag("dotFeedback"),
+        panOnScroll: flag("panOnScroll"),
+        smoothNavigation: flag("smoothNavigation"),
+        alwaysShowConnections: flag("alwaysShowConnections"),
+        connectionFlowEnabled: flag("connectionFlowEnabled"),
       },
     };
   } catch {
@@ -83,8 +102,9 @@ export function useCanvasDisplayPreferences(userId: string | undefined, projectI
   return {
     preferences: state.preferences,
     persistenceError: state.persistenceError ? t(state.persistenceError) : null,
-    setPreference: (key: keyof CanvasDisplayPreferences, enabled: boolean) =>
-      save({ ...state.preferences, [key]: enabled }),
+    setPreference: <K extends keyof CanvasDisplayPreferences>(key: K, value: CanvasDisplayPreferences[K]) =>
+      save({ ...state.preferences, [key]: value }),
+    reset: () => save(DEFAULT_CANVAS_DISPLAY_PREFERENCES),
     retrySave: () => save(state.preferences),
     ready: storageKey !== null,
   };

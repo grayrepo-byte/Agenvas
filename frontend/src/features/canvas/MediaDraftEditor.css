@@ -1,4 +1,11 @@
 .media-draft-editor {
+  --panel-inset: 6px;
+  --panel-bottom: 5px;
+  --prompt-gap: 3px;
+  --prompt-padding: 4px;
+  --prompt-line: 1.55;
+  --reference-size: 46px;
+  --reference-gap: var(--ui-space-2);
   --draft-text: var(--ui-text-secondary);
   --draft-muted: var(--ui-text-muted);
   --draft-available-height: var(--canvas-editor-available-height, calc(100dvh - var(--ui-space-8)));
@@ -9,15 +16,15 @@
   flex-direction: column;
   border: 1px solid var(--ui-canvas-glass-border);
   border-radius: var(--ui-canvas-radius);
-  padding: 10px 11px;
-  background: var(--ui-canvas-chrome);
+  padding: 4px var(--panel-inset) var(--panel-bottom);
+  background: color-mix(in srgb, var(--ui-surface) 62%, var(--ui-canvas-chrome));
   color: var(--draft-text);
   font-size: var(--ui-text-md);
   box-shadow: var(--ui-canvas-shadow-raised);
   color-scheme: dark;
 }
 .media-draft-editor:has(.media-draft-prompt:focus-visible) {
-  border-color: var(--ui-focus-border);
+  border-color: color-mix(in srgb, var(--ui-accent) 54%, var(--ui-border));
 }
 @media (prefers-reduced-motion: no-preference) {
   .media-draft-editor {
@@ -40,42 +47,61 @@
 }
 .media-draft-header {
   display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 30px;
+  padding-right: 30px;
+}
+/* Keep the status and close control on the first line as the prompt changes. */
+.media-draft-actions {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--ui-space-1) var(--ui-space-2);
-  min-height: 20px;
-  padding: 0 2px;
+  flex: none;
+  max-width: calc(100% - 14rem);
+  min-height: 30px;
+  gap: 2px;
 }
-.media-draft-tab {
-  color: var(--ui-text-muted);
-  background: transparent;
-  border: 0;
-  padding: 0;
-  cursor: pointer;
+.media-draft-header .media-draft-tab {
+  height: 30px;
+  padding: 0 6px;
+  gap: 5px;
+  border-radius: 6px;
+  color: var(--draft-text);
+  font-size: 12px;
+  font-weight: 500;
   white-space: nowrap;
+}
+.media-draft-header .media-draft-tab svg {
+  width: 15px;
+  height: 15px;
 }
 .media-draft-tab:hover,
 .media-draft-tab:focus-visible {
   color: var(--ui-text);
 }
-.media-draft-tab:disabled {
-  cursor: wait;
-  opacity: 0.6;
-}
-.media-draft-tab-active {
-  color: var(--ui-text-secondary);
-  font-weight: 500;
-}
-.media-draft-tab-unavailable {
-  color: var(--ui-text-subtle);
-  cursor: not-allowed;
-}
 .media-draft-save-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   margin-left: auto;
-  padding-right: 36px;
+  padding-left: 4px;
+  min-height: 30px;
+  flex: none;
   font-size: var(--ui-text-xs);
   font-variant-numeric: tabular-nums;
-  color: var(--ui-text-subtle);
+  color: var(--draft-muted);
+}
+.media-draft-save-state svg {
+  width: 14px;
+  height: 14px;
+  color: var(--ui-success);
+}
+.media-draft-save-state[role="status"] {
+  justify-content: flex-end;
+  min-width: 3.5rem;
+  max-width: 7.25rem;
+  overflow-wrap: anywhere;
 }
 .media-draft-save-state.is-error {
   color: var(--ui-danger);
@@ -83,7 +109,7 @@
 .media-draft-reference-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--reference-gap);
   margin-top: 8px;
 }
 /* Keep the add button below toolbar popovers; its own menu has a popover layer. */
@@ -93,11 +119,12 @@
 .media-draft-reference-list {
   display: flex;
   min-width: 0;
-  min-height: 46px;
+  min-height: var(--reference-size);
   flex: 1;
-  gap: 8px;
+  gap: var(--reference-gap);
   overflow-x: auto;
-  padding-bottom: 3px;
+  overscroll-behavior-x: contain;
+  user-select: none;
   scrollbar-width: none;
 }
 .media-draft-reference-list::-webkit-scrollbar {
@@ -107,11 +134,11 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 46px;
-  height: 46px;
+  width: var(--reference-size, 46px);
+  height: var(--reference-size, 46px);
   border: 1px dashed var(--ui-border-strong);
-  border-radius: 10px;
-  background: transparent;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ui-hover) 55%, transparent);
   color: var(--ui-text-secondary);
 }
 .media-draft-editor button {
@@ -149,13 +176,13 @@
 .media-draft-reference-chip {
   position: relative;
   display: grid;
-  width: 46px;
-  height: 46px;
-  flex: 0 0 46px;
+  width: var(--reference-size);
+  height: var(--reference-size);
+  flex: 0 0 var(--reference-size);
   place-items: center;
   overflow: hidden;
   border: 1px solid var(--ui-canvas-border);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--ui-surface-raised);
   outline: none;
   transition: border-color 150ms ease;
@@ -172,6 +199,24 @@
 }
 .media-draft-reference-chip[data-reorderable="true"]:active {
   cursor: grabbing;
+}
+.media-draft-reference-chip[data-moving] {
+  opacity: 0.55;
+  border-color: var(--ui-accent);
+}
+.media-draft-reference-chip[data-drop]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-inline-start: 3px solid var(--ui-accent);
+  pointer-events: none;
+}
+.media-draft-reference-chip[data-drop="after"]::after {
+  border-inline-start: 0;
+  border-inline-end: 3px solid var(--ui-accent);
+}
+.media-draft-reference-list:has([data-moving]) .media-draft-reference-remove {
+  visibility: hidden;
 }
 .media-draft-reference-chip:focus-visible {
   border-color: var(--ui-focus-border);
@@ -196,17 +241,21 @@
 /* The thumbnail is already a surface; removal uses the shared media action. */
 .media-draft-reference-chip > .media-draft-reference-remove[data-variant="media-overlay"] {
   position: absolute;
+  /* Only the visible corner action takes clicks. The middle stays draggable. */
   top: 0;
   right: 0;
   width: 32px;
   height: 32px;
+  clip-path: circle(12px at calc(50% + 4px) calc(50% - 4px));
   opacity: 0;
   pointer-events: none;
 }
 .media-draft-reference-chip > .media-draft-reference-remove[data-variant="media-overlay"]::before {
-  inset: 2px;
+  inset: 1px 1px 9px 9px;
+  opacity: 1;
 }
 .media-draft-reference-chip > .media-draft-reference-remove[data-variant="media-overlay"] > svg {
+  translate: 4px -4px;
   width: 14px;
   height: 14px;
 }
@@ -218,17 +267,13 @@
   opacity: 0.46;
 }
 @media (hover: none), (pointer: coarse) {
-  .media-draft-reference-list {
-    min-height: 64px;
-  }
-  .media-draft-reference-chip {
-    width: 64px;
-    height: 64px;
-    flex-basis: 64px;
+  .media-draft-editor {
+    --reference-size: 64px;
   }
   .media-draft-reference-chip > .media-draft-reference-remove[data-variant="media-overlay"] {
     width: 44px;
     height: 44px;
+    clip-path: circle(18px at calc(50% + 4px) calc(50% - 4px));
     opacity: 1;
     pointer-events: auto;
   }
@@ -248,11 +293,9 @@
   position: relative;
   min-height: 0;
   flex: 0 1
-    var(--prompt-content-height, calc(var(--ui-editor-text-size) * var(--ui-editor-line-height) + var(--ui-space-4)));
+    var(--prompt-content-height, calc(var(--ui-editor-text-size) * var(--prompt-line) + 2 * var(--prompt-padding)));
   max-height: min(var(--ui-canvas-editor-prompt-limit), calc(var(--draft-available-height) * 0.5));
-  margin: 7px 0 6px;
-  border-radius: var(--ui-radius-md);
-  background: color-mix(in srgb, var(--ui-field) 46%, transparent);
+  margin: var(--prompt-gap) 0 4px;
 }
 /* A centered node can leave a short area below it. Scroll the panel rather than
    collapsing the prompt below one editable line or overlapping the run controls. */
@@ -260,7 +303,10 @@
   overflow-y: auto;
 }
 .workspace-media-editor .media-draft-prompt-shell {
-  min-height: calc(var(--ui-editor-text-size) * var(--ui-editor-line-height) + var(--ui-space-4));
+  min-height: max(
+    var(--reference-size),
+    calc(var(--ui-editor-text-size) * var(--prompt-line) + 2 * var(--prompt-padding))
+  );
 }
 /* The screen-sized overlay is the fixed containing block. Menus escape the
    scrolling editor and continue to open above it. */
@@ -285,10 +331,10 @@
   caret-color: var(--ui-accent-text);
   box-shadow: none;
   outline: none;
-  padding: var(--ui-space-2) var(--ui-space-3);
+  padding: var(--prompt-padding);
   font-size: var(--ui-editor-text-size);
   font-weight: 400;
-  line-height: var(--ui-editor-line-height);
+  line-height: var(--prompt-line);
   white-space: pre-wrap;
 }
 /* The surrounding panel owns the frame, including while its prompt is focused. */
@@ -340,7 +386,27 @@
 .media-draft-mention-menu {
   position: absolute;
   z-index: 35;
-  width: 285px;
+  border: 1px solid var(--ui-border-hover);
+  box-shadow: var(--ui-menu-shadow);
+}
+.media-draft-mention-menu [data-slot="command-list"] {
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+.media-draft-mention-menu [data-slot="command-item"] {
+  white-space: nowrap;
+  padding: 4px 6px;
+  font-size: var(--ui-text-sm);
+}
+.media-draft-mention-menu [data-slot="command-item"][aria-selected="true"] {
+  background: var(--ui-accent-subtle);
+  color: var(--ui-accent-text);
+}
+.media-draft-mention-description {
+  color: var(--ui-text-muted);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .media-draft-mention-thumbnail {
@@ -353,14 +419,31 @@
 }
 
 .media-draft-toolbar {
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 5px 9px;
+  gap: 4px;
   min-width: 0;
   margin-top: auto;
+  padding-top: var(--panel-bottom);
 }
-.media-draft-toolbar-button {
+/* Extend the footer surface to the frame without moving the button hit areas. */
+.media-draft-toolbar::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 calc(-1 * var(--panel-inset)) calc(-1 * var(--panel-bottom));
+  border-top: 1px solid var(--ui-border);
+  background: var(--ui-canvas-chrome);
+  pointer-events: none;
+}
+.media-draft-editor .media-draft-run {
+  border-radius: 8px;
+  font-weight: 600;
+}
+.media-draft-editor .media-draft-toolbar-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -375,18 +458,36 @@
   font-size: 12px;
   white-space: nowrap;
 }
-.media-draft-toolbar-button:hover,
-.media-draft-toolbar-button[aria-expanded="true"] {
-  background: var(--ui-hover);
+.media-draft-toolbar .media-draft-toolbar-button:has(> span + svg) {
+  background: color-mix(in srgb, var(--ui-hover) 80%, transparent);
+  padding-inline: 8px;
+  height: 29px;
+}
+.media-draft-toolbar .media-draft-toolbar-button > span + svg {
+  width: 12px;
+  height: 12px;
+  color: var(--draft-muted);
+}
+.media-draft-editor .media-draft-toolbar-button:is(:hover, [aria-expanded="true"]) {
+  background: var(--ui-selected);
   color: var(--ui-text);
 }
 .media-draft-toolbar-button svg {
   flex-shrink: 0;
 }
 .media-draft-model-anchor {
-  flex: 1 1 12ch;
-  min-width: 0;
-  margin-right: auto;
+  min-width: 6rem;
+  max-width: min(44%, 17rem);
+  margin-right: 4px;
+  padding-right: 7px;
+}
+.media-draft-model-anchor::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 25%;
+  height: 50%;
+  border-right: 1px solid var(--ui-canvas-glass-border);
 }
 .media-draft-mode-anchor {
   flex-shrink: 0;
@@ -398,12 +499,29 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* The toolbar can shrink the anchor below the model button's width cap. */
-.media-draft-model-trigger {
+.media-draft-header .media-draft-model-trigger {
   width: 100%;
-  max-width: 220px;
+  height: 30px;
+  gap: 6px;
   justify-content: flex-start;
   text-align: left;
+  color: var(--ui-text);
+  font-size: var(--ui-text-md);
+  font-weight: 600;
+}
+.media-draft-editor[data-kind="IMAGE"] .media-draft-model-trigger svg:first-child {
+  color: var(--ui-kind-image);
+}
+.media-draft-editor[data-kind="VIDEO"] .media-draft-model-trigger svg:first-child {
+  color: var(--ui-kind-video);
+}
+.media-draft-editor[data-kind="AUDIO"] .media-draft-model-trigger svg:first-child {
+  color: var(--ui-kind-audio);
+}
+.media-draft-header .media-draft-model-trigger svg:last-child {
+  width: 12px;
+  height: 12px;
+  color: var(--draft-muted);
 }
 .media-draft-model-trigger span {
   min-width: 0;
@@ -413,9 +531,102 @@
 .media-draft-popover-anchor {
   position: relative;
 }
+/* Reserve a column beside the first two prompt lines only when the row fits.
+   The anchor and prompt stay mounted while references are added or reordered. */
+.media-draft-editor[data-reference-count="0"],
+.media-draft-editor:has(.workflow-media-list-empty):has(
+    .media-draft-reference-picker-anchor + .media-draft-prompt-shell
+  ) {
+  --inline-tiles: 1;
+}
+@container canvas-editor (min-width: 30rem) {
+  .media-draft-editor[data-reference-count="1"] {
+    --inline-tiles: 2;
+  }
+}
+@container canvas-editor (min-width: 35rem) {
+  .media-draft-editor[data-reference-count="2"]:not([data-long-prompt="true"]) {
+    --inline-tiles: 3;
+  }
+}
+@container canvas-editor (min-width: 40rem) {
+  .media-draft-editor[data-reference-count="3"]:not([data-long-prompt="true"]) {
+    --inline-tiles: 4;
+  }
+}
+.media-draft-editor {
+  /* Without --inline-tiles these are unset; use the full-width, scrollable row. */
+  --inline-width: calc(var(--inline-tiles) * (var(--reference-size) + var(--reference-gap)));
+  --inline-anchor-height: calc(var(--inline-tiles) * 0px);
+  --inline-inset: calc(
+    var(--inline-anchor-height) + var(--prompt-gap) +
+      max(0px, var(--ui-editor-text-size) * var(--prompt-line) + var(--prompt-padding) - var(--reference-size) / 2)
+  );
+}
 .media-draft-reference-picker-anchor {
   position: relative;
   min-width: 0;
+  width: var(--inline-width, auto);
+  flex: none;
+  height: var(--inline-anchor-height, auto);
+}
+.media-draft-reference-picker-anchor .media-draft-reference-row {
+  margin-top: var(--inline-inset, 8px);
+}
+.media-draft-reference-picker-anchor + .media-draft-prompt-shell {
+  margin-inline-start: var(--inline-width, 0px);
+}
+.media-draft-parameters-anchor {
+  min-width: 0;
+  max-width: 22rem;
+}
+/* Reserve enough width to identify settings, then use the space before Submit. */
+.media-draft-parameters-anchor:has(+ .media-draft-submit) {
+  flex: 1 1 8rem;
+}
+.media-draft-voice-anchor {
+  min-width: 0;
+  max-width: min(16rem, 48%);
+}
+@container canvas-editor (min-width: 34rem) {
+  .media-draft-toolbar:has(.media-draft-voice-anchor) {
+    flex-wrap: nowrap;
+  }
+  /* Keep the chosen voice legible before shortening the controls summary. */
+  .media-draft-voice-anchor {
+    flex: none;
+    max-width: 28%;
+  }
+  .media-draft-toolbar:has(.media-draft-voice-anchor) .media-draft-submit {
+    max-width: 57%;
+  }
+}
+.media-draft-voice-anchor > button,
+.media-draft-parameters-anchor > button {
+  max-width: 100%;
+}
+.media-draft-voice-anchor > button span,
+.media-draft-parameters-anchor > button span,
+.media-draft-toolbar > .media-draft-toolbar-button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.media-draft-toolbar > .media-draft-toolbar-button {
+  max-width: 10rem;
+}
+.media-draft-submit {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ui-space-2);
+  margin-inline-start: auto;
+  max-width: 100%;
+}
+.media-draft-submit .media-draft-cost {
+  min-width: 0;
+  flex-shrink: 1;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .media-draft-cost {
   display: inline-flex;
@@ -423,7 +634,7 @@
   align-items: center;
   gap: 5px;
   color: var(--draft-muted);
-  font-size: 10px;
+  font-size: var(--ui-text-xs);
   white-space: nowrap;
 }
 .media-draft-editor button:focus-visible,
@@ -452,7 +663,16 @@
   color: var(--ui-text-muted);
   font-size: 11px;
 }
-.media-draft-model-option {
+.media-draft-popover:is(.media-draft-models, .media-draft-modes) {
+  padding: 5px;
+  max-height: min(420px, var(--radix-dropdown-menu-content-available-height));
+  overscroll-behavior: contain;
+}
+.media-draft-popover:is(.media-draft-models, .media-draft-modes) .media-draft-popover-title {
+  margin: 4px 8px;
+}
+.media-draft-popover .media-draft-model-option {
+  padding: 7px 9px;
   justify-content: space-between;
 }
 .media-draft-models {
@@ -473,7 +693,7 @@
 }
 .media-draft-model-option small {
   display: block;
-  margin-top: var(--ui-space-1);
+  margin-top: 2px;
   overflow-wrap: anywhere;
 }
 
@@ -490,42 +710,65 @@
   width: 260px;
 }
 
-.ui-popover-surface.media-draft-parameters {
-  left: auto;
-  right: 0;
-  width: 540px;
-  max-height: min(520px, 70vh);
-  padding: 18px 20px;
+/* This panel is portalled. Let Radix flip it away from the window edges and
+   keep long parameter sets scrollable without moving the node or its editor. */
+[data-slot="popover-content"].media-draft-parameters {
+  container-type: inline-size;
+  width: min(28rem, var(--radix-popover-content-available-width));
+  max-height: min(32rem, var(--radix-popover-content-available-height));
+  padding: 10px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--ui-border-hover);
   border-radius: var(--ui-radius-lg);
-  background: var(--ui-surface);
+  background: var(--ui-surface-raised);
+  color: var(--ui-text-secondary);
+  box-shadow: var(--ui-menu-shadow);
+  font-size: var(--ui-text-md);
+  color-scheme: dark;
 }
-.media-draft-parameters .media-draft-popover-title {
-  margin-left: 0;
+.media-draft-parameters .media-draft-controls {
+  display: contents;
 }
-.media-draft-parameters dl {
-  margin: 14px 0;
-}
-.media-draft-parameters dl > div {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 13px;
-  gap: 12px;
-}
-.media-draft-parameters dt {
-  color: var(--ui-text-muted);
-}
-.media-draft-parameters dd {
-  margin: 0;
-}
-.media-draft-parameters > p:not(.media-draft-popover-title) {
-  margin-left: 0;
-  margin-right: 0;
+[data-slot="popover-content"].media-draft-parameters:has(.media-draft-audio-parameters) {
+  width: min(20rem, var(--radix-popover-content-available-width));
 }
 .media-draft-image-parameters,
 .media-draft-video-parameters {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 9px;
+}
+/* Keep ratio silhouettes on a full row; pair short settings at desktop widths. */
+@container (min-width: 26rem) {
+  .media-draft-image-parameters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+    column-gap: 10px;
+  }
+  .media-draft-image-parameters[data-fixed-size="false"] > :first-child,
+  .media-draft-image-parameters[data-fixed-size="true"] > .media-draft-batch,
+  .media-draft-image-parameters > fieldset:has(.media-draft-segmented > button:nth-child(4)) {
+    grid-column: 1 / -1;
+  }
+  .media-draft-image-parameters .media-draft-switch-row,
+  .media-draft-image-parameters .media-draft-fixed-image-setting {
+    min-height: 32px;
+  }
+}
+.media-draft-fixed-image-setting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-xs);
+}
+.media-draft-fixed-image-setting strong {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ui-text-secondary);
 }
 .media-draft-image-parameters fieldset,
 .media-draft-video-parameters fieldset {
@@ -536,7 +779,7 @@
 }
 .media-draft-image-parameters legend,
 .media-draft-video-parameters legend {
-  margin-bottom: 9px;
+  margin-bottom: 4px;
   color: var(--ui-text-secondary);
   font-size: 12px;
   font-weight: 600;
@@ -544,39 +787,43 @@
 .media-draft-choice-grid {
   width: 100%;
   display: grid;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 14px;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 9px;
   background: var(--ui-field);
 }
 .media-draft-aspect-grid {
-  grid-template-columns: repeat(9, minmax(42px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(42px, 1fr));
 }
 .media-draft-video-aspect-grid {
-  grid-template-columns: repeat(4, minmax(58px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(58px, 1fr));
 }
 .media-draft-choice-grid button {
   display: flex;
   min-width: 0;
-  height: 57px;
+  height: 44px;
+  padding: 0 2px;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 4px;
   border: 0;
-  border-radius: 11px;
+  border-radius: 6px;
   background: transparent;
   color: var(--ui-text-muted);
 }
-.media-draft-choice-grid button[data-state="on"] {
-  background: var(--ui-selected);
+.media-draft-parameters [data-slot="toggle-group-item"]:hover {
+  background: var(--ui-hover);
   color: var(--ui-text);
 }
-.media-draft-choice-grid button:hover {
-  color: var(--ui-text);
+.media-draft-parameters [data-slot="toggle-group-item"][data-state="on"] {
+  background: var(--ui-accent-subtle);
+  border: 1px solid var(--ui-accent-ring);
+  color: var(--ui-accent-text);
 }
 .media-draft-choice-grid small {
-  font-size: 9px;
+  font-size: 10px;
+  line-height: 1.2;
 }
 .media-draft-ratio-icon {
   display: block;
@@ -611,6 +858,21 @@
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
+  gap: var(--ui-space-1);
+  padding: 3px;
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-field);
+}
+.media-draft-segmented [data-slot="toggle-group-item"] {
+  min-width: 0;
+  min-height: 30px;
+  border-radius: 6px;
+  height: auto;
+  padding: 4px;
+  font-size: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
 }
 .media-draft-switch-row {
   display: flex;
@@ -637,67 +899,104 @@
 }
 .media-draft-fixed-parameter {
   margin: 0;
-  padding: 10px 12px;
-  border-radius: 11px;
-  background: var(--ui-field);
   color: var(--ui-text-muted);
-  font-size: 11px;
-  text-align: center;
+  font-size: var(--ui-text-xs);
 }
 .media-draft-duration {
-  display: block;
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr 6rem;
+  gap: 2px 8px;
   border-top: 1px solid var(--ui-border);
-  margin-top: 14px;
-  padding-top: 12px;
+  margin-top: 8px;
+  padding-top: 8px;
 }
 .media-draft-duration span {
-  display: block;
-  margin-top: 7px;
   color: var(--ui-text-muted);
   font-size: 11px;
 }
-.media-draft-editor .media-draft-duration input,
-.media-draft-references > input {
-  margin-top: var(--ui-space-2);
+.media-draft-duration input {
+  grid-area: 1 / 2 / 3;
 }
-.media-draft-references {
-  width: 350px;
-  padding: 12px;
-}
-.media-draft-references > label {
-  display: block;
-  margin-top: 12px;
-  font-size: 11px;
-  color: var(--ui-text-muted);
-}
-.media-draft-reference-options {
+.media-draft-reference-picker-anchor > .media-draft-references {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  margin-top: 9px;
+  gap: 6px;
+  width: min(30rem, calc(100vw - 32px));
+  padding: 9px;
 }
-.media-draft-reference-option {
+/* Keep search and confirmation anchored as a large result set is filtered. */
+.media-draft-reference-picker-anchor > .media-draft-references[data-many="true"] {
+  height: min(420px, 55vh, var(--media-reference-picker-space, 100vh));
+}
+.media-draft-references > :not(.media-draft-reference-options) {
+  flex-shrink: 0;
+}
+.media-draft-references .media-draft-popover-title {
+  margin: 0 3px;
+  color: var(--ui-text);
+  font-size: var(--ui-text-sm);
+  font-weight: 600;
+}
+.media-draft-references > input {
+  height: 32px;
+}
+.media-draft-reference-options {
+  display: grid;
+  align-content: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 3px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.media-draft-reference-options:empty {
+  display: none;
+}
+.media-draft-reference-options:not(:empty) {
+  min-height: 50px;
+}
+.media-draft-reference-options .media-draft-reference-option {
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: flex-start;
+  gap: 8px;
+  min-width: 0;
   width: 100%;
-  border: 0;
-  padding: 7px;
+  height: 50px;
+  border: 1px solid transparent;
+  padding: 5px;
   border-radius: 8px;
   color: var(--ui-text);
   background: transparent;
   text-align: left;
-  transition: background 150ms ease;
+  transition: background var(--ui-duration) var(--ui-ease-out);
 }
-.media-draft-reference-option:hover,
-.media-draft-reference-option[aria-pressed="true"],
-.media-draft-reference-option[aria-checked="true"] {
+.media-draft-reference-options .media-draft-reference-option:hover:enabled {
   background: var(--ui-hover);
 }
+.media-draft-reference-options .media-draft-reference-option:is([aria-pressed="true"], [aria-checked="true"]) {
+  background: var(--ui-accent-subtle);
+  border-color: var(--ui-accent-ring);
+}
+.media-draft-reference-option > .media-draft-choice-index {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-right: 2px;
+  text-align: center;
+  line-height: 20px;
+  font-size: var(--ui-text-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  border-radius: 50%;
+  background: var(--ui-accent);
+  color: var(--ui-accent-foreground);
+}
 .media-draft-reference-option > .media-draft-reference-option-thumbnail {
-  flex: 0 0 42px;
-  width: 42px;
-  height: 42px;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
   overflow: hidden;
   border-radius: 7px;
   background: var(--ui-field);
@@ -716,8 +1015,11 @@
 }
 .media-draft-reference-option small {
   display: block;
-  margin-top: 5px;
-  font-size: 10px;
+  margin-top: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--ui-text-xs);
   color: var(--ui-text-muted);
 }
 .media-draft-reference-option > svg {
@@ -740,11 +1042,19 @@
 }
 .media-draft-reference-actions {
   display: flex;
+  margin-top: auto;
+  align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 6px;
   border-top: 1px solid var(--ui-border);
-  margin-top: 10px;
-  padding-top: 10px;
+  padding-top: 7px;
+}
+.media-draft-reference-actions p {
+  flex: 1;
+  margin: 0;
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-xs);
+  text-wrap: pretty;
 }
 .media-draft-reference-actions button {
   min-width: 70px;
@@ -767,8 +1077,8 @@
 }
 .media-draft-feedback:not(:empty) {
   border-top: 1px solid var(--ui-canvas-border);
-  margin-top: 10px;
-  padding-top: 9px;
+  margin-top: var(--panel-bottom);
+  padding-top: var(--panel-bottom);
 }
 .media-draft-feedback p {
   margin: 0;
@@ -776,32 +1086,31 @@
 
 /* Respond to the panel, including a narrow node in a wide desktop window. */
 @container canvas-editor (max-width: 40rem) {
-  .media-draft-toolbar {
-    flex-wrap: wrap;
-    gap: 5px;
-  }
-  .media-draft-model-anchor {
-    flex: 1;
+  .media-draft-default-quality {
+    display: none;
   }
   .media-draft-parameters-anchor {
-    order: 3;
-    flex-basis: 100%;
-  }
-  .media-draft-parameters {
-    left: 0;
-    right: auto;
-  }
-  .media-draft-aspect-grid {
-    grid-template-columns: repeat(5, minmax(42px, 1fr));
-  }
-  .media-draft-model-trigger {
-    max-width: 190px;
-  }
-  .media-draft-prompt {
-    font-size: 14px;
+    max-width: 14rem;
   }
 }
 
+@container canvas-editor (max-width: 29rem) {
+  .media-draft-header {
+    flex-wrap: wrap;
+  }
+  .media-draft-actions {
+    order: 1;
+    max-width: 100%;
+    width: 100%;
+  }
+  .media-draft-model-anchor {
+    max-width: 55%;
+    padding-right: 0;
+  }
+  .media-draft-model-anchor::after {
+    display: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .media-draft-run,
   .media-draft-model-option,

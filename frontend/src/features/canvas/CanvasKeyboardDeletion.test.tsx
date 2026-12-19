@@ -208,6 +208,60 @@ describe("canvas keyboard deletion", () => {
     expect(canvasCommands[0]).toEqual({ type: "REMOVE", itemId: "image-card", expectedVersion: 3 });
   });
 
+  it.each(["button", "relation"])("keeps the previous card safe when focus moves to a %s", async kind => {
+    stubProject(() => items(true));
+    renderWorkspace();
+    await selectNode("image-card");
+    const target = document.createElement(kind === "button" ? "button" : "div");
+    if (kind === "relation") {
+      target.className = "react-flow__edge";
+      target.dataset.id = "pending-selection";
+    }
+    document.querySelector(".workspace-canvas")!.append(target);
+    try {
+      expect(press("Backspace", {}, target).defaultPrevented).toBe(true);
+      expect(press("Delete", {}, target).defaultPrevented).toBe(true);
+      await act(async () => {});
+      expect(canvasCommands).toHaveLength(0);
+      expect(useCanvasStore.getState().selectedIds).toEqual(["image-card"]);
+    } finally {
+      target.remove();
+    }
+  });
+
+  it("blocks the whole deletion before a paused body or its neighbours can be lost", async () => {
+    const [image, video] = items(true);
+    const textCard = {
+      ...image!,
+      id: "text-card",
+      title: "分镜稿",
+      artifact: artifact("text", "TEXT", "分镜稿", imageVersionId, {
+        ...image!.artifact!.resourceDefaultVersion!,
+        content: { format: "PLAIN_TEXT", text: "第一幕" },
+      }),
+    };
+    stubProject(() => [textCard, video!]);
+    renderWorkspace();
+    await selectNode("text-card");
+    fireEvent.doubleClick(document.querySelector(".content-card-text")!);
+    const editor = document.querySelector<HTMLTextAreaElement>(".text-card-editor textarea")!;
+    fireEvent.change(editor, { target: { value: "未保存分镜" } });
+    await selectNode(video!.id);
+    await waitFor(() => expect(document.querySelector(".text-card-paused")).toHaveTextContent("未保存分镜"));
+    press("a", { ctrlKey: true });
+    await waitFor(() => expect(useCanvasStore.getState().selectedIds).toHaveLength(2));
+    press("Backspace");
+    await waitFor(() => expect(document.querySelector(".canvas-error-notice")).toHaveTextContent("分镜稿"));
+    expect(canvasCommands).toHaveLength(0);
+    expect(revisions).toHaveLength(0);
+    fireEvent.doubleClick(document.querySelector(".text-card-paused")!);
+    expect(editor).toHaveValue("未保存分镜");
+    fireEvent.change(editor, { target: { value: "第一幕" } });
+    await waitFor(() => expect(document.querySelector(".canvas-error-notice")).toBeNull());
+    press("Delete");
+    await waitFor(() => expect(canvasCommands).toHaveLength(1));
+  });
+
   it("removes the selected card on Delete as well", async () => {
     stubProject(() => items(true));
     renderWorkspace();

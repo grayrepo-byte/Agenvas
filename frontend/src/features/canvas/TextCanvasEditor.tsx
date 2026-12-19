@@ -1,5 +1,12 @@
-import { ArrowUp, LockSimple, X } from "@/shared/ui/icons";
-import { useEffect, useImperativeHandle, useState, type FormEvent, type RefObject } from "react";
+import { FloppyDisk, LockSimple, X } from "@/shared/ui/icons";
+import {
+  useEffect,
+  useImperativeHandle,
+  useState,
+  type FormEvent,
+  type MouseEventHandler,
+  type RefObject,
+} from "react";
 import { ApiError, reviseArtifact, type ReviseArtifactRequest } from "../../shared/api/client";
 import { t, useLocale } from "../../shared/i18n";
 import { Button } from "../../shared/ui/primitives/button";
@@ -28,6 +35,7 @@ export function TextCanvasEditor({
   canvasItemId,
   locked,
   onDone,
+  onResume,
   editorRef,
   ref,
   onEditingStateChange,
@@ -36,6 +44,7 @@ export function TextCanvasEditor({
   canvasItemId?: string;
   locked: boolean;
   onDone: () => void;
+  onResume?: MouseEventHandler<HTMLElement>;
   editorRef?: RefObject<HTMLTextAreaElement | null>;
   ref?: RefObject<TextCanvasEditorHandle | null>;
   onEditingStateChange?: (state: TextEditingState) => void;
@@ -102,6 +111,7 @@ export function TextCanvasEditor({
     <>
       <form
         className="text-card-editor nodrag nowheel nopan"
+        hidden={Boolean(onResume)}
         onSubmit={submit}
         onKeyDown={event => {
           if (event.key !== "Escape" || event.defaultPrevented || confirmExit || event.nativeEvent.isComposing) return;
@@ -159,6 +169,7 @@ export function TextCanvasEditor({
         <footer className="content-card-sources text-card-editor-footer">
           {canvasItemId ? (
             <SaveToLibraryButton
+              iconOnly
               projectId={artifact.projectId}
               itemId={canvasItemId}
               disabled={status.busy || !valid}
@@ -209,10 +220,22 @@ export function TextCanvasEditor({
             title={status.saving ? t("common.saving") : t("text.editor.saveVersion")}
             type="submit"
           >
-            <ArrowUp size={15} weight="bold" />
+            <FloppyDisk size={15} weight="bold" />
           </Button>
         </footer>
       </form>
+      {onResume ? (
+        <div className="content-card-body text-card-paused nowheel" onDoubleClick={onResume}>
+          <p className="content-card-text">{fields.text || t("text.card.emptyHint")}</p>
+          <span className="text-card-count" role="status">
+            {status.error
+              ? t("text.editor.saveFailed")
+              : status.saving
+                ? t("common.saving")
+                : t("common.unsavedChanges")}
+          </span>
+        </div>
+      ) : null}
       {confirmExit ? (
         <Dialog
           title={t("common.unsavedChanges")}

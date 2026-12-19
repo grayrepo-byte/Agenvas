@@ -5,6 +5,7 @@ export type CanvasEditorViewportInput = {
   minZoom: number;
   editorHeight: number;
   editorGap: number;
+  reserveEditor?: number;
   topToolbarSpace: number;
   margin: number;
 };
@@ -22,6 +23,7 @@ export function calculateCanvasEditorViewport({
   editorHeight,
   editorGap,
   topToolbarSpace,
+  reserveEditor = 0,
   margin,
 }: CanvasEditorViewportInput): { zoom: number; centerOffsetY: number } {
   const availableWidth = canvas.width - margin * 2;
@@ -36,7 +38,15 @@ export function calculateCanvasEditorViewport({
   const bottomLimit = canvas.height - margin - editorHeight - editorGap - halfNodeHeight;
   // At minZoom the full stack may still not fit. Keep the editor's scrolling fallback
   // instead of moving the node below the canvas center to satisfy the top boundary.
-  const targetY = Math.min(canvasCenterY, Math.max(topLimit, Math.min(canvas.height / 3, bottomLimit)));
+  const preferredY = Math.min(canvasCenterY, Math.max(topLimit, Math.min(canvas.height / 3, bottomLimit)));
+  // Keep enough room to write and run at the requested scale. Long drafts scroll
+  // inside their panel, so they never push the entire subject offscreen.
+  const targetY = reserveEditor
+    ? Math.min(
+        preferredY,
+        canvas.height - margin - editorGap - Math.min(reserveEditor, canvas.height / 3) - halfNodeHeight,
+      )
+    : preferredY;
   return { zoom, centerOffsetY: (canvasCenterY - targetY) / zoom };
 }
 

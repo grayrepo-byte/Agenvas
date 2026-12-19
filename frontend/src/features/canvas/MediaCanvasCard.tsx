@@ -13,6 +13,7 @@ import {
   MagicWand,
   MusicNotes,
   PaintBrush,
+  PencilSimple,
   Scissors,
   SlidersHorizontal,
   Smiley,
@@ -232,6 +233,7 @@ export function MediaCanvasCard({
   item,
   selected,
   toolbarVisible,
+  overlapAction,
   locked,
   onEdit,
   onDuplicate,
@@ -252,6 +254,7 @@ export function MediaCanvasCard({
   onEditVideo?: () => void;
   compositionDisabledReason?: string | null;
   onMakeMV?: () => void;
+  overlapAction?: ReactNode;
   children: ReactNode;
 }) {
   useLocale();
@@ -466,6 +469,7 @@ export function MediaCanvasCard({
       selected={selected}
       locked={locked}
       toolbarVisible={toolbarVisible}
+      overlapAction={overlapAction}
       toolbarStage={assetId ? "result" : "draft"}
       toolbarRaised={
         directorOpen || menuOpen || operationOpen !== null || videoOperationOpen !== null || audioTrim !== null
@@ -733,25 +737,14 @@ export function MediaCanvasCard({
               ) : null}
             </>
           ) : null}
-          {isVideo ? (
+          {isVideo && assetId && item.selectedVersionId ? (
             <>
               {onComposeVideo ? (
                 <Button
                   variant="ghost"
                   type="button"
-                  disabled={
-                    !assetId ||
-                    !item.selectedVersionId ||
-                    Boolean(busy) ||
-                    videoPending ||
-                    Boolean(compositionDisabledReason)
-                  }
-                  title={
-                    compositionDisabledReason ??
-                    (!item.selectedVersionId
-                      ? t("canvas.workspace.compositionResultRequired")
-                      : t("canvas.workspace.compositionHint"))
-                  }
+                  disabled={Boolean(busy) || videoPending || Boolean(compositionDisabledReason)}
+                  title={compositionDisabledReason ?? t("canvas.workspace.compositionHint")}
                   onClick={onComposeVideo}
                 >
                   <MusicNotes data-icon="inline-start" />
@@ -762,7 +755,7 @@ export function MediaCanvasCard({
               <Button
                 variant="ghost"
                 type="button"
-                disabled={!assetId || !item.selectedVersionId || Boolean(busy) || videoPending}
+                disabled={Boolean(busy) || videoPending}
                 onClick={() => {
                   videoOperation.reset();
                   setVideoOperationOpen("UPSCALE");
@@ -775,7 +768,7 @@ export function MediaCanvasCard({
               <Button
                 variant="ghost"
                 type="button"
-                disabled={!assetId || !item.selectedVersionId || Boolean(busy) || videoPending}
+                disabled={Boolean(busy) || videoPending}
                 onClick={() => {
                   videoOperation.reset();
                   setVideoOperationOpen("DEPTH_MAP");
@@ -797,7 +790,7 @@ export function MediaCanvasCard({
                   <DropdownMenuGroup>
                     {onEditVideo ? (
                       <DropdownMenuItem
-                        disabled={!assetId || !item.selectedVersionId || Boolean(busy) || videoPending}
+                        disabled={Boolean(busy) || videoPending}
                         onSelect={() => {
                           setMenuOpen(false);
                           onEditVideo();
@@ -808,7 +801,7 @@ export function MediaCanvasCard({
                     ) : null}
                     <DropdownMenuItem
                       className="py-2"
-                      disabled={!assetId || !item.selectedVersionId || Boolean(busy) || videoPending}
+                      disabled={Boolean(busy) || videoPending}
                       onSelect={() => {
                         setMenuOpen(false);
                         videoOperation.reset();
@@ -821,37 +814,38 @@ export function MediaCanvasCard({
                   </DropdownMenuGroup>
                 </DropdownMenuContent>
               </DropdownMenu>
-              {videoOperationOpen && item.selectedVersionId ? (
-                <VideoOperationPanel
-                  operation={videoOperationOpen}
-                  sourceUrl={assetId ? assetContentUrl(artifact.projectId, assetId) : undefined}
-                  posterUrl={assetId ? assetThumbnailUrl(artifact.projectId, assetId) : undefined}
-                  sourceVersionId={item.selectedVersionId}
-                  sourceTitle={item.title}
-                  busy={videoPending}
-                  error={videoOperation.error}
-                  onClose={() => {
-                    setVideoOperationOpen(null);
-                    videoOperation.reset();
-                  }}
-                  onSubmit={input =>
-                    videoOperation.mutate({
-                      ...input,
-                      operation: videoOperationOpen,
-                      canvasItemId: item.id,
-                      sourceVersionId: item.selectedVersionId ?? "",
-                      expectedCanvasItemVersion: item.version,
-                    })
-                  }
-                />
-              ) : null}
             </>
           ) : null}
-          {isAudio ? (
+          {/* A pending operation retains its retry even during an asset metadata refresh. */}
+          {isVideo && videoOperationOpen && item.selectedVersionId ? (
+            <VideoOperationPanel
+              operation={videoOperationOpen}
+              sourceUrl={assetId ? assetContentUrl(artifact.projectId, assetId) : undefined}
+              posterUrl={assetId ? assetThumbnailUrl(artifact.projectId, assetId) : undefined}
+              sourceVersionId={item.selectedVersionId}
+              sourceTitle={item.title}
+              busy={videoPending}
+              error={videoOperation.error}
+              onClose={() => {
+                setVideoOperationOpen(null);
+                videoOperation.reset();
+              }}
+              onSubmit={input =>
+                videoOperation.mutate({
+                  ...input,
+                  operation: videoOperationOpen,
+                  canvasItemId: item.id,
+                  sourceVersionId: item.selectedVersionId ?? "",
+                  expectedCanvasItemVersion: item.version,
+                })
+              }
+            />
+          ) : null}
+          {isAudio && assetId && item.selectedVersionId ? (
             <Button
               variant="ghost"
               type="button"
-              disabled={locked || !assetId || !item.selectedVersionId || Boolean(busy) || !canTrimAudio}
+              disabled={locked || Boolean(busy) || !canTrimAudio}
               title={!canTrimAudio ? t("audio.trim.durationRequired") : undefined}
               onClick={() => {
                 if (assetId && item.selectedVersionId && metadata.data?.durationMs)
@@ -874,7 +868,7 @@ export function MediaCanvasCard({
             </Button>
           ) : null}
           <Button variant="ghost" type="button" onClick={onEdit} title={t("media.card.regenerateHint")}>
-            <ArrowClockwise size={17} />
+            {item.selectedVersionId ? <ArrowClockwise size={17} /> : <PencilSimple size={17} />}
             {item.selectedVersionId ? t("media.card.regenerate") : t("media.card.editDraft")}
           </Button>
           {onDuplicate ? (

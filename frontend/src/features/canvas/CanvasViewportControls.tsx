@@ -1,5 +1,5 @@
 import { MiniMap, useReactFlow, useStore } from "@xyflow/react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ArrowsOut, Keyboard, MapTrifold, Minus, Plus } from "@/shared/ui/icons";
 import { t, useLocale } from "../../shared/i18n";
 import { Button } from "../../shared/ui/primitives/button";
@@ -21,10 +21,14 @@ export function CanvasViewportControls({
   hasNodes,
   editorOpen = false,
   navigation,
+  onFit,
+  editorZoom,
 }: {
   hasNodes: boolean;
   editorOpen?: boolean;
   navigation?: CanvasViewportNavigation;
+  onFit?: () => void;
+  editorZoom?: { itemId: string; apply: (zoom: number) => void };
 }) {
   useLocale();
   const flow = useReactFlow();
@@ -35,6 +39,21 @@ export function CanvasViewportControls({
   // The editor owns the bottom of the viewport. Restore the user's overview when it closes.
   const overviewAvailable = hasNodes && !editorOpen;
   const showOverview = overviewAvailable && overviewOpen;
+  // Each click within a transition builds on its destination, not a partially
+  // interpolated frame. A new selection starts from the visible scale.
+  const requested = useRef<{ itemId: string | undefined; zoom: number; until: number } | null>(null);
+  function changeZoom(action: "in" | "out" | "reset") {
+    const anchor = editorOpen ? editorZoom : undefined;
+    const now = performance.now();
+    const previous = requested.current;
+    const base = previous && previous.itemId === anchor?.itemId && now < previous.until ? previous.zoom : zoom;
+    const target = action === "reset" ? 1 : action === "in" ? base * 1.2 : base / 1.2;
+    const next = Math.max(minZoom, Math.min(maxZoom, target));
+    requested.current = { itemId: anchor?.itemId, zoom: next, until: now + (motion().duration ?? 0) };
+    if (anchor) anchor.apply(next);
+    else if (navigation) navigation.zoomTo(next);
+    else void flow.zoomTo(next, motion());
+  }
   const zoomPercent = Math.round(zoom * 100);
   // Read at action time so changes to the OS preference apply without remounting the canvas.
   const motion = () => canvasViewportMotionOptions("zoom");
@@ -68,7 +87,7 @@ export function CanvasViewportControls({
             size="icon-sm"
             aria-label={t("canvas.workspace.zoomOut")}
             disabled={zoom <= minZoom + 0.001}
-            onClick={() => (navigation ? navigation.zoomOut() : void flow.zoomOut(motion()))}
+            onClick={() => changeZoom("out")}
           >
             <Minus />
           </Button>
@@ -80,7 +99,7 @@ export function CanvasViewportControls({
             className="canvas-zoom-value"
             aria-label={t("canvas.viewport.resetZoom")}
             aria-description={t("canvas.viewport.currentZoom", { 0: zoomPercent })}
-            onClick={() => (navigation ? navigation.zoomTo(1) : void flow.zoomTo(1, motion()))}
+            onClick={() => changeZoom("reset")}
           >
             {zoomPercent}%
           </Button>
@@ -91,7 +110,7 @@ export function CanvasViewportControls({
             size="icon-sm"
             aria-label={t("canvas.workspace.zoomIn")}
             disabled={zoom >= maxZoom - 0.001}
-            onClick={() => (navigation ? navigation.zoomIn() : void flow.zoomIn(motion()))}
+            onClick={() => changeZoom("in")}
           >
             <Plus />
           </Button>
@@ -104,6 +123,8 @@ export function CanvasViewportControls({
             aria-label={t("canvas.workspace.fitView")}
             disabled={!hasNodes}
             onClick={() => {
+              requested.current = null;
+              onFit?.();
               const options = {
                 padding: 0.2,
                 maxZoom: 1,

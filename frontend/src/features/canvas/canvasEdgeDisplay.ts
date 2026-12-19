@@ -8,7 +8,7 @@ export function displayCanvasRelations(
   edges: Edge[],
   selectedNodeIds: string[],
   selectedEdgeIds: string[],
-  preferences: CanvasDisplayPreferences,
+  preferences: Pick<CanvasDisplayPreferences, "alwaysShowConnections" | "connectionFlowEnabled">,
 ): CanvasDisplayEdge[] {
   const nodes = new Set(selectedNodeIds);
   const selected = new Set(selectedEdgeIds);

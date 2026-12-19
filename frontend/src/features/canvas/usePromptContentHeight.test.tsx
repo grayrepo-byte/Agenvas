@@ -1,13 +1,14 @@
 import { act, render, screen } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, expect, it, vi } from "vitest";
+import { EditorScrollContext } from "./useEditorScroll";
 import { usePromptContentHeight } from "./usePromptContentHeight";
 
 type Kind = "textarea" | "contenteditable";
 function Prompt({ kind, text, minimumRows }: { kind: Kind; text: string; minimumRows?: number }) {
   const textarea = useRef<HTMLTextAreaElement>(null);
   const richText = useRef<HTMLDivElement>(null);
-  usePromptContentHeight(kind === "textarea" ? textarea : richText, minimumRows);
+  usePromptContentHeight(kind === "textarea" ? textarea : richText, text, minimumRows);
   const style = { lineHeight: "24px", padding: "8px" };
   return (
     <div className="media-draft-prompt-shell" data-testid="shell">
@@ -134,3 +135,29 @@ it.each([
     expect(editor).toHaveFocus();
   },
 );
+
+it("remembers each mounted canvas item's own reading position and skips unchanged geometry", () => {
+  const offsets = new Map<string, number>();
+  const height = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(900);
+  const renderItem = (itemId: string) => (
+    <EditorScrollContext.Provider value={{ itemId, offsets }}>
+      <Prompt key={itemId} kind="contenteditable" text="相同的正文" />
+    </EditorScrollContext.Provider>
+  );
+  const view = render(renderItem("a"));
+  const prompt = () => screen.getByRole("textbox");
+  prompt().scrollTop = 228;
+  height.mockClear();
+  view.rerender(renderItem("a"));
+  expect(height).not.toHaveBeenCalled();
+  view.rerender(renderItem("b"));
+  expect(prompt().scrollTop).toBe(0);
+  prompt().scrollTop = 72;
+  view.rerender(renderItem("a"));
+  expect(prompt().scrollTop).toBe(228);
+  prompt().scrollTop = 0;
+  view.rerender(renderItem("b"));
+  expect(prompt().scrollTop).toBe(72);
+  view.rerender(renderItem("a"));
+  expect(prompt().scrollTop).toBe(0);
+});

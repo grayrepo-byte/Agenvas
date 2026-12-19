@@ -39,7 +39,7 @@ describe("canvas interaction store", () => {
     useCanvasStore.getState().updateDraft("item-1", { x: 42 });
     useCanvasStore.getState().updateDraft("item-2", { x: 99 });
     const submitted = useCanvasStore.getState().drafts["item-1"];
-    useCanvasStore.getState().clearDraftIfUnchanged("item-1", submitted);
+    useCanvasStore.getState().clearSubmittedDrafts([{ itemId: "item-1", draft: submitted }]);
     expect(useCanvasStore.getState().drafts).toEqual({ "item-2": { x: 99 } });
   });
 
@@ -48,9 +48,33 @@ describe("canvas interaction store", () => {
     const submitted = useCanvasStore.getState().drafts["item-1"];
     useCanvasStore.getState().updateDraft("item-1", { x: 42 });
     const newer = useCanvasStore.getState();
-    useCanvasStore.getState().clearDraftIfUnchanged("item-1", submitted);
+    useCanvasStore.getState().clearSubmittedDrafts([{ itemId: "item-1", draft: submitted }]);
     expect(useCanvasStore.getState()).toBe(newer);
     expect(useCanvasStore.getState().drafts["item-1"]).toEqual({ x: 42 });
+  });
+
+  it("publishes a whole selection at once and preserves newer drafts on batch acknowledgement", () => {
+    const states: string[][] = [];
+    const unsubscribe = useCanvasStore.subscribe(state => states.push(Object.keys(state.drafts)));
+    const { updateDrafts, clearSubmittedDrafts } = useCanvasStore.getState();
+    try {
+      updateDrafts(
+        new Map([
+          ["a", { x: 100 }],
+          ["b", { x: 200 }],
+        ]),
+      );
+      const first = useCanvasStore.getState().drafts;
+      updateDrafts(new Map([["b", { x: 200 }]]));
+      clearSubmittedDrafts([
+        { itemId: "a", draft: first.a },
+        { itemId: "b", draft: first.b },
+      ]);
+      expect(states).toEqual([["a", "b"], ["a", "b"], ["b"]]);
+      expect(useCanvasStore.getState().drafts.b).not.toBe(first.b);
+    } finally {
+      unsubscribe();
+    }
   });
 
   it("automatically enters multi-select for multiple cards and supports explicit single-card focus", () => {

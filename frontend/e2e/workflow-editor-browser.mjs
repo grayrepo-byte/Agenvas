@@ -341,7 +341,7 @@ function editorLayout() {
     toolbar: box(toolbar),
     prompt: promptBox,
     minimumPromptHeight:
-      parseFloat(getComputedStyle(prompt).lineHeight) * 3 +
+      parseFloat(getComputedStyle(prompt).lineHeight) * 2 +
       parseFloat(getComputedStyle(prompt).paddingTop) +
       parseFloat(getComputedStyle(prompt).paddingBottom),
     model: {
@@ -462,11 +462,21 @@ try {
     );
     assert.ok(
       ordinary.prompt.height >= ordinary.minimumPromptHeight - tolerance,
-      "A short media prompt keeps three lines of writing space",
+      "A short media prompt keeps two lines of writing space",
     );
     assert.ok(
       Math.abs(ordinary.model.icon.x - ordinary.model.button.x - ordinary.model.padding) <= tolerance,
       "Model content starts at the left padding instead of centering inside its trigger",
+    );
+    assert.ok(
+      ordinary.geometry.promptX >= ordinary.geometry.tileX + ordinary.geometry.tileWidth,
+      "An empty reference picker sits beside the prompt",
+    );
+    assert.ok(
+      ordinary.geometry.tileY >= ordinary.geometry.promptY - tolerance &&
+        ordinary.geometry.tileY + ordinary.geometry.tileHeight <=
+          ordinary.geometry.promptY + ordinary.geometry.promptHeight + tolerance,
+      "Adding the first reference needs no extra row",
     );
     const ordinaryMenu = await openReferenceMenu(".media-draft-reference-add", viewport);
     await dismissPicker();

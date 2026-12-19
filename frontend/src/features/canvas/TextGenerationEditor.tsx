@@ -1,5 +1,5 @@
 import { createClientId } from "../../shared/lib/clientId";
-import { ArrowUp, Coins, Cube } from "@/shared/ui/icons";
+import { ArrowUp, Coins, TextT } from "@/shared/ui/icons";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef } from "react";
 import {
@@ -24,7 +24,7 @@ import { hasCurrentVersion } from "./versionedArtifact";
 import { usePromptContentHeight } from "./usePromptContentHeight";
 
 const MAX_PROMPT_LENGTH = 20_000;
-const MIN_PROMPT_ROWS = 4;
+const MIN_PROMPT_ROWS = 2;
 
 /** Lower node-anchored prompt area: invokes the configured model to create a new text version. */
 export function TextGenerationEditor({ artifact, canvasItemId }: { artifact: Artifact; canvasItemId: string }) {
@@ -38,7 +38,7 @@ export function TextGenerationEditor({ artifact, canvasItemId }: { artifact: Art
   const setIntent = useCanvasStore(state => state.setTextGenerationIntent);
   const clearIntent = useCanvasStore(state => state.clearTextGenerationIntent);
   const promptRef = useRef<HTMLTextAreaElement>(null);
-  usePromptContentHeight(promptRef, MIN_PROMPT_ROWS);
+  usePromptContentHeight(promptRef, prompt, MIN_PROMPT_ROWS);
   const observedSuccess = useRef<string | null>(null);
   const settings = useQuery({ queryKey: ["settings", "llm"], queryFn: getLlmSettings, retry: false });
   const diagnostics = useQuery({ queryKey: ["settings", "diagnostics"], queryFn: getSystemDiagnostics, retry: false });
@@ -131,7 +131,10 @@ export function TextGenerationEditor({ artifact, canvasItemId }: { artifact: Art
   return (
     <div className="media-draft-editor text-generation-editor" aria-label={t("text.generation.title")}>
       <div className="media-draft-header">
-        <strong className="studio-editor-title">{t("canvas.studio.input")}</strong>
+        <span className="text-generation-model" aria-label={t("text.generation.currentModel")}>
+          <TextT weight="bold" aria-hidden />
+          <span>{modelLabel}</span>
+        </span>
         <span className="media-draft-save-state">{t("text.generation.versioningHint")}</span>
       </div>
       <div className="media-draft-prompt-shell">
@@ -154,17 +157,10 @@ export function TextGenerationEditor({ artifact, canvasItemId }: { artifact: Art
           }}
         />
       </div>
-      <p id={`${id}-draft-hint`} className="text-generation-draft-hint">
-        {t("text.generation.localDraftHint")}
-      </p>
-      <div className="media-draft-toolbar">
-        <span
-          className="media-draft-toolbar-button text-generation-model"
-          aria-label={t("text.generation.currentModel")}
-        >
-          <Cube size={17} />
-          <span>{modelLabel}</span>
-        </span>
+      <div className="media-draft-toolbar" role="group" aria-label={t("canvas.studio.input")}>
+        <p id={`${id}-draft-hint`} className="text-generation-draft-hint">
+          {t("text.generation.localDraftHint")}
+        </p>
         <span className="media-draft-cost" title={t("text.generation.unknownEstimatedCost")}>
           <Coins size={16} />
           {t("media.pricing.unknown")}

@@ -1,6 +1,13 @@
 .media-template-picker {
   --ui-dialog-width: 1040px;
 }
+/* Keep the controls steady while filtering a populated library. */
+.media-template-picker:has(.media-template-catalog[data-empty]) {
+  --ui-dialog-width: 680px;
+}
+.media-template-picker .media-template-toolbar {
+  align-items: center;
+}
 .media-template-detail {
   --ui-dialog-width: 880px;
 }

@@ -67,6 +67,21 @@
   border-top: 1px solid var(--ui-action-border);
   background: transparent;
 }
+/* Repeated canvas choices need most of their height for results and previews. */
+.ui-dialog--picker .ui-dialog-header,
+.ui-dialog--picker .ui-dialog-footer {
+  padding: 10px var(--ui-space-4);
+}
+.ui-dialog--picker :where(.ui-dialog-body) {
+  padding: var(--ui-space-4);
+}
+.ui-dialog--picker .ui-empty-state {
+  padding: var(--ui-space-4);
+  gap: var(--ui-space-2);
+}
+.ui-dialog--picker .ui-empty-state [data-slot="empty-title"] {
+  font-size: var(--ui-text-md);
+}
 @media (max-width: 560px) {
   .ui-dialog.app-page {
     width: min(var(--ui-dialog-width, 660px), calc(100% - var(--ui-space-4)));

@@ -232,12 +232,37 @@ try {
       }
       return chip.isConnected;
     });
+    const checkReferenceLayout = async () => {
+      const layout = await page(() => {
+        const box = selector => document.querySelector(selector).getBoundingClientRect();
+        const prompt = box(".media-draft-prompt"),
+          add = box(".media-draft-reference-add"),
+          tile = box(".media-draft-reference-chip");
+        return {
+          width: prompt.width,
+          gap: prompt.left - tile.right,
+          top: tile.top - prompt.top,
+          aligned: Math.abs(add.top - tile.top) < 1,
+        };
+      });
+      assert.ok(
+        layout.width > 350 &&
+          layout.gap >= 7 &&
+          layout.gap < 10 &&
+          layout.top >= 0 &&
+          layout.top < 15 &&
+          layout.aligned,
+        JSON.stringify(layout),
+      );
+    };
+    await checkReferenceLayout();
     await move(".media-draft-reference-chip");
     await waitFor(() => getComputedStyle(document.querySelector(".media-draft-reference-remove")).opacity === "1");
     assert.equal(await page(() => document.querySelector(".media-draft-reference-remove").offsetWidth), 32);
     await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
     await waitFor(() => document.querySelector(".media-draft-reference-remove").offsetWidth === 44);
     assert.equal(await page(() => document.querySelector(".media-draft-reference-chip").offsetWidth), 64);
+    await checkReferenceLayout();
     await capture(`reference-touch-${width}`);
     await move(".media-draft-reference-remove", true);
     await waitFor(() => !document.querySelector(".media-draft-reference-remove"));
@@ -326,13 +351,24 @@ try {
       const actions = [...document.querySelectorAll(".projects-create-actions button")];
       return {
         fits: document.documentElement.scrollWidth <= innerWidth,
-        actionRows: actions.map(button => button.getBoundingClientRect().top),
+        creationActions: actions.map(button => {
+          const rect = button.getBoundingClientRect();
+          return {
+            name: button.textContent.trim(),
+            opens: button.getAttribute("aria-haspopup"),
+            visible: rect.width > 0 && rect.left >= 0 && rect.right <= innerWidth,
+          };
+        }),
         searchWidth: document.querySelector(".projects-search").clientWidth,
       };
     });
     assert.ok(layout.fits && layout.searchWidth >= 200, JSON.stringify(layout));
-    assert.equal(layout.actionRows.length, 2);
-    assert.equal(layout.actionRows[0], layout.actionRows[1], "Both creation actions share a row when labels fit");
+    // The former comic workbench no longer has a second creation action here.
+    assert.deepEqual(
+      layout.creationActions,
+      [{ name: "新建项目", opens: "dialog", visible: true }],
+      "The canvas creation action fits the viewport",
+    );
     const hitTargets = await page(() => {
       const link = document.querySelector(".project-open");
       const card = link.closest(".project-card");

@@ -112,3 +112,16 @@ it("cancels a wave immediately on wheel, reduced motion, and unmount", () => {
   unmount();
   expect(vi.getTimerCount()).toBe(0);
 });
+
+it("renders only the selected layer and removes the pointer canvas when disabled", () => {
+  const view = render(<CanvasDotBackground background="grid" spacing={48} />, { wrapper: ReactFlowProvider });
+  expect(view.container.querySelector("pattern")).toHaveAttribute("width", "48");
+  expect(view.container.querySelector("pattern path")).not.toBeNull();
+  expect(view.container.querySelector("canvas")).toBeNull();
+  view.rerender(<CanvasDotBackground spacing={24} dotFeedback={false} />);
+  expect(view.container.querySelector("pattern")).toHaveAttribute("width", "24");
+  expect(view.container.querySelector("pattern circle")).not.toBeNull();
+  expect(view.container.querySelector("canvas")).toBeNull();
+  view.rerender(<CanvasDotBackground background="plain" />);
+  expect(view.container.querySelector(".canvas-dot-background")).toBeNull();
+});

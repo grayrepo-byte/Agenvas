@@ -130,6 +130,7 @@ describe("MediaStylePicker", () => {
     fail = false;
     await userEvent.setup().click(screen.getByRole("button", { name: "重试" }));
     await screen.findByText("暂无可用风格");
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole("button", { name: "无风格" }));
     expect(choose).toHaveBeenCalledWith(null);
   });
